@@ -11,7 +11,7 @@ phone, an inbox or a lawyer.
 
 ## Done
 
-- **A moderator exists.** `thepicharlie@gmail.com` (dorsal `1000`) has
+- **A moderator exists.** The owner's account (dorsal `1000`) has
   `is_admin`. `/admin` is a 404 for everyone else, on purpose — see decision 41.
   Granting it to anyone else is one statement, and it should be deliberate:
   ```sql
