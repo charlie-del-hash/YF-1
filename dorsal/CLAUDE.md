@@ -721,11 +721,20 @@ the three files were pasted into the SQL editor as one transaction once it was
 restored. Afterwards, as `authenticated`, `profiles.is_admin` and
 `is_suspended` were no longer updatable, `plan_participants` was not
 updatable, `verifications` was not insertable, the three dropped policies were
-gone and `submit_selfie()` and `touch_push_endpoints()` existed. The SQL
-editor does not write the migration history, so check
-`supabase_migrations.schema_migrations` before the next `pnpm db:push`: a CLI
-that thinks 0014 is unapplied will try to run it again, and it fails on the
-policies it already dropped.
+gone and `submit_selfie()` and `touch_push_endpoints()` existed. The fixed
+`03-remote-check.test.sql` then passed all nine steps on the live project, and
+the security advisor showed no errors.
+
+**The migration history and the files are numbered differently.**
+`supabase_migrations.schema_migrations` records each migration under a
+timestamp version (`20260903105057`) with the file stem as its name
+(`0001_init`); the files are versioned `0001`…. The SQL editor writes no
+history at all, so 0014–0016 were recorded by hand afterwards in the same
+form, under versions `20261217122500`–`20261217122502`. Because the versions
+never match, `pnpm db:push` cannot reconcile the two ("Remote migration
+versions not found in local migrations directory"). Every migration so far has
+gone on through the Supabase MCP tools or the SQL editor, and the next one
+should too, recorded the same way.
 
 **Moderators.** Nothing in the app grants the flag, on purpose:
 `update profiles set is_admin = true where id = '…';` in the SQL editor, once.
