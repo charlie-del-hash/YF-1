@@ -712,14 +712,20 @@ was noticed.
 **Applied so far:** migrations `0001_init`, `0002_plan_lifecycle`, `0003_chat`,
 `0004_palabra`, `0005_safety`, `0006_storage`, `0007_data_rights`,
 `0008_fill_the_deck`, `0009_least_privilege`, `0010_photo_reads`,
-`0011_push`, `0012_reliability_view` and `0013_seed_is_not_joinable`, and
+`0011_push`, `0012_reliability_view`, `0013_seed_is_not_joinable`,
+`0014_column_privileges`, `0015_resubmit_selfie` and `0016_push_delivered`, and
 `supabase/seed.sql`.
 
-**Not yet applied:** `0014_column_privileges`, `0015_resubmit_selfie` and
-`0016_push_delivered` (decisions 70–74) are in the repository and not on the
-live project. Until 0014 is applied, any signed-in account can make itself a
-moderator with one REST call — see decision 70. `docs/LAUNCH.md` has the
-steps; re-run `03-remote-check.test.sql` and the advisors afterwards.
+**0014–0016 went on by hand, on 2026-12-17.** The project had been paused, and
+the three files were pasted into the SQL editor as one transaction once it was
+restored. Afterwards, as `authenticated`, `profiles.is_admin` and
+`is_suspended` were no longer updatable, `plan_participants` was not
+updatable, `verifications` was not insertable, the three dropped policies were
+gone and `submit_selfie()` and `touch_push_endpoints()` existed. The SQL
+editor does not write the migration history, so check
+`supabase_migrations.schema_migrations` before the next `pnpm db:push`: a CLI
+that thinks 0014 is unapplied will try to run it again, and it fails on the
+policies it already dropped.
 
 **Moderators.** Nothing in the app grants the flag, on purpose:
 `update profiles set is_admin = true where id = '…';` in the SQL editor, once.
