@@ -590,6 +590,12 @@ export const copy = {
     generic: 'Algo ha ido mal. Vuelve a intentarlo.',
   },
 
+  closed: {
+    title: 'Dorsal está en pausa',
+    body: 'Lo hemos parado un tiempo mientras hacemos cambios de seguridad. Tu cuenta y tus planes siguen guardados, y no hace falta que hagas nada.',
+    legalLink: 'Privacidad y contacto',
+  },
+
   boundary: {
     notFoundTitle: 'Esto no existe',
     notFoundBody: 'El plan se ha cancelado, o el enlace está mal. Vuelve a los planes.',

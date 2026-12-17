@@ -728,3 +728,19 @@ Signed out, an unknown plan id and an unknown route both go to the door rather
 than to a 404 — telling a stranger "this plan does not exist" would tell them by
 elimination which ones do, and that is exactly what hiding `solo mujeres` plans
 is for.
+
+**77. Dorsal is closed until migration 0014 is on the live project.** (70–76
+are on `main`, from the review after M7; this one was made on `dorsal`.) The
+review found that any signed-in account could make itself a moderator through
+the API, which opens `/admin` and every report and verification selfie behind
+it. The fix, `0014_column_privileges`, is on `main` and not on the live
+project. Until it is, `middleware.ts` rewrites every route to `/cerrado`
+except the notice and the legal pages (`lib/closed.ts`, tested), so sign-in,
+share links and server actions close with everything else.
+
+This narrows the hole rather than closing it: the REST API is Supabase's, not
+this app's, and an existing account can still reach it with the publishable
+key. 0014 is the fix and this is the stopgap. No flag, per the working style:
+reopening is reverting this commit, after 0014 is applied and
+`03-remote-check.test.sql` passes. The e2e suite fails on this branch until
+then, by design.
