@@ -97,6 +97,23 @@ Nothing increments a counter that could drift from what happened.
 applies RLS, so a user only ever receives their own rows. The open screen also
 refreshes after each tick, so the feed works without Realtime too.
 
+**D19. "Document-verified" means the user confirmed the value against an
+attached document of the matching type.** There is no OCR or extraction in v1.
+The confirmation dialog says exactly that, the server checks the document
+belongs to the user and is the right type (payslip for income, bank statement
+for savings, vida laboral for tenure, contract for employment), and the write
+goes through the service role because the provenance trigger (D4) refuses it
+from the API. Deleting the document downgrades the field back to
+self-reported. Automatic extraction (with the LLM proposing, never deciding)
+is Phase 2.
+
+**D20. Onboarding asks only what the agents use.** Twelve questions, each
+mapped to one Passport field, with conditional steps (no tenure question for
+students, no target price for people not buying). Income, savings, essential
+spending and debt payments are required because no mortgage verdict is
+possible without them; everything else can be skipped. Each answer is saved
+immediately and progress is a step index on the profile.
+
 **D12. Rate limiting is in memory, behind an interface.** On a serverless host
 each instance counts separately, so it slows abuse rather than stopping it.
 `lib/rate-limit.ts` has a `RateLimitStore` interface; swap in Upstash or a

@@ -42,6 +42,10 @@ describe("fmt / lookup", () => {
   it("looks up dotted keys and falls back to the key", () => {
     expect(lookup(es, "nav.chat")).toBe("Chat");
     expect(lookup(es, "nav.nope")).toBe("nav.nope");
+    // Keys that contain dots themselves.
+    expect(lookup(es, "fields.employment.net_monthly_income")).toBe("Ingresos netos al mes");
+    expect(lookup(es, "onboarding.q.accounts.liquid_savings")).toMatch(/ahorrado/);
+    expect(lookup(es, "auditEvents.mission.completed")).toMatch(/completada/);
   });
 });
 

@@ -17,15 +17,24 @@ export function fmt(template: string, vars: Record<string, string | number> = {}
   );
 }
 
-/** Looks up a dotted key ("agents.mortgage.name") for data-driven labels. */
+/**
+ * Looks up a dotted key ("agents.mortgage.name") for data-driven labels.
+ * Keys may themselves contain dots ("fields.employment.net_monthly_income"),
+ * so at each level the longest matching key wins.
+ */
 export function lookup(m: Messages, key: string): string {
-  let cur: unknown = m;
-  for (const part of key.split(".")) {
-    if (cur && typeof cur === "object" && part in (cur as Record<string, unknown>)) {
-      cur = (cur as Record<string, unknown>)[part];
-    } else {
-      return key;
+  const walk = (cur: unknown, parts: string[]): string | undefined => {
+    if (parts.length === 0) return typeof cur === "string" ? cur : undefined;
+    if (!cur || typeof cur !== "object") return undefined;
+    const obj = cur as Record<string, unknown>;
+    for (let i = parts.length; i >= 1; i--) {
+      const candidate = parts.slice(0, i).join(".");
+      if (Object.prototype.hasOwnProperty.call(obj, candidate)) {
+        const found = walk(obj[candidate], parts.slice(i));
+        if (found !== undefined) return found;
+      }
     }
-  }
-  return typeof cur === "string" ? cur : key;
+    return undefined;
+  };
+  return walk(m, key.split(".")) ?? key;
 }
