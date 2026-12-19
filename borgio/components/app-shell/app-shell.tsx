@@ -6,13 +6,16 @@ import { Button } from "@/components/ui/button";
 import { signOut } from "@/features/auth/actions";
 import type { Viewer } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n/server";
+import { MissionTicker } from "@/components/missions/mission-ticker";
+import { hasActiveMissions } from "@/features/missions/queries";
 import { DemoBanner } from "./demo-banner";
 import { BottomTabs, SidebarNav } from "./nav-links";
 
 export async function AppShell({ viewer, children }: { viewer: Viewer; children: React.ReactNode }) {
-  const { m } = await getI18n();
+  const [{ m }, active] = await Promise.all([getI18n(), hasActiveMissions()]);
   return (
     <div className="flex min-h-dvh flex-col">
+      <MissionTicker active={active} paused={viewer.agentsPaused} />
       {viewer.isDemo && <DemoBanner />}
       <div className="flex flex-1">
         <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-6 border-r bg-card p-4 lg:flex">

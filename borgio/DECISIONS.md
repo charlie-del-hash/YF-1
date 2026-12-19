@@ -51,6 +51,42 @@ letting the API insert into `waitlist`; `/api/waitlist` validates, honeypots,
 rate-limits and inserts with the service role. A duplicate email answers "ok",
 so the form cannot be used to check who is on the list.
 
+**D8. Money is integer cents; every financial number comes from `lib/calculators`.**
+French amortisation, affordability, debt-to-income, the +2-point stress test,
+fixed vs variable, purchase cash, readiness, the 90-day plan, spending cuts,
+the emergency fund and investment projections are pure, tested functions. The
+reference payments in the tests were checked independently to 50 digits. The
+agents only ever display what these functions return.
+
+**D9. Missions are data; the engine is generic and advances one step per
+tick.** All of a mission's steps are created up front so the plan is visible
+from the first second. Before each step the engine checks the pause-all switch
+and the agent's permission. A step is claimed atomically (`pending → running`)
+so two open tabs can never run it twice. Approval steps stop the mission until
+the user decides. There is no background scheduler in v1: the open screen
+drives ticks about once a second, which is also what makes the work visible. A
+cron (Vercel Cron or pg_cron) calling `tickAll` per user is the Phase 2 answer
+for missions that should finish while nobody is looking.
+
+**D10. Approvals never move money and the agents never cancel anything.**
+Approving spending cuts marks the bills "to cancel" and creates to-dos for the
+user; approving a savings plan saves a goal; approving the 90-day plan creates
+tasks; approving "share with a broker" records consent and sends nothing,
+because there are no broker partners in v1. Effects are applied by the step
+*after* the approval, as an agent action, so they are audited like any other.
+
+**D11. The emergency fund is kept out of the deposit.** Affordability uses
+liquid savings minus what the emergency-fund goal already holds, and says so
+on screen. The emergency-fund mission plans the fund to start after the home
+deposit goal, rather than pretending the same euro can fill both.
+
+**D13. Spanish mortgage assumptions are defaults, not facts.** Max LTV 80%,
+35% comfortable / 40% maximum debt-to-income, purchase costs 10% (resale; it
+varies by region, Madrid is lower and Cataluña higher), stress +2 points,
+Euribor 12M 2.25% + 0.75% spread, fixed 2.9%, loan repaid by 75. They live in
+`lib/calculators/assumptions.ts`, are editable in the simulator, are labelled
+"Supuesto" wherever they are used, and must be checked before launch.
+
 **D12. Rate limiting is in memory, behind an interface.** On a serverless host
 each instance counts separately, so it slows abuse rather than stopping it.
 `lib/rate-limit.ts` has a `RateLimitStore` interface; swap in Upstash or a

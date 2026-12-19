@@ -1,0 +1,58 @@
+import "server-only";
+import { parsePassportFields } from "@/lib/passport/schema";
+import type { DocType, PassportFields } from "@/lib/passport/fields";
+import { createClient } from "@/lib/supabase/server";
+
+export type DocumentRow = {
+  id: string;
+  docType: DocType;
+  fileName: string;
+  storagePath: string;
+  mimeType: string;
+  sizeBytes: number;
+  linkedField: string | null;
+  createdAt: string;
+};
+
+export type GoalRow = {
+  id: string;
+  kind: "emergency_fund" | "home_deposit" | "custom";
+  name: string;
+  targetCents: number;
+  savedCents: number;
+  monthlyContributionCents: number;
+};
+
+export async function getPassport(userId: string): Promise<PassportFields> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("financial_passports").select("fields").eq("user_id", userId).maybeSingle();
+  return parsePassportFields(data?.fields ?? {});
+}
+
+export async function getDocuments(): Promise<DocumentRow[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("documents").select("*").order("created_at", { ascending: false });
+  return (data ?? []).map((d) => ({
+    id: d.id,
+    docType: d.doc_type as DocType,
+    fileName: d.file_name,
+    storagePath: d.storage_path,
+    mimeType: d.mime_type,
+    sizeBytes: d.size_bytes,
+    linkedField: d.linked_field,
+    createdAt: d.created_at,
+  }));
+}
+
+export async function getGoals(): Promise<GoalRow[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("savings_goals").select("*").order("created_at");
+  return (data ?? []).map((g) => ({
+    id: g.id,
+    kind: g.kind as GoalRow["kind"],
+    name: g.name,
+    targetCents: g.target_cents,
+    savedCents: g.saved_cents,
+    monthlyContributionCents: g.monthly_contribution_cents,
+  }));
+}

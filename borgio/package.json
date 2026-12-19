@@ -17,7 +17,8 @@
     "db:reset": "pnpm db:seed:gen && supabase db reset",
     "db:seed:gen": "tsx scripts/generate-seed.ts",
     "db:types": "supabase gen types typescript --local > lib/supabase/database.types.ts",
-    "env:local": "bash scripts/write-local-env.sh"
+    "env:local": "bash scripts/write-local-env.sh",
+    "test:integration": "node --env-file=.env.local ./node_modules/vitest/vitest.mjs run lib/store"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
