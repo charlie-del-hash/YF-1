@@ -87,6 +87,16 @@ Euribor 12M 2.25% + 0.75% spread, fixed 2.9%, loan repaid by 75. They live in
 `lib/calculators/assumptions.ts`, are editable in the simulator, are labelled
 "Supuesto" wherever they are used, and must be checked before launch.
 
+**D14. The proof-of-value tracker is derived, not counted.** "Found" is what
+the Savings agent identified, "approved" what the user said yes to,
+"confirmed" what the user has marked as actually cancelled; steps and hours
+come from completed mission steps (hours are a labelled per-step estimate).
+Nothing increments a counter that could drift from what happened.
+
+**D15. The activity feed listens to the audit log over Realtime.** Realtime
+applies RLS, so a user only ever receives their own rows. The open screen also
+refreshes after each tick, so the feed works without Realtime too.
+
 **D12. Rate limiting is in memory, behind an interface.** On a serverless host
 each instance counts separately, so it slows abuse rather than stopping it.
 `lib/rate-limit.ts` has a `RateLimitStore` interface; swap in Upstash or a

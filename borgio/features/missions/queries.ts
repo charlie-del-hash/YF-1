@@ -46,3 +46,45 @@ export async function pendingApprovals(): Promise<ApprovalRecord[]> {
   const { data } = await supabase.from("approvals").select("*").eq("status", "pending").order("created_at", { ascending: false });
   return (data ?? []).map(toApproval);
 }
+
+export type TaskRow = {
+  id: string;
+  agent: string;
+  missionId: string | null;
+  titleKey: string;
+  params: Record<string, unknown>;
+  status: "queued" | "in_progress" | "waiting" | "done" | "blocked";
+  updatedAt: string;
+};
+
+export async function listTasks(limit = 60): Promise<TaskRow[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("agent_tasks").select("*").order("updated_at", { ascending: false }).limit(limit);
+  return (data ?? []).map((t) => ({
+    id: t.id,
+    agent: t.agent,
+    missionId: t.mission_id,
+    titleKey: t.title_key,
+    params: (t.params ?? {}) as Record<string, unknown>,
+    status: t.status as TaskRow["status"],
+    updatedAt: t.updated_at,
+  }));
+}
+
+export async function listAudit(opts: { limit?: number; before?: number; actor?: "user" | "agent" } = {}) {
+  const supabase = await createClient();
+  let q = supabase.from("audit_log").select("*").order("id", { ascending: false }).limit(opts.limit ?? 20);
+  if (opts.before) q = q.lt("id", opts.before);
+  if (opts.actor) q = q.eq("actor", opts.actor);
+  const { data } = await q;
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    actor: r.actor as "user" | "agent" | "system",
+    agent: r.agent,
+    event: r.event,
+    entityType: r.entity_type,
+    entityId: r.entity_id,
+    details: (r.details ?? {}) as import("@/lib/agents/types").JsonObject,
+    createdAt: r.created_at,
+  }));
+}

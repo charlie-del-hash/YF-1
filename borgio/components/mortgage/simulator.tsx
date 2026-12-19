@@ -141,7 +141,7 @@ export function MortgageSimulator({ initial }: { initial: SimulatorInitial }) {
   const verdict = r.verdict === "ready" ? t.verdictReady : r.verdict === "stretch" ? t.verdictStretch : t.verdictNotYet;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
       <Card>
         <CardHeader className="flex-row items-start justify-between gap-2">
           <CardTitle>{m.common.simulation}</CardTitle>
