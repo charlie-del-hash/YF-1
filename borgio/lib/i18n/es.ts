@@ -570,7 +570,7 @@ export const es = {
     valueFound: "Ahorro encontrado",
     valueFoundHint: "{approved} aprobado · {confirmed} confirmado por ti",
     valueTasks: "Pasos completados",
-    valueTasksHint: "{missions} misiones terminadas",
+    valueTasksHint: "Misiones terminadas: {missions}",
     valueHours: "Horas ahorradas",
     valueHoursHint: "Estimación por tipo de paso",
     valueVerified: "Pasaporte",

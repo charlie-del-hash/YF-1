@@ -566,7 +566,7 @@ export const en: Messages = {
     valueFound: "Savings found",
     valueFoundHint: "{approved} approved · {confirmed} confirmed by you",
     valueTasks: "Steps completed",
-    valueTasksHint: "{missions} missions finished",
+    valueTasksHint: "Missions finished: {missions}",
     valueHours: "Hours saved",
     valueHoursHint: "Estimate by step type",
     valueVerified: "Passport",
