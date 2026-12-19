@@ -12,6 +12,32 @@ import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
 
+function Table({ head, rows, empty }: { head: string[]; rows: React.ReactNode[][]; empty: string }) {
+  if (rows.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-muted-foreground">
+            {head.map((h) => (
+              <th key={h} scope="col" className="py-1 pr-3 font-medium">{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} className="border-t">
+              {r.map((c, j) => (
+                <td key={j} className="py-1.5 pr-3">{c}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /**
  * Role-gated internal view (404 for everyone else, DECISIONS.md D25).
  * Rows come through the admin's own session — RLS lets `is_admin()` read
@@ -31,23 +57,6 @@ export default async function AdminPage() {
   ]);
   const emails = new Map((users.data?.users ?? []).map((u) => [u.id, u.email ?? ""]));
   const short = (id: string) => id.slice(0, 8);
-  const Table = ({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) =>
-    rows.length === 0 ? (
-      <p className="text-sm text-muted-foreground">{t.empty}</p>
-    ) : (
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-muted-foreground">{head.map((h) => <th key={h} scope="col" className="py-1 pr-3 font-medium">{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i} className="border-t">{r.map((c, j) => <td key={j} className="py-1.5 pr-3">{c}</td>)}</tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
 
   return (
     <main id="main" className="mx-auto max-w-6xl space-y-6 px-4 py-8">
@@ -66,20 +75,20 @@ export default async function AdminPage() {
       </p>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card><CardHeader><CardTitle>{t.users}</CardTitle></CardHeader><CardContent>
-          <Table head={[t.email, t.role, t.created]} rows={(profiles ?? []).map((p) => [
+          <Table empty={t.empty} head={[t.email, t.role, t.created]} rows={(profiles ?? []).map((p) => [
             <span key="e">{emails.get(p.id) || p.display_name || short(p.id)} {p.is_demo && <Badge variant="secondary">{t.demo}</Badge>}</span>,
             p.role,
             formatDateTime(p.created_at, locale),
           ])} />
         </CardContent></Card>
         <Card><CardHeader><CardTitle>{t.waitlist}</CardTitle></CardHeader><CardContent>
-          <Table head={[t.email, t.source, t.created]} rows={(waitlist ?? []).map((w) => [w.email, w.source, formatDateTime(w.created_at, locale)])} />
+          <Table empty={t.empty} head={[t.email, t.source, t.created]} rows={(waitlist ?? []).map((w) => [w.email, w.source, formatDateTime(w.created_at, locale)])} />
         </CardContent></Card>
         <Card><CardHeader><CardTitle>{t.missions}</CardTitle></CardHeader><CardContent>
-          <Table head={[t.kind, t.status, t.user, t.created]} rows={(missions ?? []).map((x) => [lookup(m, `missionKinds.${x.kind}`), lookup(m, `missionStatus.${x.status}`), short(x.user_id), formatDateTime(x.created_at, locale)])} />
+          <Table empty={t.empty} head={[t.kind, t.status, t.user, t.created]} rows={(missions ?? []).map((x) => [lookup(m, `missionKinds.${x.kind}`), lookup(m, `missionStatus.${x.status}`), short(x.user_id), formatDateTime(x.created_at, locale)])} />
         </CardContent></Card>
         <Card><CardHeader><CardTitle>{t.audit}</CardTitle></CardHeader><CardContent>
-          <Table head={[t.event, t.user, t.created]} rows={(audit ?? []).map((a) => [`${a.actor} · ${a.event}`, short(a.user_id), formatDateTime(a.created_at, locale)])} />
+          <Table empty={t.empty} head={[t.event, t.user, t.created]} rows={(audit ?? []).map((a) => [`${a.actor} · ${a.event}`, short(a.user_id), formatDateTime(a.created_at, locale)])} />
         </CardContent></Card>
       </div>
     </main>
