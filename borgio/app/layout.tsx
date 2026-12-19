@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { ConsentBanner } from "@/components/consent-banner";
 import { APP_NAME } from "@/lib/config";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getI18n } from "@/lib/i18n/server";
@@ -34,7 +35,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         >
           {m.common.skipToContent}
         </a>
-        <I18nProvider locale={locale}>{children}</I18nProvider>
+        <I18nProvider locale={locale}>
+          {children}
+          <ConsentBanner />
+        </I18nProvider>
       </body>
     </html>
   );

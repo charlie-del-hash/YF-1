@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getI18n } from "@/lib/i18n/server";
 
-export default async function LandingPage() {
-  const { m } = await getI18n();
+export default async function LandingPage({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
+  const [{ m }, sp] = await Promise.all([getI18n(), searchParams]);
   const pillars = [
     { icon: FileCheck2, title: m.landing.pillarPassportTitle, body: m.landing.pillarPassportBody },
     { icon: Bot, title: m.landing.pillarAgentsTitle, body: m.landing.pillarAgentsBody },
@@ -15,6 +15,11 @@ export default async function LandingPage() {
   ];
   return (
     <>
+      {sp.deleted === "1" && (
+        <p role="status" className="bg-success/10 px-4 py-3 text-center text-sm font-medium text-success" data-testid="account-deleted">
+          {m.settings.deleted}
+        </p>
+      )}
       <section className="border-b bg-gradient-to-b from-accent/60 to-background">
         <div className="mx-auto grid max-w-6xl gap-8 px-4 py-14 md:py-20">
           <div className="max-w-3xl space-y-5">

@@ -155,6 +155,28 @@ offer, not a real offer" with the commission-transparency text up front.
 it" does the bill become cancelled, its to-do close, and its amount count as
 confirmed in the tracker.
 
+**D11. Consent without a pointless banner.** Borgio sets only essential
+cookies (the Supabase session and the language preference). The consent
+component exists and the analytics loader contract is written down
+(`readConsent() === "all"` before loading anything), but the banner renders
+only once an optional category is configured (`NEXT_PUBLIC_ANALYTICS_PROVIDER`),
+and then rejecting is one tap, exactly like accepting.
+
+**D24. Legal pages are drafts that describe what the code does.** Privacy,
+terms, cookies and the not-advice notice name the real processors (Supabase,
+Vercel, and Anthropic only when AI wording is enabled), the real retention
+(account lifetime; demo data 24 h) and the real self-service rights (export
+and erasure in Settings). Operator identity, regions, transfer safeguards and
+the liability clause are visible `[PLACEHOLDERS]`, never invented. A Spanish
+lawyer must review them before launch.
+
+**D25. Erasure erases; export exports.** Deleting an account removes the
+user's storage folder, then the auth user, which cascades to every table;
+verified row by row against the database. Export is every table the user can
+read, through their own session, as JSON. `/admin` returns 404 for anyone
+without the admin role, which is set only by SQL; it reads through the
+admin's session (RLS `is_admin()`), plus the service role for emails.
+
 **D12. Rate limiting is in memory, behind an interface.** On a serverless host
 each instance counts separately, so it slows abuse rather than stopping it.
 `lib/rate-limit.ts` has a `RateLimitStore` interface; swap in Upstash or a
