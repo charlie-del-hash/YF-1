@@ -80,3 +80,17 @@ export function todayMadrid(now: Date = new Date()): string {
   }).format(now);
   return parts;
 }
+
+/**
+ * Short axis labels ("50 k€", "1,2 M€"). Written by hand: Intl's compact
+ * currency notation differs between ICU versions (server vs browser), which
+ * breaks hydration.
+ */
+export function formatEURCompact(cents: number, locale: Locale): string {
+  const euros = cents / 100;
+  const sep = locale === "en" ? "." : ",";
+  const short = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace(".", sep));
+  if (Math.abs(euros) >= 1_000_000) return locale === "en" ? `€${short(Math.round(euros / 100_000) / 10)}M` : `${short(Math.round(euros / 100_000) / 10)} M€`;
+  if (Math.abs(euros) >= 1_000) return locale === "en" ? `€${short(Math.round(euros / 100) / 10)}k` : `${short(Math.round(euros / 100) / 10)} k€`;
+  return locale === "en" ? `€${Math.round(euros)}` : `${Math.round(euros)} €`;
+}

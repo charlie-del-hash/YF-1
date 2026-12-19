@@ -140,6 +140,21 @@ Cloud API `send` in `lib/messaging/channel.ts`; no agent code changes.
 without a separator ("1500 €"), which is RAE style but looks inconsistent
 next to "66.000 €" on the same card. Money and counts always group.
 
+**D22. Phase 2 surfaces are honest previews.** Connected Apps shows, per
+app, what data would flow and what the agent would do with it, with an "I'm
+interested" switch stored as `preview_enabled`; there is no OAuth, and every
+card says "not connected". The investment simulator is education only: a
+constant assumed return (labelled, with "past returns don't guarantee
+future ones"), no product names, no personalised recommendation, and a
+pointer to CNMV-authorised entities. Insurance shows coverage gaps derived
+from the Passport, and the marketplace cards are labelled "example partner
+offer, not a real offer" with the commission-transparency text up front.
+
+**D23. Confirmed savings come from the user.** Approving cuts marks bills
+"to cancel" and creates to-dos; only when the user presses "I've cancelled
+it" does the bill become cancelled, its to-do close, and its amount count as
+confirmed in the tracker.
+
 **D12. Rate limiting is in memory, behind an interface.** On a serverless host
 each instance counts separately, so it slows abuse rather than stopping it.
 `lib/rate-limit.ts` has a `RateLimitStore` interface; swap in Upstash or a

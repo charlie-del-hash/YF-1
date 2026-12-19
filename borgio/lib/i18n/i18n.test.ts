@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { en } from "./en";
 import { es } from "./es";
 import { fmt, lookup } from "./index";
-import { formatEUR, formatPercent } from "./format";
+import { formatEUR, formatEURCompact, formatPercent } from "./format";
 
 function leaves(obj: unknown, prefix = ""): Map<string, string> {
   const out = new Map<string, string>();
@@ -55,6 +55,13 @@ describe("formatting", () => {
     expect(formatEUR(1799, "es")).toMatch(/^17,99\s€$/);
     expect(formatEUR(150000, "es")).toMatch(/^1\.500\s€$/);
     expect(formatEUR(22000000, "en")).toBe("€220,000");
+  });
+  it("formats compact axis labels without Intl's compact notation", () => {
+    expect(formatEURCompact(5_000_000, "es")).toBe("50 k€");
+    expect(formatEURCompact(12_500_000, "es")).toBe("125 k€");
+    expect(formatEURCompact(125_000_000, "es")).toBe("1,3 M€");
+    expect(formatEURCompact(5_000_000, "en")).toBe("€50k");
+    expect(formatEURCompact(0, "es")).toBe("0 €");
   });
   it("formats ratios as percentages", () => {
     expect(formatPercent(0.344, "es")).toMatch(/^34,4\s%$/);
