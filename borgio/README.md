@@ -39,7 +39,8 @@ pnpm typecheck       # tsc --noEmit
 pnpm lint            # eslint, zero warnings
 pnpm test            # vitest: calculators, agents, i18n, guards
 pnpm test:sql        # RLS / privilege tests against the local database
-pnpm build && pnpm test:e2e   # Playwright smoke tests against the local stack
+pnpm test:integration # engine + Supabase store against the local database
+pnpm build && pnpm test:e2e   # Playwright (incl. axe-core) against the local stack
 ```
 
 CI (`.github/workflows/borgio-ci.yml` at the repo root) runs all of the above
@@ -55,6 +56,11 @@ whenever something under `borgio/` changes.
 | i18n | `lib/i18n/es.ts` (source) + `en.ts` (type-checked to match) | es-ES formatting, euros, Europe/Madrid |
 | Passport | `lib/passport/` | field registry, Zod validation, completeness |
 | Demo | `lib/demo/lucia.ts` → `supabase/seed.sql` (`pnpm db:seed:gen`) | copied per visitor by `start_demo()` |
+| Calculators | `lib/calculators/` | every financial number; pure, tested, integer cents |
+| Agents | `lib/agents/` (engine, missions, coordinator, phrasing) | missions are data; one step per tick; approvals gate effects |
+| Persistence for agents | `lib/store/supabase.ts` (service role, user-scoped) · `lib/store/memory.ts` (tests) | |
+| LLM | `lib/llm/` | optional; rephrase + classify only, number guard |
+| Messaging | `lib/messaging/`, `app/api/whatsapp/webhook` | in-app simulator; WhatsApp webhook stub with signature check |
 
 ```
 borgio/

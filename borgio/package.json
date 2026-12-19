@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test",
+    "test:e2e": "node --env-file=.env.local ./node_modules/@playwright/test/cli.js test --trace off",
     "test:sql": "bash supabase/run-sql-tests.sh",
     "db:start": "SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io supabase start",
     "db:stop": "supabase stop",
@@ -37,6 +37,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.63.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",

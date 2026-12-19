@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { signInWithMagicLink, startDemo, uniqueEmail, watchConsole } from "./helpers";
 
 test("signed-out visitors are sent to sign-in", async ({ page }) => {

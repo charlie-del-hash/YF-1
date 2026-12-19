@@ -19,7 +19,11 @@ upload, and none of it can change what the next visitor sees. That keeps the
 brief's intent ("read-only against seeded data", "fully separated from real
 user data") while letting the demo show the whole product, approvals included.
 Demo users older than 24 hours are deleted, files first, whenever a new demo
-starts (there is no scheduler; pg_cron can take this over in the cloud).
+starts (there is no scheduler; pg_cron can take this over in the cloud). The
+anonymous sign-in itself happens in the browser, so Supabase Auth's per-IP
+limit applies to each visitor; done from the server, every demo visitor would
+share the server's IP and the limit (30/hour by default) would cap the whole
+demo.
 
 **D3. Only the engine writes agent state.** `missions`, `mission_steps`,
 `agent_tasks`, `approvals` and `audit_log` are read-only to users. They are
@@ -176,6 +180,15 @@ verified row by row against the database. Export is every table the user can
 read, through their own session, as JSON. `/admin` returns 404 for anyone
 without the admin role, which is set only by SQL; it reads through the
 admin's session (RLS `is_admin()`), plus the service role for emails.
+
+**D26. End-to-end tests run against the real local stack.** Playwright drives
+a production build talking to local Supabase: magic links are read from
+Mailpit, deletion is checked from outside the app with the service role, and
+axe-core scans every screen for serious WCAG 2.1 AA violations. Each test
+presents its own `X-Forwarded-For`, so the app's per-IP limits treat tests as
+separate visitors without any test-only switch in production code. Local Auth
+rate limits are raised in `config.jsonc` for the suite; hosted values stay
+conservative.
 
 **D12. Rate limiting is in memory, behind an interface.** On a serverless host
 each instance counts separately, so it slows abuse rather than stopping it.

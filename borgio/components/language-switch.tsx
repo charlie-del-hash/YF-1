@@ -11,9 +11,11 @@ export async function LanguageSwitch({ compact = false }: { compact?: boolean })
   return (
     <form action={setLocale}>
       <input type="hidden" name="locale" value={target} />
-      <Button type="submit" variant="ghost" size="sm" lang={target} aria-label={`${m.common.language}: ${label}`}>
-        <Languages />
+      {/* The accessible name starts with the visible text (WCAG 2.5.3, label in name). */}
+      <Button type="submit" variant="ghost" size="sm" lang={target} data-testid="language-switch">
+        <Languages aria-hidden />
         {compact ? target.toUpperCase() : label}
+        {compact && <span className="sr-only"> · {label}</span>}
       </Button>
     </form>
   );

@@ -7,7 +7,7 @@ import { LanguageSwitch } from "@/components/language-switch";
 import { DemoButton } from "@/components/public/demo-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { signInWithGoogle } from "@/features/auth/actions";
 import { getViewer, safeNext } from "@/lib/auth";
@@ -36,7 +36,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       </div>
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-xl">{m.auth.title}</CardTitle>
+          <h1 className="text-xl font-semibold leading-tight">{m.auth.title}</h1>
           <CardDescription>{m.auth.subtitle}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">

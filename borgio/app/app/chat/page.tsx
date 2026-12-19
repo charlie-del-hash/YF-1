@@ -37,7 +37,7 @@ function Card({ msg, data, m, locale, paused }: { msg: ChatMessage; data: Awaite
         {isResult ? (
           <div className="rounded-lg border bg-card p-3">
             <MissionResult kind={mission.kind} result={mission.result} m={m} locale={locale} />
-            <Link href={`/app/missions/${mission.id}`} className="mt-2 inline-block text-xs font-medium text-primary underline-offset-4 hover:underline">
+            <Link href={`/app/missions/${mission.id}`} className="mt-2 inline-block text-xs font-medium text-primary underline-offset-4 hover:underline" data-testid="mission-detail-link">
               {m.missionUi.viewMission}
             </Link>
           </div>

@@ -36,11 +36,47 @@ export async function signInWithMagicLink(page: Page, email: string) {
 export async function startDemo(page: Page) {
   await page.goto("/");
   await page.locator("[data-testid=start-demo]:visible").first().click();
-  await page.waitForURL("**/app");
+  await page.waitForURL("**/app", { timeout: 30_000 });
   await expect(page.getByTestId("demo-banner")).toBeVisible();
 }
 
-/** Fails the test on console errors or uncaught exceptions. */
+/** Completes onboarding with the required answers and skips the rest. */
+export async function completeOnboarding(page: Page, answers: { name: string; income: string; essential: string; savings: string; debts: string }) {
+  await page.waitForURL("**/onboarding");
+  const input = page.getByTestId("onboarding-input");
+  const answered = () => page.locator("[data-bubble=answer]").count();
+  const step = async (act: () => Promise<void>) => {
+    const before = await answered();
+    await act();
+    await expect.poll(answered, { timeout: 10_000 }).toBeGreaterThan(before);
+  };
+  const send = (v: string) =>
+    step(async () => {
+      await input.locator("input").fill(v);
+      await input.locator("button[type=submit]").click();
+    });
+  const skip = () => step(() => input.getByRole("button", { name: /prefiero no decirlo|rather not/i }).click());
+  const choose = (name: RegExp) => step(() => input.getByRole("button", { name }).click());
+
+  await send(answers.name);
+  await choose(/indefinido|permanent/i);
+  await send(answers.income);
+  await skip(); // tenure
+  await skip(); // age
+  await skip(); // region
+  await send(answers.essential);
+  await skip(); // discretionary
+  await send(answers.savings);
+  await send(answers.debts);
+  await skip(); // missed payments
+  await choose(/próximos 12 meses|within 12 months/i);
+  // The last answer completes onboarding and navigates away.
+  await input.locator("input").fill("200.000");
+  await input.locator("button[type=submit]").click();
+  await page.waitForURL("**/app", { timeout: 20_000 });
+}
+
+/** Collects console errors and uncaught exceptions; tests assert it stays empty. */
 export function watchConsole(page: Page) {
   const errors: string[] = [];
   page.on("console", (m) => {

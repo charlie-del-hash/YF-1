@@ -224,10 +224,13 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"b0000000-0000-4000-8000-00000000000b","role":"authenticated"}';
 
 do $$ begin
-  if (select count(*) from public.financial_passports) <> 1 then raise exception 'FAIL 9a: admin cannot read passports'; end if;
-  if (select count(*) from public.waitlist) <> 1 then raise exception 'FAIL 9b: admin cannot read waitlist'; end if;
+  -- Scoped to this file's fixtures: the database may hold other users' rows.
+  if (select count(*) from public.financial_passports where user_id = 'a0000000-0000-4000-8000-00000000000a') <> 1 then
+    raise exception 'FAIL 9a: admin cannot read another user''s passport';
+  end if;
+  if (select count(*) from public.waitlist where email = 'someone@test.local') <> 1 then raise exception 'FAIL 9b: admin cannot read waitlist'; end if;
   -- Admin reads; admin does not write other people's rows.
-  update public.recurring_costs set amount_cents = 1;
+  update public.recurring_costs set amount_cents = 1 where user_id = 'a0000000-0000-4000-8000-00000000000a';
   if found then raise exception 'FAIL 9c: admin updated another user''s costs'; end if;
 end $$;
 

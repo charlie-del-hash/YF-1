@@ -22,7 +22,7 @@ pnpm build`, the SQL tests (`pnpm test:sql`), the Playwright smoke tests
 | 5 | WhatsApp-style chat wired to missions, LLM provider + number guard, WhatsApp webhook stub with signature verification | done |
 | 6 | Savings (recurring costs, goals, cut €200/month, €10k emergency fund) + Connected Apps / Investments / Insurance previews | done |
 | 7 | Pricing, admin, legal drafts, data export, account deletion, English toggle complete | done |
-| 8 | E2E coverage of the definition of done, accessibility pass, polish, `HANDOVER.md` | |
+| 8 | E2E coverage of the definition of done, accessibility pass, polish, `HANDOVER.md` | done |
 
 Decisions that change the brief, or fill a gap in it, are recorded in
 `DECISIONS.md`.

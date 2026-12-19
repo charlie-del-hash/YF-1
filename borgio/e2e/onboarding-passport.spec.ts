@@ -1,0 +1,27 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "./fixtures";
+import { completeOnboarding, signInWithMagicLink, uniqueEmail, watchConsole } from "./helpers";
+
+test("a new user onboards, sees a Passport score, uploads and verifies a document, and downloads the PDF", async ({ page }, testInfo) => {
+  const errors = watchConsole(page);
+  await signInWithMagicLink(page, uniqueEmail("onb"));
+  await completeOnboarding(page, { name: "Marta", income: "2.400", essential: "1.200", savings: "30.000", debts: "0" });
+
+  await page.goto("/app/passport");
+  const score = Number((await page.getByTestId("completeness-score").textContent())?.replace("%", ""));
+  expect(score).toBeGreaterThan(30);
+  await expect(page.getByTestId("value-employment.net_monthly_income")).toHaveText(/2\.400\s€/);
+
+  const pdfPath = testInfo.outputPath("nomina.pdf");
+  await import("node:fs").then((fs) => fs.writeFileSync(pdfPath, "%PDF-1.4\n% e2e payslip\n"));
+  await page.getByTestId("file-payslip").setInputFiles(pdfPath);
+  await expect(page.locator("[data-doc=payslip][data-has=true]")).toBeVisible();
+  await page.getByTestId("verify-employment.net_monthly_income").click();
+  await page.getByRole("button", { name: /confirmar y verificar|confirm and verify/i }).click();
+  await expect(page.locator("[data-field='employment.net_monthly_income']")).toContainText(/verificado con documento|document-verified/i);
+
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("download-pdf").click()]);
+  const file = readFileSync(await download.path());
+  expect(file.subarray(0, 5).toString()).toBe("%PDF-");
+  expect(errors).toEqual([]);
+});

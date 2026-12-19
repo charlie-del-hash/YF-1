@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 function Bubble({ side, children }: { side: "in" | "out"; children: React.ReactNode }) {
   return (
-    <div className={side === "out" ? "flex justify-end" : "flex items-end gap-2"}>
+    <div className={side === "out" ? "flex justify-end" : "flex items-end gap-2"} data-bubble={side === "out" ? "answer" : "question"}>
       {side === "in" && <AgentAvatar agent="coordinator" size="sm" />}
       <p
         className={

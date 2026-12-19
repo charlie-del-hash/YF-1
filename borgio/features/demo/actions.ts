@@ -13,8 +13,10 @@ import { createClient } from "@/lib/supabase/server";
 export type DemoState = { status: "idle" } | { status: "error"; code: "rate_limited" | "failed" };
 
 /**
- * One click into demo mode (DECISIONS.md D2): an anonymous session plus a
- * private copy of the Lucía Martín template, then straight to Mission Control.
+ * One click into demo mode (DECISIONS.md D2). The browser signs in
+ * anonymously first — so Supabase Auth rate-limits each visitor by their own
+ * IP, not by the server's — and then this action copies the Lucía Martín
+ * template into that session and goes to Mission Control.
  */
 export async function startDemo(_prev: DemoState): Promise<DemoState> {
   const fp = await clientFingerprint();
@@ -22,22 +24,14 @@ export async function startDemo(_prev: DemoState): Promise<DemoState> {
 
   const locale = await getLocale();
   const supabase = await createClient();
-
-  const { data: existing } = await supabase.auth.getUser();
-  if (existing.user && !existing.user.is_anonymous) await supabase.auth.signOut();
-
-  let userId = existing.user?.is_anonymous ? existing.user.id : null;
-  if (!userId) {
-    const { data, error } = await supabase.auth.signInAnonymously();
-    if (error || !data.user) return { status: "error", code: "failed" };
-    userId = data.user.id;
-  }
+  const { data } = await supabase.auth.getUser();
+  if (!data.user?.is_anonymous) return { status: "error", code: "failed" };
 
   const { error: rpcError } = await supabase.rpc("start_demo", { p_locale: locale });
   if (rpcError) return { status: "error", code: "failed" };
 
   try {
-    await attachDemoDocuments(userId);
+    await attachDemoDocuments(data.user.id);
   } catch {
     // The demo works without its sample payslip; the checklist just shows it missing.
   }
