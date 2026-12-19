@@ -53,6 +53,7 @@ describe("formatting", () => {
   it("formats euros the Spanish way", () => {
     expect(formatEUR(22000000, "es")).toMatch(/^220\.000\s€$/);
     expect(formatEUR(1799, "es")).toMatch(/^17,99\s€$/);
+    expect(formatEUR(150000, "es")).toMatch(/^1\.500\s€$/);
     expect(formatEUR(22000000, "en")).toBe("€220,000");
   });
   it("formats ratios as percentages", () => {

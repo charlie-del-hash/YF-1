@@ -19,7 +19,7 @@ pnpm build`, the SQL tests (`pnpm test:sql`), the Playwright smoke tests
 | 2 | Onboarding (conversational, resumable) + Financial Passport (view/edit, completeness, provenance, documents upload, PDF summary, share-with-broker via approval) | done |
 | 3 | Calculators (tested) + mortgage screen (sliders, Euribor) + "Mortgage-ready in 90 days" mission. Built before 2, because sharing the Passport needs the approval engine | done |
 | 4 | Agent engine (ticks, gates, permissions, pause-all) + Mission Control (tracker, approvals inbox, feed, task board, missions, toggles, audit trail) | done |
-| 5 | WhatsApp-style chat wired to missions, LLM provider + number guard, WhatsApp webhook stub with signature verification | |
+| 5 | WhatsApp-style chat wired to missions, LLM provider + number guard, WhatsApp webhook stub with signature verification | done |
 | 6 | Savings (recurring costs, goals, cut €200/month, €10k emergency fund) + Connected Apps / Investments / Insurance previews | |
 | 7 | Pricing, admin, legal drafts, data export, account deletion, English toggle complete | |
 | 8 | E2E coverage of the definition of done, accessibility pass, polish, `HANDOVER.md` | |

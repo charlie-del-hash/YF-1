@@ -43,9 +43,12 @@ export function rateLimit(key: string, limit: number, windowMs: number): RateLim
 }
 
 /** A salted hash of the caller's IP: enough to rate-limit, not enough to identify. */
-export async function clientFingerprint(): Promise<string> {
-  const h = await headers();
+export function fingerprintFrom(h: Headers): string {
   const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
   const salt = process.env.BORGIO_RATE_LIMIT_SALT ?? "borgio";
   return createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
+}
+
+export async function clientFingerprint(): Promise<string> {
+  return fingerprintFrom(await headers());
 }

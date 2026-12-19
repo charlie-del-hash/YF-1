@@ -114,6 +114,32 @@ spending and debt payments are required because no mortgage verdict is
 possible without them; everything else can be skipped. Each answer is saved
 immediately and progress is a step index on the profile.
 
+**D7. The LLM can never introduce a number.** Claude (model from
+`BORGIO_LLM_MODEL`, default `claude-opus-5-5`, low effort, server-side refusal
+fallback on) is used for exactly two things, and only when
+`ANTHROPIC_API_KEY` is set: rephrasing a mission's scripted result so it
+reads naturally, and classifying a chat message the deterministic rules did
+not recognise. Every rephrasing passes `lib/llm/guard.ts`: any number in the
+output that is not in the scripted text or the calculator's facts — invented,
+rounded or recalculated — and the scripted text is used instead. An amount
+the classifier extracts is kept only if the user literally typed it.
+Kick-off and approval messages are never rephrased. Without a key, every
+message is the scripted text, in Spanish or English. Sending figures to
+Anthropic makes it a data processor: the privacy policy says so.
+
+**D9. One Coordinator, many channels.** `respond()` routes a message to a
+mission or a direct answer and stores replies as chat messages; it doesn't
+know which transport the person used. The in-app chat is the WhatsApp
+simulator. `/api/whatsapp/webhook` implements Meta's verify-token handshake
+and checks `X-Hub-Signature-256` (HMAC-SHA256, constant-time) on the raw body
+before parsing, then acknowledges and processes nothing: no phone number is
+linked to a Borgio account in v1. Phase 2 is a phone-linking flow and the
+Cloud API `send` in `lib/messaging/channel.ts`; no agent code changes.
+
+**D21. Thousands are always grouped.** `es-ES` writes four-digit numbers
+without a separator ("1500 €"), which is RAE style but looks inconsistent
+next to "66.000 €" on the same card. Money and counts always group.
+
 **D12. Rate limiting is in memory, behind an interface.** On a serverless host
 each instance counts separately, so it slows abuse rather than stopping it.
 `lib/rate-limit.ts` has a `RateLimitStore` interface; swap in Upstash or a

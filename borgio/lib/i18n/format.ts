@@ -19,11 +19,14 @@ export function formatEUR(cents: number, locale: Locale, opts: { decimals?: bool
     currency: "EUR",
     minimumFractionDigits: decimals ? 2 : 0,
     maximumFractionDigits: decimals ? 2 : 0,
+    // es-ES leaves four-digit numbers ungrouped ("1500 €"), which reads as
+    // inconsistent next to "66.000 €" in a money app. Always group.
+    useGrouping: "always" as unknown as boolean,
   }).format(cents / 100);
 }
 
 export function formatNumber(n: number, locale: Locale, maximumFractionDigits = 0): string {
-  return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits }).format(n);
+  return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits, useGrouping: "always" as unknown as boolean }).format(n);
 }
 
 /** ratio 0.344 -> "34,4 %" */
