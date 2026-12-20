@@ -1,0 +1,212 @@
+# Decisions
+
+Each entry is a choice the brief left open or a deviation from it, with the
+reason. If a decision changes, edit it here in the same commit.
+
+**D1. Local Supabase via Docker, pulled from Docker Hub.** The cloud projects
+are not connected yet (the user chose "local only for now"). `pnpm db:start`
+runs the full stack — Postgres, Auth, PostgREST, Storage, Realtime and Mailpit —
+so sign-in, RLS, uploads and the activity feed are exercised for real, not
+mocked. The script sets `SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io` because the
+environment this was built in could not reach the default registries' blob
+hosts; it works the same anywhere.
+
+**D2. Demo mode is a private copy per visitor, not a shared writable dataset.**
+"Try the demo" signs the visitor in anonymously and `start_demo()` copies the
+read-only Lucía Martín template (schema `demo`, unreachable from the API) into
+rows that visitor owns, marked `is_demo`. Visitors can approve, reject, edit and
+upload, and none of it can change what the next visitor sees. That keeps the
+brief's intent ("read-only against seeded data", "fully separated from real
+user data") while letting the demo show the whole product, approvals included.
+Demo users older than 24 hours are deleted, files first, whenever a new demo
+starts (there is no scheduler; pg_cron can take this over in the cloud). The
+anonymous sign-in itself happens in the browser, so Supabase Auth's per-IP
+limit applies to each visitor; done from the server, every demo visitor would
+share the server's IP and the limit (30/hour by default) would cap the whole
+demo.
+
+**D3. Only the engine writes agent state.** `missions`, `mission_steps`,
+`agent_tasks`, `approvals` and `audit_log` are read-only to users. They are
+written server-side with the service role, always scoped to the verified
+session user. Consequence: a user cannot forge or erase their own audit trail
+through the API, which is what makes it worth showing.
+
+**D4. Provenance cannot be self-certified.** A trigger refuses any change made
+through the API that marks a passport field `document_verified` or
+`bank_verified`, or edits a verified value without downgrading it to
+`self_reported`. Otherwise a user could send a broker a summary claiming
+"bank-verified" about numbers they typed.
+
+**D5. Privileges are granted column by column.** An own-row policy says whose
+row may be written, not which columns. Table privileges are revoked from the API
+roles and granted back per column, so `update profiles set role = 'admin'` is
+refused before RLS is even consulted. `EXECUTE` on functions is revoked from
+`PUBLIC` (which `anon` inherits) and granted back on purpose. The SQL tests
+assert all of this from the catalogue, not just by trying a few writes.
+
+**D6. Magic links use a token hash, not PKCE.** The email template links to
+`/auth/confirm?token_hash=…`, so the link works in whichever browser opens it
+(PKCE links only work in the browser that requested them, which is the most
+common "the link didn't work" report). The templates are in
+`supabase/templates/` and must be mirrored in the hosted project.
+
+**D7. Waitlist writes go through one rate-limited route.** There is no policy
+letting the API insert into `waitlist`; `/api/waitlist` validates, honeypots,
+rate-limits and inserts with the service role. A duplicate email answers "ok",
+so the form cannot be used to check who is on the list.
+
+**D8. Money is integer cents; every financial number comes from `lib/calculators`.**
+French amortisation, affordability, debt-to-income, the +2-point stress test,
+fixed vs variable, purchase cash, readiness, the 90-day plan, spending cuts,
+the emergency fund and investment projections are pure, tested functions. The
+reference payments in the tests were checked independently to 50 digits. The
+agents only ever display what these functions return.
+
+**D9. Missions are data; the engine is generic and advances one step per
+tick.** All of a mission's steps are created up front so the plan is visible
+from the first second. Before each step the engine checks the pause-all switch
+and the agent's permission. A step is claimed atomically (`pending → running`)
+so two open tabs can never run it twice. Approval steps stop the mission until
+the user decides. There is no background scheduler in v1: the open screen
+drives ticks about once a second, which is also what makes the work visible. A
+cron (Vercel Cron or pg_cron) calling `tickAll` per user is the Phase 2 answer
+for missions that should finish while nobody is looking.
+
+**D10. Approvals never move money and the agents never cancel anything.**
+Approving spending cuts marks the bills "to cancel" and creates to-dos for the
+user; approving a savings plan saves a goal; approving the 90-day plan creates
+tasks; approving "share with a broker" records consent and sends nothing,
+because there are no broker partners in v1. Effects are applied by the step
+*after* the approval, as an agent action, so they are audited like any other.
+
+**D11. The emergency fund is kept out of the deposit.** Affordability uses
+liquid savings minus what the emergency-fund goal already holds, and says so
+on screen. The emergency-fund mission plans the fund to start after the home
+deposit goal, rather than pretending the same euro can fill both.
+
+**D13. Spanish mortgage assumptions are defaults, not facts.** Max LTV 80%,
+35% comfortable / 40% maximum debt-to-income, purchase costs 10% (resale; it
+varies by region, Madrid is lower and Cataluña higher), stress +2 points,
+Euribor 12M 2.25% + 0.75% spread, fixed 2.9%, loan repaid by 75. They live in
+`lib/calculators/assumptions.ts`, are editable in the simulator, are labelled
+"Supuesto" wherever they are used, and must be checked before launch.
+
+**D14. The proof-of-value tracker is derived, not counted.** "Found" is what
+the Savings agent identified, "approved" what the user said yes to,
+"confirmed" what the user has marked as actually cancelled; steps and hours
+come from completed mission steps (hours are a labelled per-step estimate).
+Nothing increments a counter that could drift from what happened.
+
+**D15. The activity feed listens to the audit log over Realtime.** Realtime
+applies RLS, so a user only ever receives their own rows. The open screen also
+refreshes after each tick, so the feed works without Realtime too.
+
+**D19. "Document-verified" means the user confirmed the value against an
+attached document of the matching type.** There is no OCR or extraction in v1.
+The confirmation dialog says exactly that, the server checks the document
+belongs to the user and is the right type (payslip for income, bank statement
+for savings, vida laboral for tenure, contract for employment), and the write
+goes through the service role because the provenance trigger (D4) refuses it
+from the API. Deleting the document downgrades the field back to
+self-reported. Automatic extraction (with the LLM proposing, never deciding)
+is Phase 2.
+
+**D20. Onboarding asks only what the agents use.** Twelve questions, each
+mapped to one Passport field, with conditional steps (no tenure question for
+students, no target price for people not buying). Income, savings, essential
+spending and debt payments are required because no mortgage verdict is
+possible without them; everything else can be skipped. Each answer is saved
+immediately and progress is a step index on the profile.
+
+**D7. The LLM can never introduce a number.** Claude (model from
+`BORGIO_LLM_MODEL`, default `claude-opus-5-5`, low effort, server-side refusal
+fallback on) is used for exactly two things, and only when
+`ANTHROPIC_API_KEY` is set: rephrasing a mission's scripted result so it
+reads naturally, and classifying a chat message the deterministic rules did
+not recognise. Every rephrasing passes `lib/llm/guard.ts`: any number in the
+output that is not in the scripted text or the calculator's facts — invented,
+rounded or recalculated — and the scripted text is used instead. An amount
+the classifier extracts is kept only if the user literally typed it.
+Kick-off and approval messages are never rephrased. Without a key, every
+message is the scripted text, in Spanish or English. Sending figures to
+Anthropic makes it a data processor: the privacy policy says so.
+
+**D9. One Coordinator, many channels.** `respond()` routes a message to a
+mission or a direct answer and stores replies as chat messages; it doesn't
+know which transport the person used. The in-app chat is the WhatsApp
+simulator. `/api/whatsapp/webhook` implements Meta's verify-token handshake
+and checks `X-Hub-Signature-256` (HMAC-SHA256, constant-time) on the raw body
+before parsing, then acknowledges and processes nothing: no phone number is
+linked to a Borgio account in v1. Phase 2 is a phone-linking flow and the
+Cloud API `send` in `lib/messaging/channel.ts`; no agent code changes.
+
+**D21. Thousands are always grouped.** `es-ES` writes four-digit numbers
+without a separator ("1500 €"), which is RAE style but looks inconsistent
+next to "66.000 €" on the same card. Money and counts always group.
+
+**D22. Phase 2 surfaces are honest previews.** Connected Apps shows, per
+app, what data would flow and what the agent would do with it, with an "I'm
+interested" switch stored as `preview_enabled`; there is no OAuth, and every
+card says "not connected". The investment simulator is education only: a
+constant assumed return (labelled, with "past returns don't guarantee
+future ones"), no product names, no personalised recommendation, and a
+pointer to CNMV-authorised entities. Insurance shows coverage gaps derived
+from the Passport, and the marketplace cards are labelled "example partner
+offer, not a real offer" with the commission-transparency text up front.
+
+**D23. Confirmed savings come from the user.** Approving cuts marks bills
+"to cancel" and creates to-dos; only when the user presses "I've cancelled
+it" does the bill become cancelled, its to-do close, and its amount count as
+confirmed in the tracker.
+
+**D11. Consent without a pointless banner.** Borgio sets only essential
+cookies (the Supabase session and the language preference). The consent
+component exists and the analytics loader contract is written down
+(`readConsent() === "all"` before loading anything), but the banner renders
+only once an optional category is configured (`NEXT_PUBLIC_ANALYTICS_PROVIDER`),
+and then rejecting is one tap, exactly like accepting.
+
+**D24. Legal pages are drafts that describe what the code does.** Privacy,
+terms, cookies and the not-advice notice name the real processors (Supabase,
+Vercel, and Anthropic only when AI wording is enabled), the real retention
+(account lifetime; demo data 24 h) and the real self-service rights (export
+and erasure in Settings). Operator identity, regions, transfer safeguards and
+the liability clause are visible `[PLACEHOLDERS]`, never invented. A Spanish
+lawyer must review them before launch.
+
+**D25. Erasure erases; export exports.** Deleting an account removes the
+user's storage folder, then the auth user, which cascades to every table;
+verified row by row against the database. Export is every table the user can
+read, through their own session, as JSON. `/admin` returns 404 for anyone
+without the admin role, which is set only by SQL; it reads through the
+admin's session (RLS `is_admin()`), plus the service role for emails.
+
+**D26. End-to-end tests run against the real local stack.** Playwright drives
+a production build talking to local Supabase: magic links are read from
+Mailpit, deletion is checked from outside the app with the service role, and
+axe-core scans every screen for serious WCAG 2.1 AA violations. Each test
+presents its own `X-Forwarded-For`, so the app's per-IP limits treat tests as
+separate visitors without any test-only switch in production code. Local Auth
+rate limits are raised in `config.jsonc` for the suite; hosted values stay
+conservative.
+
+**D12. Rate limiting is in memory, behind an interface.** On a serverless host
+each instance counts separately, so it slows abuse rather than stopping it.
+`lib/rate-limit.ts` has a `RateLimitStore` interface; swap in Upstash or a
+Postgres table before real launch without touching callers.
+
+**D16. Next.js Cache Components is off.** The template enables it, but every
+Borgio screen is per-user and changes after each agent step. A prerendered
+static shell buys nothing here and would put a Suspense boundary around every
+session read. The next major version makes it the default; migrating means
+wrapping data-loading components in Suspense, which the loading states already
+anticipate.
+
+**D17. shadcn/ui components are written by hand.** The shadcn CLI fetches from
+a registry this environment cannot reach. The components in `components/ui/`
+follow the shadcn new-york source on top of `radix-ui`, and `components.json`
+is present so the CLI works on a normal machine.
+
+**D18. Telemetry is off.** Next.js and Supabase CLI telemetry are disabled
+(`next telemetry disable`, `supabase telemetry disable`); no analytics SDK is
+installed. See D-consent once the cookies page exists.

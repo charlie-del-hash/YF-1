@@ -1,0 +1,245 @@
+import { describe, expect, it } from "vitest";
+import { LUCIA_GOALS, LUCIA_RECURRING_COSTS, luciaPassportAsOf } from "@/lib/demo/lucia";
+import { MemoryStore } from "@/lib/store/memory";
+import { decide, runUntilSettled, startMission, tick, tickAll } from "./engine";
+import type { EngineData, JsonObject } from "./types";
+
+const USER = "11111111-1111-4111-8111-111111111111";
+const eur = (n: number) => Math.round(n * 100);
+
+function luciaData(overrides: Partial<EngineData> = {}): EngineData {
+  return {
+    locale: "es",
+    isDemo: true,
+    paused: false,
+    permissions: {},
+    passport: luciaPassportAsOf(new Date("2026-12-19T12:00:00Z")),
+    documentTypes: ["payslip"],
+    recurringCosts: LUCIA_RECURRING_COSTS.map((c, i) => ({
+      id: `cost-${i}`,
+      name: c.name,
+      category: c.category,
+      amountCents: c.amount_cents,
+      frequency: c.frequency,
+      essential: c.essential,
+      status: "active" as const,
+    })),
+    goals: LUCIA_GOALS.map((g, i) => ({
+      id: `goal-${i}`,
+      kind: g.kind,
+      name: g.name_es,
+      targetCents: g.target_cents,
+      savedCents: g.saved_cents,
+      monthlyContributionCents: g.monthly_contribution_cents,
+    })),
+    approvedCutsMonthlyCents: 0,
+    ...overrides,
+  };
+}
+
+function setup(overrides: Partial<EngineData> = {}) {
+  const store = new MemoryStore(USER, luciaData(overrides));
+  return { store, deps: { store, now: () => new Date("2026-12-19T12:00:00Z") } };
+}
+
+const events = (store: MemoryStore) => store.auditLog.map((a) => a.event);
+
+describe("home_affordability: Can I buy a €220,000 home?", () => {
+  it("runs every step visibly, then answers with calculator numbers", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "home_affordability", { priceCents: eur(220_000) }, "chat");
+
+    const steps = await store.listSteps(USER, m.id);
+    expect(steps.map((s) => s.key)).toEqual(["route", "gather", "cash", "payment", "verdict"]);
+    expect(steps.every((s) => s.status === "pending")).toBe(true);
+
+    // One step per tick.
+    expect((await tick(deps, USER, m.id)).status).toBe("advanced");
+    expect((await store.listSteps(USER, m.id)).filter((s) => s.status === "done")).toHaveLength(1);
+
+    const r = await runUntilSettled(deps, USER, m.id);
+    expect(r.status).toBe("completed");
+    const result = (await store.getMission(USER, m.id))!.result as JsonObject;
+    expect(result).toMatchObject({
+      status: "ok",
+      verdict: "not_yet",
+      priceCents: eur(220_000),
+      cashNeededCents: eur(66_000),
+      cashGapCents: eur(1_500),
+      monthlyPaymentCents: eur(732.56),
+    });
+
+    expect(events(store)).toEqual([
+      "mission.started",
+      "step.completed",
+      "step.completed",
+      "step.completed",
+      "step.completed",
+      "step.completed",
+      "mission.completed",
+    ]);
+    // Evidence carries provenance from the passport.
+    const gather = (await store.listSteps(USER, m.id)).find((s) => s.key === "gather")!;
+    expect(gather.evidence).toContainEqual(
+      expect.objectContaining({ kind: "passport_field", field: "accounts.liquid_savings", confidence: "bank_verified" }),
+    );
+    // The chat got the kickoff and the verdict, with the real figures.
+    expect(store.chat).toHaveLength(2);
+    // es-ES (RAE) writes four-digit numbers without a separator: "1500 €".
+    expect(store.chat[1].body).toMatch(/1\.?500\s€/);
+    expect(store.chat[1].body).toMatch(/732,56\s€/);
+    // Every step left a finished task on the board.
+    expect(store.tasks.filter((t) => t.missionId === m.id).every((t) => t.status === "done")).toBe(true);
+  });
+
+  it("stops after the Passport read when essentials are missing, and says so", async () => {
+    const { store, deps } = setup({ passport: {} });
+    const m = await startMission(deps, USER, "home_affordability", { priceCents: eur(220_000) }, "chat");
+    const r = await runUntilSettled(deps, USER, m.id);
+    expect(r.status).toBe("completed");
+    const steps = await store.listSteps(USER, m.id);
+    expect(steps.map((s) => s.status)).toEqual(["done", "done", "skipped", "skipped", "skipped"]);
+    expect((await store.getMission(USER, m.id))!.result).toMatchObject({ status: "needs_data" });
+  });
+});
+
+describe("mortgage_ready_90: the flagship mission", () => {
+  it("waits for approval, then activates the plan and hands out tasks", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "mortgage_ready_90", {}, "mission_control");
+    const r = await runUntilSettled(deps, USER, m.id);
+    expect(r.status).toBe("waiting");
+    expect((await store.getMission(USER, m.id))!.status).toBe("waiting_approval");
+
+    // Waiting means waiting: more ticks do nothing.
+    expect((await tick(deps, USER, m.id)).status).toBe("waiting");
+
+    const [approval] = [...store.approvals.values()];
+    expect(approval).toMatchObject({ action: "activate_plan", status: "pending" });
+    expect(approval.payload.monthlySavingNeededCents).toBe(eur(500));
+    expect(store.chat.at(-1)!.card).toMatchObject({ type: "approval", approvalId: approval.id });
+
+    const plan = (await store.listSteps(USER, m.id)).find((s) => s.key === "plan")!.output!;
+    expect(plan.depositClosable).toBe(false);
+
+    const decided = await decide(deps, USER, approval.id, "approved", "mission_control");
+    expect(decided.ok).toBe(true);
+    expect((await runUntilSettled(deps, USER, m.id)).status).toBe("completed");
+
+    const result = (await store.getMission(USER, m.id))!.result!;
+    expect(result.activated).toBe(true);
+    expect(result.potentialCutsMonthlyCents).toBeGreaterThanOrEqual(eur(140));
+    expect(store.tasks.filter((t) => t.stepId === null).length).toBeGreaterThan(3);
+    const decision = store.auditLog.find((a) => a.event === "approval.approved")!;
+    expect(decision).toMatchObject({ actor: "user", entityId: approval.id });
+  });
+
+  it("does nothing on rejection, and a decision can't be made twice", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "mortgage_ready_90", {}, "chat");
+    await runUntilSettled(deps, USER, m.id);
+    const [approval] = [...store.approvals.values()];
+    expect((await decide(deps, USER, approval.id, "rejected", "chat")).ok).toBe(true);
+    expect(await decide(deps, USER, approval.id, "approved", "chat")).toEqual({ ok: false, reason: "already_decided" });
+    await runUntilSettled(deps, USER, m.id);
+    expect((await store.getMission(USER, m.id))!.result!.activated).toBe(false);
+    expect(store.tasks.filter((t) => t.stepId === null)).toHaveLength(0);
+    expect(events(store)).toContain("approval.rejected");
+  });
+
+  it("knows the deposit gap closes once cuts are approved", async () => {
+    const { store, deps } = setup({ approvedCutsMonthlyCents: eur(200) });
+    const m = await startMission(deps, USER, "mortgage_ready_90", {}, "chat");
+    await runUntilSettled(deps, USER, m.id);
+    const plan = (await store.listSteps(USER, m.id)).find((s) => s.key === "plan")!.output!;
+    expect(plan.depositClosable).toBe(true);
+  });
+});
+
+describe("trust controls", () => {
+  it("pause-all stops execution mid-mission and resuming continues it", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "home_affordability", { priceCents: eur(220_000) }, "chat");
+    await tick(deps, USER, m.id);
+    store.data.paused = true;
+    for (let i = 0; i < 5; i++) expect((await tick(deps, USER, m.id)).status).toBe("paused");
+    expect((await store.listSteps(USER, m.id)).filter((s) => s.status === "done")).toHaveLength(1);
+    expect((await tickAll(deps, USER)).paused).toBe(true);
+
+    store.data.paused = false;
+    expect((await runUntilSettled(deps, USER, m.id)).status).toBe("completed");
+  });
+
+  it("an agent without permission blocks its step until the user allows it", async () => {
+    const { store, deps } = setup({ permissions: { mortgage: { read_passport: false } } });
+    const m = await startMission(deps, USER, "home_affordability", { priceCents: eur(220_000) }, "chat");
+    expect((await runUntilSettled(deps, USER, m.id)).status).toBe("blocked");
+    expect((await store.getMission(USER, m.id))!.status).toBe("blocked");
+    expect((await store.listSteps(USER, m.id)).find((s) => s.key === "cash")!.status).toBe("blocked");
+    expect(store.auditLog.filter((a) => a.event === "step.blocked")).toHaveLength(1);
+    // Ticking again doesn't spam the audit log.
+    await tick(deps, USER, m.id);
+    expect(store.auditLog.filter((a) => a.event === "step.blocked")).toHaveLength(1);
+
+    store.data.permissions = {};
+    expect((await runUntilSettled(deps, USER, m.id)).status).toBe("completed");
+    expect(events(store)).toContain("step.unblocked");
+  });
+
+  it("two concurrent ticks never run the same step twice", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "home_affordability", { priceCents: eur(220_000) }, "chat");
+    const results = await Promise.all([tick(deps, USER, m.id), tick(deps, USER, m.id)]);
+    expect(results.map((r) => r.status).sort()).toEqual(["advanced", "noop"]);
+    expect(store.auditLog.filter((a) => a.event === "step.completed")).toHaveLength(1);
+  });
+
+  it("rejects cross-user access at the store", async () => {
+    const { store } = setup();
+    await expect(store.getMission("someone-else", "x")).rejects.toThrow();
+  });
+});
+
+describe("savings missions", () => {
+  it("cut €200/month: approval turns cuts into to-dos and marks the bills, never cancels", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat");
+    expect((await runUntilSettled(deps, USER, m.id)).status).toBe("waiting");
+    const [approval] = [...store.approvals.values()];
+    expect(approval.action).toBe("apply_spending_cuts");
+    expect(approval.payload.totalMonthlyCents).toBe(eur(202.88));
+
+    await decide(deps, USER, approval.id, "approved", "chat");
+    await runUntilSettled(deps, USER, m.id);
+    const marked = store.data.recurringCosts.filter((c) => c.status === "to_cancel").map((c) => c.name).sort();
+    expect(marked).toEqual(["Disney+", "Fibra + móvil", "Gimnasio", "HBO Max"]);
+    expect(store.data.recurringCosts.some((c) => c.status === "cancelled")).toBe(false);
+    expect(store.tasks.filter((t) => t.titleKey.startsWith("cuts."))).toHaveLength(5);
+    expect(events(store)).toContain("effect.costs_marked");
+  });
+
+  it("€10,000 emergency fund: deposit first, then the fund, saved as a goal on approval", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "emergency_fund", { targetCents: eur(10_000) }, "chat");
+    await runUntilSettled(deps, USER, m.id);
+    const plan = (await store.listSteps(USER, m.id)).find((s) => s.key === "plan")!.output!;
+    expect(plan).toMatchObject({ remainingCents: eur(7_000), monthlyCents: eur(360), startsAfterMonths: 5, monthsToGoal: 20 });
+    const [approval] = [...store.approvals.values()];
+    await decide(deps, USER, approval.id, "approved", "chat");
+    await runUntilSettled(deps, USER, m.id);
+    const goal = store.data.goals.find((g) => g.kind === "emergency_fund")!;
+    expect(goal).toMatchObject({ targetCents: eur(10_000), monthlyContributionCents: eur(360), savedCents: eur(3_000) });
+  });
+
+  it("sharing the Passport records consent and sends nothing", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "share_passport", {}, "mission_control");
+    await runUntilSettled(deps, USER, m.id);
+    const [approval] = [...store.approvals.values()];
+    expect(approval.action).toBe("share_passport_with_broker");
+    await decide(deps, USER, approval.id, "approved", "mission_control");
+    await runUntilSettled(deps, USER, m.id);
+    expect(events(store)).toContain("passport.share_simulated");
+    expect((await store.getMission(USER, m.id))!.result).toMatchObject({ approved: true, shared: false, simulated: true });
+  });
+});

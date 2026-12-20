@@ -1,0 +1,31 @@
+# dependencies
+/node_modules
+
+# testing
+/coverage
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# next.js
+/.next/
+/out/
+/build
+
+# misc
+.DS_Store
+*.pem
+*.tsbuildinfo
+next-env.d.ts
+
+# env files: only the documented example is committed
+.env*
+!.env.example
+
+# vercel
+.vercel
+
+# supabase local CLI state
+supabase/.temp/
+supabase/.branches/

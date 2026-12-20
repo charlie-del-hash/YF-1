@@ -1,0 +1,88 @@
+/**
+ * Deterministic intent routing for the Coordinator, Spanish and English. The
+ * LLM is only consulted when these rules find nothing (and only if a key is
+ * configured). Amounts are parsed from the user's own words.
+ */
+import { extractEuroAmounts } from "../../i18n/parse";
+
+export type Intent =
+  | { kind: "home_affordability"; priceCents?: number }
+  | { kind: "deposit_needed"; priceCents?: number }
+  | { kind: "mortgage_readiness" }
+  | { kind: "mortgage_ready_90" }
+  | { kind: "cut_spending"; targetMonthlyCents: number }
+  | { kind: "emergency_fund"; targetCents: number }
+  | { kind: "documents" }
+  | { kind: "approvals" }
+  | { kind: "greeting" }
+  | { kind: "unknown" };
+
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[¿?¡!.,;:]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const RULES: { kind: Intent["kind"]; re: RegExp }[] = [
+  { kind: "approvals", re: /\b(aprobaci|aprobar|pendiente de aprobar|que tengo pendiente|approv|waiting for (my )?approval|pending)/ },
+  { kind: "documents", re: /\b(documento|documentacion|subir|nomina|declaracion de la renta|irpf|vida laboral|extracto|dni|nie|upload|document|payslip|tax return|bank statement)/ },
+  { kind: "deposit_needed", re: /\b(entrada|deposito|down ?payment|deposit)\b/ },
+  { kind: "mortgage_ready_90", re: /\b(90 dias|90 days|noventa dias|ninety days|mortgage[- ]ready|plan de (la )?hipoteca)/ },
+  { kind: "mortgage_readiness", re: /\b(estoy (list[oa]|preparad[oa])|estamos list|listo para (una |la )?hipoteca|lista para (una |la )?hipoteca|preparad[oa] para (una |la )?hipoteca|ready for a mortgage|am i ready|are we ready|mortgage ready)\b/ },
+  { kind: "emergency_fund", re: /\b(emergencia|colchon|fondo de reserva|emergency|rainy day)\b/ },
+  { kind: "cut_spending", re: /\b(recort|reduc\w* (mis |los )?gastos|gastar menos|ahorrar \S+ al mes|bajar (mis |los )?gastos|cut|reduce (my )?spend|spend less|save \S+ (a|per) month|lower (my )?(bills|spending))/ },
+  { kind: "home_affordability", re: /\b(puedo comprar|podria comprar|puedo permitirme|me puedo permitir|me llega para|can i (buy|afford)|could i (buy|afford)|afford)\b/ },
+  { kind: "greeting", re: /^(hola|buenas|buenos dias|buenas tardes|hey|hi|hello|good (morning|afternoon|evening))\b/ },
+];
+
+const HOME_WORDS = /\b(casa|piso|vivienda|apartamento|home|house|flat|apartment|property)\b/;
+
+export function classifyIntent(text: string): Intent {
+  const t = norm(text);
+  const amounts = extractEuroAmounts(text);
+  const first = amounts[0];
+
+  for (const rule of RULES) {
+    if (!rule.re.test(t)) continue;
+    switch (rule.kind) {
+      case "home_affordability":
+      case "deposit_needed":
+        return { kind: rule.kind, ...(first ? { priceCents: first } : {}) };
+      case "cut_spending":
+        return { kind: "cut_spending", targetMonthlyCents: first && first <= 1_000_000 ? first : 20_000 };
+      case "emergency_fund":
+        return { kind: "emergency_fund", targetCents: first ?? 1_000_000 };
+      default:
+        return { kind: rule.kind } as Intent;
+    }
+  }
+  // "¿Y una de 250.000 €?" / "a €300,000 flat" — a price next to a home word.
+  if (first && first >= 2_000_000 && (HOME_WORDS.test(t) || /\b(y una|and one|what about)\b/.test(t))) {
+    return { kind: "home_affordability", priceCents: first };
+  }
+  return { kind: "unknown" };
+}
+
+export const SUGGESTED_PROMPTS = {
+  es: [
+    "¿Puedo comprar una casa de 220.000 €?",
+    "¿Cuánta entrada necesito?",
+    "Recorta 200 €/mes de mis gastos",
+    "¿Estoy listo para una hipoteca?",
+    "¿Qué documentos me faltan?",
+    "Quiero un fondo de emergencia de 10.000 €",
+    "¿Qué tengo pendiente de aprobar?",
+  ],
+  en: [
+    "Can I buy a €220,000 home?",
+    "How much deposit do I need?",
+    "Cut €200/month from my spending",
+    "Am I ready for a mortgage?",
+    "Which documents am I missing?",
+    "I want a €10,000 emergency fund",
+    "What's waiting for my approval?",
+  ],
+} as const;
