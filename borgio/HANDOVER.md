@@ -101,7 +101,7 @@ All run in this environment on the final commit:
 2. Set **Root Directory** to `borgio` (Next.js is detected automatically).
 3. Settings → Git:
    - set the **Production Branch** to `borgio`;
-   - set the **Ignored Build Step** to `git diff HEAD^ HEAD --quiet -- .`, so a push that doesn't touch `borgio/` (Dorsal or SITREP work) doesn't build Borgio. The `dorsal` Vercel project, which is linked to the same repository, benefits from the same setting: today it builds previews for Borgio commits too.
+   - nothing to set for the **Ignored Build Step**: `ignoreCommand` in `borgio/vercel.json` (and in `dorsal/vercel.json` for the Dorsal project) overrides the dashboard setting. A push that doesn't touch the app's folder doesn't build it (DECISIONS.md D29).
 4. Settings → Environment Variables. `NEXT_PUBLIC_*` values are built into the app, so redeploy after changing one.
 
 | Variable | Where the value comes from | Scope |

@@ -777,6 +777,13 @@ that has not been given keys behaves exactly as it did before push existed.
 
 **Live at `https://dorsal-chi.vercel.app`,** root directory `dorsal`,
 production branch `dorsal`, region `fra1`. Every push to `dorsal` deploys.
+`ignoreCommand` in `vercel.json` skips any build whose commits don't touch
+`dorsal/` (added 2026-12-21 when Borgio, a separate Vercel project, joined the
+repository; until then Dorsal's project built preview deployments for every
+Borgio commit). It compares with the last deployed commit when Vercel provides
+it, otherwise the previous commit, and builds on any git error. It takes
+effect on a branch once that branch contains it — on `dorsal` once it is
+merged there.
 
 **The domain is a liability before real sign-ups.** `*.vercel.app` subdomains
 are blocked outright by some corporate networks and stripped by some email
