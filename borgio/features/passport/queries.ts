@@ -1,6 +1,7 @@
 import "server-only";
 import { parsePassportFields } from "@/lib/passport/schema";
 import type { DocType, PassportFields } from "@/lib/passport/fields";
+import { ownData } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export type DocumentRow = {
@@ -30,8 +31,8 @@ export async function getPassport(userId: string): Promise<PassportFields> {
 }
 
 export async function getDocuments(): Promise<DocumentRow[]> {
-  const supabase = await createClient();
-  const { data } = await supabase.from("documents").select("*").order("created_at", { ascending: false });
+  const { supabase, userId } = await ownData();
+  const { data } = await supabase.from("documents").select("*").eq("user_id", userId).order("created_at", { ascending: false });
   return (data ?? []).map((d) => ({
     id: d.id,
     docType: d.doc_type as DocType,
@@ -45,8 +46,8 @@ export async function getDocuments(): Promise<DocumentRow[]> {
 }
 
 export async function getGoals(): Promise<GoalRow[]> {
-  const supabase = await createClient();
-  const { data } = await supabase.from("savings_goals").select("*").order("created_at");
+  const { supabase, userId } = await ownData();
+  const { data } = await supabase.from("savings_goals").select("*").eq("user_id", userId).order("created_at");
   return (data ?? []).map((g) => ({
     id: g.id,
     kind: g.kind as GoalRow["kind"],

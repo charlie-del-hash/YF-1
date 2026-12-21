@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { LUCIA_DOCUMENTS, LUCIA_PASSPORT } from "@/lib/demo/lucia";
 import { formatEUR } from "@/lib/i18n/format";
 import { getLocale } from "@/lib/i18n/server";
@@ -35,7 +36,9 @@ export async function startDemo(_prev: DemoState): Promise<DemoState> {
   } catch {
     // The demo works without its sample payslip; the checklist just shows it missing.
   }
-  void purgeStaleDemos();
+  // after(), not a bare promise: on Vercel the function can be frozen as soon
+  // as the response is sent, and the clean-up would never finish.
+  after(purgeStaleDemos);
   redirect("/app");
 }
 

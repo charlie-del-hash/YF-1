@@ -43,10 +43,10 @@ export async function addRecurringCost(input: z.input<typeof costSchema>): Promi
 }
 
 export async function deleteRecurringCost(id: string): Promise<SavingsResult> {
-  await requireViewer("/app/savings");
+  const viewer = await requireViewer("/app/savings");
   if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "invalid" };
   const supabase = await createClient();
-  const { error } = await supabase.from("recurring_costs").delete().eq("id", id);
+  const { error } = await supabase.from("recurring_costs").delete().eq("id", id).eq("user_id", viewer.id);
   if (error) return { ok: false, error: "failed" };
   refresh();
   return { ok: true };
@@ -60,9 +60,9 @@ export async function confirmCancelled(id: string): Promise<SavingsResult> {
   const viewer = await requireViewer("/app/savings");
   if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "invalid" };
   const supabase = await createClient();
-  const { data: cost } = await supabase.from("recurring_costs").select("id, name, amount_cents, frequency, status").eq("id", id).maybeSingle();
+  const { data: cost } = await supabase.from("recurring_costs").select("id, name, amount_cents, frequency, status").eq("id", id).eq("user_id", viewer.id).maybeSingle();
   if (!cost || cost.status === "cancelled") return { ok: false, error: "invalid" };
-  const { error } = await supabase.from("recurring_costs").update({ status: "cancelled" }).eq("id", id);
+  const { error } = await supabase.from("recurring_costs").update({ status: "cancelled" }).eq("id", id).eq("user_id", viewer.id);
   if (error) return { ok: false, error: "failed" };
 
   // Agent tasks are written only by the server (D3); close the to-do for this bill.
@@ -106,16 +106,17 @@ export async function addGoal(input: z.input<typeof goalSchema>): Promise<Saving
 }
 
 export async function addToGoal(input: { id: string; amountCents: number }): Promise<SavingsResult> {
-  await requireViewer("/app/savings");
+  const viewer = await requireViewer("/app/savings");
   const p = z.object({ id: z.string().uuid(), amountCents: cents }).safeParse(input);
   if (!p.success) return { ok: false, error: "invalid" };
   const supabase = await createClient();
-  const { data: goal } = await supabase.from("savings_goals").select("saved_cents").eq("id", p.data.id).maybeSingle();
+  const { data: goal } = await supabase.from("savings_goals").select("saved_cents").eq("id", p.data.id).eq("user_id", viewer.id).maybeSingle();
   if (!goal) return { ok: false, error: "invalid" };
   const { error } = await supabase
     .from("savings_goals")
     .update({ saved_cents: Math.min(100_000_000_000, goal.saved_cents + p.data.amountCents) })
-    .eq("id", p.data.id);
+    .eq("id", p.data.id)
+    .eq("user_id", viewer.id);
   if (error) return { ok: false, error: "failed" };
   refresh();
   return { ok: true };
@@ -127,7 +128,7 @@ export async function setAppInterest(input: { appKey: string; interested: boolea
   const p = z.object({ appKey: z.string().regex(/^[a-z0-9_]{2,40}$/), interested: z.boolean() }).safeParse(input);
   if (!p.success) return { ok: false, error: "invalid" };
   const supabase = await createClient();
-  const { data: existing } = await supabase.from("connected_apps").select("app_key").eq("app_key", p.data.appKey).maybeSingle();
+  const { data: existing } = await supabase.from("connected_apps").select("app_key").eq("app_key", p.data.appKey).eq("user_id", viewer.id).maybeSingle();
   const { error } = existing
     ? await supabase.from("connected_apps").update({ preview_enabled: p.data.interested }).eq("app_key", p.data.appKey).eq("user_id", viewer.id)
     : await supabase.from("connected_apps").insert({ user_id: viewer.id, app_key: p.data.appKey, preview_enabled: p.data.interested });

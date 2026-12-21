@@ -4,7 +4,7 @@ import { monthlyAmount } from "@/lib/calculators/savings";
 import type { JsonObject } from "@/lib/agents/types";
 import { completeness } from "@/lib/passport/completeness";
 import type { PassportFields } from "@/lib/passport/fields";
-import { createClient } from "@/lib/supabase/server";
+import { ownData } from "@/lib/auth";
 
 export type ValueMetrics = {
   foundMonthlyCents: number;
@@ -24,12 +24,12 @@ export type ValueMetrics = {
  * marked as actually cancelled.
  */
 export async function valueMetrics(passport: PassportFields): Promise<ValueMetrics> {
-  const supabase = await createClient();
+  const { supabase, userId } = await ownData();
   const [cuts, steps, missions, costs] = await Promise.all([
-    supabase.from("missions").select("result").eq("kind", "cut_spending").eq("status", "completed"),
-    supabase.from("mission_steps").select("kind, status").in("status", ["done", "approved", "rejected"]),
-    supabase.from("missions").select("id", { count: "exact", head: true }).eq("status", "completed"),
-    supabase.from("recurring_costs").select("amount_cents, frequency").eq("status", "cancelled"),
+    supabase.from("missions").select("result").eq("user_id", userId).eq("kind", "cut_spending").eq("status", "completed"),
+    supabase.from("mission_steps").select("kind, status").eq("user_id", userId).in("status", ["done", "approved", "rejected"]),
+    supabase.from("missions").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "completed"),
+    supabase.from("recurring_costs").select("amount_cents, frequency").eq("user_id", userId).eq("status", "cancelled"),
   ]);
   let found = 0;
   let approved = 0;
