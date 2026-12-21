@@ -1,9 +1,11 @@
 # Borgio — handover
 
-The first working version of Borgio is built and verified against a local
-Supabase stack. The hosted projects now exist (see "Current setup"), and the
-first production deploy is pending. The section on going live lists the
-exact steps, including the ones still to do.
+The first working version of Borgio is built, verified against a local
+Supabase stack, and live at https://borgio-beta.vercel.app. On 2026-12-21 the
+demo path passed the production smoke test (section 3, steps 1–2). The steps
+that need a real inbox (sign-up, upload, export, deletion, admin) are still to
+do. The section on going live lists the exact steps, including the ones still
+to do.
 
 ## Current setup
 
@@ -15,9 +17,10 @@ live only in Vercel's environment settings.
 | **Production URL** | https://borgio-beta.vercel.app (`borgio.vercel.app` was taken) |
 | **Supabase** | project `pohuxjoeykolhweuxjvc`, Frankfurt (eu-central-1), org Dorsal, free plan |
 | Schema | migrations `20261219000001`–`20261219000003`, `supabase/seed.sql` and `20261221000004`, applied through the SQL Editor (so there's no CLI migration history; see step 1.3) |
-| Auth | anonymous sign-ins **on**; CAPTCHA **off** (waits for the Turnstile key, step 1.6); email templates at Supabase's defaults and SMTP **not set up yet** (steps 1.7–1.8); Site URL and the one redirect URL, `https://borgio-beta.vercel.app/**`, are set |
+| Auth | anonymous sign-ins **on**; "Confirm email" should be **off** (step 1.5); CAPTCHA **off** (waits for the Turnstile key, step 1.6); email templates at Supabase's defaults and SMTP **not set up yet** (steps 1.7–1.8); Site URL and the one redirect URL, `https://borgio-beta.vercel.app/**`, are set |
 | **Vercel** | project `borgio` in team "HMS Affinity's projects" (Hobby plan), from `charlie-del-hash/YF-1`, Root Directory `borgio`, Production Branch `borgio`, region `fra1` (from `vercel.json`) |
-| Environment | `NEXT_PUBLIC_SUPABASE_URL` (Production, Preview) and `NEXT_PUBLIC_SITE_URL` (Production) are set; the keys are being added (step 2.4) |
+| Environment | `NEXT_PUBLIC_SUPABASE_URL` (Production, Preview), `NEXT_PUBLIC_SITE_URL` and the Supabase keys (Production) are set. `BORGIO_RATE_LIMIT_SALT` is **not set yet** (step 2.4) |
+| Decided for now (2026-12-21) | no `ANTHROPIC_API_KEY`, so every message uses the scripted wording; the domain stays `borgio-beta.vercel.app`; Vercel stays on Hobby until Borgio is ready to launch, then moves to Pro |
 | Not used | Vercel's Supabase marketplace integration, and its one-project-for-the-whole-repo import. Borgio, Dorsal and the SITREP site stay separate. |
 
 ## What was built
@@ -36,15 +39,18 @@ live only in Vercel's environment settings.
 
 All run in this environment on the final commit:
 
-- `pnpm test`: **110 unit tests** pass: calculators (reference payments checked independently to 50 digits), the engine (approvals, rejection, pause, permissions, concurrent ticks), intents, the LLM number guard, the money parser, i18n parity, the webhook signature check.
+- `pnpm test`: **112 unit tests** pass: calculators (reference payments checked independently to 50 digits), the engine (approvals, rejection, pause, permissions, concurrent ticks), intents, the LLM number guard, the money parser, i18n parity, the webhook signature check.
 - `pnpm test:integration`: **3** tests run real missions through the Supabase store; parallel approvals resolve exactly once.
 - `pnpm test:sql`: the RLS suite passes as user A, user B, an admin, anon and a demo visitor. It checks reads, writes, column grants, the provenance trigger, the append-only audit log, the function privileges and the storage folder rule.
-- `pnpm test:e2e`: **13 Playwright tests** pass against a production build and the local stack. They cover:
+- `pnpm test:e2e`: **16 Playwright tests** pass against a production build and the local stack. They cover:
+  - a link built like Supabase's default email, opened in another browser (it says so), then twice in the browser that asked (signed in both times);
   - a magic-link sign-up through the local inbox, onboarding, the Passport score, upload, verification and the PDF;
   - "¿Puedo comprar una casa de 220.000 €?", answered with €66,000 needed, €1,500 short and €732.56/month;
   - approving and rejecting, with the audit trail checked;
   - pause-all stopping a mission;
   - data export, then account deletion checked from outside the app;
+  - an admin's own screens and export showing only the admin's data, with a demo visitor's data in the database and more audit rows than one Supabase response holds (D30, D31);
+  - demo sessions getting no upload controls;
   - every page at phone width (one `<h1>`, no console errors, no sideways scroll), the admin 404, and axe-core finding no serious WCAG 2.1 AA violations.
 - **GitHub Actions** (`Borgio CI`) runs all of the above on every push that touches `borgio/`.
 
@@ -78,7 +84,7 @@ All run in this environment on the final commit:
 4. Authentication → URL Configuration:
    - **Site URL** = your production URL.
    - **Redirect URLs** = `https://<your-domain>/**`. For previews, list your own Vercel team's URLs, never `https://*.vercel.app/**`, which would cover every site on the domain.
-5. Authentication → Sign In / Providers: turn **Anonymous sign-ins** on (the demo needs it).
+5. Authentication → Sign In / Providers: turn **Anonymous sign-ins** on (the demo needs it), and turn **Confirm email** off. Borgio's sign-in is passwordless, so opening the link already proves the address. With it on, a new account's first link is a sign-up confirmation that stops working a few minutes after it was requested (DECISIONS.md D33), which Supabase's slow built-in sender easily exceeds.
 6. **CAPTCHA** (Cloudflare Turnstile), in this order (DECISIONS.md D28):
    1. create a Turnstile widget at dash.cloudflare.com and set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in Vercel;
    2. deploy, and check that sign-in and the demo still work;
@@ -123,17 +129,17 @@ All run in this environment on the final commit:
 
 ### 3. Smoke test on the production URL
 
-In a private browser window:
+Steps 1–2 in a private browser window. Steps 3–5 in a normal window: a sign-in link only works in the browser that asked for it (until step 1.8), and clicking it in your email opens your normal browser, not the private window.
 
 1. **Demo:** "Probar la demo" opens Mission Control with the demo banner. Ask the chat "¿Puedo comprar una casa de 220.000 €?". The answer is "Todavía no", with €66,000 needed, €1,500 short and €732.56 a month. The Passport shows the sample payslip and the "no uploads in the demo" notice.
 2. **Approvals:** start "Recortar 200 €/mes" from Mission Control and approve it. The tracker shows €202.88/month found and approved, and the audit trail lists your approval.
-3. **Sign-up:** request a magic link with an email that's a member of the Supabase organisation (the built-in sender only reaches those, until SMTP). Open the link **in the same browser** (default template, see 1.8). You should land on onboarding. Finish it and check the Passport score.
+3. **Sign-up:** request a magic link with an email that's a member of the Supabase organisation (the built-in sender only reaches those, until SMTP). Open the link **in the same browser** you asked from, and open only the newest email if you asked more than once (default template, see 1.8 and D33). You should land on onboarding. If not, the message on the sign-in page says why, and the Vercel logs have a `[auth/callback]` line with the reason. Finish it and check the Passport score.
 4. **Upload:** as that real user, upload a PDF and verify a field with it, and download the Passport PDF.
 5. **Your data:** Settings → download your data (JSON), then delete the account and check you land on the home page with the "deleted" notice.
-6. **Admin**, once: make your own account admin in the SQL Editor with `update profiles set role = 'admin' where id = (select id from auth.users where email = '<you>');`, then open `/admin`.
+6. **Admin**, once (safe since D30: your own screens still show only your data): make your own account admin in the SQL Editor with `update profiles set role = 'admin' where id = (select id from auth.users where email = '<you>');`, then open `/admin`.
 7. **Logs:** Vercel → the deployment → Logs: no errors during the above.
 
-Vercel's Hobby plan is for personal, non-commercial projects. Move to Pro before charging or launching commercially.
+Vercel's Hobby plan is for personal, non-commercial projects. Move to Pro before charging or launching commercially (the plan as of 2026-12-21: stay on Hobby until it's ready, then move).
 
 ## What Phase 2 needs
 
@@ -148,11 +154,13 @@ Vercel's Hobby plan is for personal, non-commercial projects. Move to Pro before
 
 - The mortgage assumptions (80% LTV, 35%/40% ratios, 10% costs, Euribor 2.25%, fixed rate 2.9%) are labelled defaults and must be checked with a broker before launch.
 - Rate limiting is per server instance until a shared store replaces it.
+- Old demo visitors are cleaned up only when someone starts a new demo (20 at a time, D32). A daily cron would make it reliable.
+- Supabase pauses a free project after about a week with no activity, which would take production down until someone restores it in the dashboard. A daily cron that calls the app (such as the demo clean-up above) would also keep it active.
 - Google sign-in is wired but not tested end to end: it needs your Google Cloud client.
 - The legal pages are drafts with placeholders.
 
 ## Recommended next three steps
 
-1. **Finish going live:** add the keys, deploy `borgio`, and run the smoke test (section 3). Then set up SMTP and paste the custom email templates (steps 1.7–1.8), and add Turnstile in the order in step 1.6.
-2. **Validate with people:** put the demo and the 90-day mission in front of five people buying a home in Madrid, and check the assumptions and the 90-day plan with a mortgage broker.
-3. **Line up Phase 2 partners:** start conversations with a PSD2 aggregator and a registered mortgage broker. In parallel, get the legal review done so the share-with-broker approval can become real.
+1. **Finish going live:** run the rest of the smoke test on production (section 3, steps 3–7) and set `BORGIO_RATE_LIMIT_SALT`. Then set up SMTP and paste the custom email templates (steps 1.7–1.8), and add Turnstile in the order in step 1.6.
+2. **Before inviting anyone outside:** a shared rate-limit store, a daily Vercel Cron for the demo clean-up (which also keeps the free Supabase project awake), and the operator details in the legal pages. Move Vercel to Pro before launching.
+3. **Validate, then line up Phase 2:** put the demo and the 90-day mission in front of five people buying a home in Madrid, check the assumptions with a mortgage broker, then start conversations with a PSD2 aggregator and a registered broker, with the legal review in parallel.

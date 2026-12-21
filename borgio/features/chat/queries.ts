@@ -1,7 +1,7 @@
 import "server-only";
 import type { ApprovalRecord, ChatCard } from "@/lib/agents/types";
 import { toApproval } from "@/lib/store/supabase";
-import { createClient } from "@/lib/supabase/server";
+import { ownData } from "@/lib/auth";
 import { listMissions, type MissionWithSteps } from "@/features/missions/queries";
 
 export type ChatMessage = {
@@ -15,8 +15,8 @@ export type ChatMessage = {
 };
 
 export async function loadChat(limit = 80) {
-  const supabase = await createClient();
-  const { data } = await supabase.from("chat_messages").select("*").order("created_at", { ascending: false }).limit(limit);
+  const { supabase, userId } = await ownData();
+  const { data } = await supabase.from("chat_messages").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(limit);
   const messages: ChatMessage[] = (data ?? [])
     .reverse()
     .map((r) => ({
@@ -35,7 +35,7 @@ export async function loadChat(limit = 80) {
   if (missionIds.size) for (const mission of await listMissions({ limit: 50 })) if (missionIds.has(mission.id)) missions.set(mission.id, mission);
   const approvals = new Map<string, ApprovalRecord>();
   if (approvalIds.length) {
-    const { data: rows } = await supabase.from("approvals").select("*").in("id", approvalIds);
+    const { data: rows } = await supabase.from("approvals").select("*").eq("user_id", userId).in("id", approvalIds);
     for (const r of rows ?? []) approvals.set(r.id, toApproval(r));
   }
   return { messages, missions, approvals };

@@ -5,9 +5,10 @@ the "master prompt": an AI-powered Financial Operating System for Spain, with a
 Financial Passport, a visible AI agent workforce working in missions with
 approval gates, and an ecosystem shown as honest Phase 2 previews.
 
-**Environment decision:** local only for now. Everything is built and verified
-against a local Supabase stack (Docker). Cloud setup (Supabase project, Vercel
-project, env vars) is written down as exact steps in `HANDOVER.md`.
+**Environment decision:** local only at first. Everything was built and
+verified against a local Supabase stack (Docker). Since 2026-12-21 Borgio is
+also hosted (Vercel production from the `borgio` branch, Supabase in
+Frankfurt); `HANDOVER.md` has the current setup and the remaining steps.
 
 Each milestone ends with: `pnpm typecheck && pnpm lint && pnpm test &&
 pnpm build`, the SQL tests (`pnpm test:sql`), the Playwright smoke tests

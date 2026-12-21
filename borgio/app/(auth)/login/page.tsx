@@ -14,6 +14,13 @@ import { getViewer, safeNext } from "@/lib/auth";
 import { googleAuthEnabled } from "@/lib/env";
 import { getI18n } from "@/lib/i18n/server";
 
+/** Why /auth/callback sent the visitor back here (DECISIONS.md D33). */
+const LINK_ERRORS: Record<string, "linkExpired" | "linkOtherBrowser" | "linkLate"> = {
+  link: "linkExpired",
+  link_browser: "linkOtherBrowser",
+  link_late: "linkLate",
+};
+
 export async function generateMetadata(): Promise<Metadata> {
   const { m } = await getI18n();
   return { title: m.nav.signIn };
@@ -41,8 +48,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </CardHeader>
         <CardContent className="grid gap-4">
           {sp.error && (
-            <Alert variant="destructive">
-              <AlertDescription>{sp.error === "link" ? m.auth.linkExpired : m.common.errorGeneric}</AlertDescription>
+            <Alert variant="destructive" data-testid="login-error">
+              <AlertDescription>{Object.hasOwn(LINK_ERRORS, sp.error) ? m.auth[LINK_ERRORS[sp.error]] : m.common.errorGeneric}</AlertDescription>
             </Alert>
           )}
           <LoginForm next={next} />

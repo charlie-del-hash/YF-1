@@ -8,7 +8,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return new NextResponse("Unauthorized", { status: 401 });
-  const { data: doc } = await supabase.from("documents").select("storage_path").eq("id", id).maybeSingle();
+  const { data: doc } = await supabase.from("documents").select("storage_path").eq("id", id).eq("user_id", auth.user.id).maybeSingle();
   if (!doc) return new NextResponse("Not found", { status: 404 });
   const { data, error } = await supabase.storage.from("documents").createSignedUrl(doc.storage_path, 60);
   if (error || !data) return new NextResponse("Not found", { status: 404 });

@@ -228,6 +228,56 @@ build is skipped. A change, or any git error (`|| exit 1`): it builds. It
 applies to every commit that contains the setting, on any branch; the
 dashboard's Ignored Build Step is overridden.
 
+**D30. Reads for a user's own screens filter by owner, not just by RLS.** RLS
+lets `is_admin()` read every row, which `/admin` needs. But Mission Control,
+the chat, the Passport, Savings, the audit trail and the data export read
+through the user's own session, so before this an admin saw every user's
+rows there, demo visitors included, and exported them too. Every such read
+now also filters by `user_id`, through `ownData()` in `lib/auth.ts`, and
+actions that look a row up by id check its owner. Only `app/admin` reads
+across users. Writes were never affected: write policies are owner-only, and
+the engine store checks the owner. An end-to-end test makes an account admin
+next to a demo visitor and checks its screens and export. A later migration
+could also drop `or is_admin()` from the user tables' read policies, with
+`/admin` reading through the service role after `requireAdmin()`, so the
+database enforces it as well.
+
+**D31. The data export pages through every table, and fails rather than
+returning a partial file.** A hosted Supabase project returns at most 1,000
+rows per request, so one request per table could cut an active user's audit
+trail or chat short. The export asks page by page until a page comes back
+empty, which works whatever the cap is, and answers 503 if any request fails.
+
+**D33. A failed sign-in link says why, and "Confirm email" stays off.**
+Until SMTP is set up, production sends Supabase's default email, whose link
+goes through `/auth/v1/verify` to `/auth/callback?code=…`. Reproduced against
+the local Auth server with production's settings (2026-12-21), it fails in
+three ways, which all used to show "expired or used":
+- **Opened in another browser** (a private window, another browser, the
+  phone): the PKCE verifier is in the asking browser's cookies, so the code
+  can't be exchanged (`pkce_code_verifier_not_found`). It now says to open the
+  link in the browser that asked for it (`/login?error=link_browser`).
+- **A new account's first link opened late**: with "Confirm email" on, that
+  link is a sign-up confirmation, and after 5½ minutes Supabase confirmed the
+  email but refused the exchange (`flow_state_expired`). It now says the email
+  is confirmed and to ask again (`link_late`). A sign-in link for an existing
+  account still worked after 5½ minutes, and so did a new account's first link
+  with "Confirm email" off, as in the local config. Borgio only has passwordless
+  sign-in, where opening the link is what proves the address, so "Confirm
+  email" stays off (HANDOVER step 1.5).
+- **An older link, after asking for another**: Supabase rejects it
+  ("Email link is invalid or has expired"); the message says to use the
+  latest one.
+
+A link opened again in the browser that already signed in carries on to
+`next`. The callback logs why a link failed (never the code). The custom
+token-hash template (D6) avoids the first two cases altogether.
+
+**D32. Post-response work uses `after()`.** On Vercel a function can be
+frozen once the response is sent, so a promise left running (the stale-demo
+clean-up when a demo starts) might never finish. `after()` from `next/server`
+keeps it alive. It is still best-effort; a daily cron is the durable version.
+
 **D12. Rate limiting is in memory, behind an interface.** On a serverless host
 each instance counts separately, so it slows abuse rather than stopping it.
 `lib/rate-limit.ts` has a `RateLimitStore` interface; swap in Upstash or a

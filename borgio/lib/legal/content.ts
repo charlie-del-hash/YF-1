@@ -42,8 +42,8 @@ const es: Record<LegalKey, LegalDoc> = {
       {
         heading: "Quién más trata tus datos (encargados)",
         body: [
-          "Supabase (base de datos, autenticación y almacenamiento de documentos), en la región de la UE [REGIÓN PENDIENTE DE CONFIRMAR].",
-          "Vercel (alojamiento de la aplicación) [REGIÓN Y CLÁUSULAS PENDIENTES].",
+          "Supabase (base de datos, autenticación y almacenamiento de documentos), en la región de la UE de Fráncfort (Alemania).",
+          "Vercel (alojamiento de la aplicación); el servidor de la aplicación funciona en Fráncfort (Alemania). [CLÁUSULAS PENDIENTES].",
           "Solo si está activada la protección anti-bots: Cloudflare Turnstile comprueba que eres una persona al pedir el enlace para entrar o al abrir la demo. [CLÁUSULAS PENDIENTES].",
           "Solo si está activada la función de redacción con IA: Anthropic recibe el texto de los mensajes del agente y las cifras ya calculadas para redactarlos de forma natural, y el texto de mensajes que las reglas no entienden para clasificarlos. Nunca decide cifras. [TRANSFERENCIA INTERNACIONAL Y GARANTÍAS PENDIENTES].",
         ],
@@ -192,8 +192,8 @@ const en: Record<LegalKey, LegalDoc> = {
       {
         heading: "Who else processes your data (processors)",
         body: [
-          "Supabase (database, authentication and document storage), in an EU region [REGION TO BE CONFIRMED].",
-          "Vercel (application hosting) [REGION AND CLAUSES PENDING].",
+          "Supabase (database, authentication and document storage), in the EU region in Frankfurt (Germany).",
+          "Vercel (application hosting); the application server runs in Frankfurt (Germany). [CLAUSES PENDING].",
           "Only if anti-bot protection is enabled: Cloudflare Turnstile checks that you're a person when you ask for a sign-in link or open the demo. [CLAUSES PENDING].",
           "Only if AI wording is enabled: Anthropic receives the text of agent messages and the already-computed figures to phrase them naturally, and the text of messages the rules don't recognise to classify them. It never decides figures. [INTERNATIONAL TRANSFER AND SAFEGUARDS PENDING].",
         ],

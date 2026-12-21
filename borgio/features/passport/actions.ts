@@ -64,10 +64,10 @@ export async function deleteDocument(id: string): Promise<PassportActionResult> 
   const viewer = await requireViewer("/app/passport");
   if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "invalid" };
   const supabase = await createClient();
-  const { data: doc } = await supabase.from("documents").select("*").eq("id", id).maybeSingle();
+  const { data: doc } = await supabase.from("documents").select("*").eq("id", id).eq("user_id", viewer.id).maybeSingle();
   if (!doc || doc.user_id !== viewer.id) return { ok: false, error: "not_found" };
   await supabase.storage.from("documents").remove([doc.storage_path]);
-  const { error } = await supabase.from("documents").delete().eq("id", id);
+  const { error } = await supabase.from("documents").delete().eq("id", id).eq("user_id", viewer.id);
   if (error) return { ok: false, error: "failed" };
 
   // A field verified with this document is no longer verified by it.
@@ -100,7 +100,7 @@ export async function verifyFieldWithDocument(input: { field: string; documentId
   if (!("verifiedBy" in def) || !def.verifiedBy) return { ok: false, error: "invalid" };
 
   const supabase = await createClient();
-  const { data: doc } = await supabase.from("documents").select("id, doc_type, user_id").eq("id", input.documentId).maybeSingle();
+  const { data: doc } = await supabase.from("documents").select("id, doc_type, user_id").eq("id", input.documentId).eq("user_id", viewer.id).maybeSingle();
   if (!doc || doc.user_id !== viewer.id || doc.doc_type !== def.verifiedBy) return { ok: false, error: "invalid" };
 
   const admin = createAdminClient();
