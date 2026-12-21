@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 export type MagicLinkState =
   | { status: "idle" }
   | { status: "sent"; email: string }
-  | { status: "error"; code: "invalid_email" | "rate_limited" | "network" | "generic" };
+  | { status: "error"; code: "invalid_email" | "rate_limited" | "network" | "captcha" | "generic" };
 
 const emailSchema = z.string().trim().toLowerCase().email().max(254);
 
@@ -19,6 +19,9 @@ export async function sendMagicLink(_prev: MagicLinkState, formData: FormData): 
   if (!parsed.success) return { status: "error", code: "invalid_email" };
   const email = parsed.data;
   const next = safeNext(String(formData.get("next") ?? "/app"));
+  // Present only when Turnstile is configured (DECISIONS.md D28); Supabase verifies it.
+  const rawToken = formData.get("captchaToken");
+  const captchaToken = typeof rawToken === "string" && rawToken.length > 0 && rawToken.length <= 4096 ? rawToken : undefined;
 
   const fp = await clientFingerprint();
   if (!rateLimit(`magic:${fp}`, 8, 10 * 60_000).ok || !rateLimit(`magic:${email}`, 4, 10 * 60_000).ok) {
@@ -28,10 +31,17 @@ export async function sendMagicLink(_prev: MagicLinkState, formData: FormData): 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithOtp({
     email,
-    options: { emailRedirectTo: `${siteUrl()}${next}`, shouldCreateUser: true },
+    options: {
+      // Through /auth/callback, so the default email template's PKCE ?code=
+      // is exchanged; the custom token-hash template works too (D6).
+      emailRedirectTo: `${siteUrl()}/auth/callback?next=${encodeURIComponent(next)}`,
+      shouldCreateUser: true,
+      ...(captchaToken ? { captchaToken } : {}),
+    },
   });
   if (error) {
     if (error.status === 429) return { status: "error", code: "rate_limited" };
+    if (error.code === "captcha_failed" || /captcha/i.test(error.message)) return { status: "error", code: "captcha" };
     return { status: "error", code: error.status ? "generic" : "network" };
   }
   return { status: "sent", email };

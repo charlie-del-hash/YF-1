@@ -41,6 +41,8 @@ const documentSchema = z.object({
 /** Records a file the browser just uploaded to the user's own storage folder. */
 export async function registerDocument(input: z.input<typeof documentSchema>): Promise<PassportActionResult> {
   const viewer = await requireViewer("/app/passport");
+  // Demo (anonymous) sessions can't upload (DECISIONS.md D27); RLS refuses it too.
+  if (viewer.isAnonymous) return { ok: false, error: "invalid" };
   const parsed = documentSchema.safeParse(input);
   if (!parsed.success || !parsed.data.storagePath.startsWith(`${viewer.id}/`)) return { ok: false, error: "invalid" };
   const supabase = await createClient();

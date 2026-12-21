@@ -70,6 +70,19 @@ export async function requireAdmin(): Promise<Viewer> {
   return viewer;
 }
 
+/**
+ * Magic links redirect through /auth/callback (so the default Supabase email
+ * template's ?code= is exchanged). When a link instead arrives at
+ * /auth/confirm (the custom token-hash template), that callback path is the
+ * `next`; unwrap it so confirm goes straight to the real destination.
+ */
+export function unwrapCallbackNext(path: string): string {
+  if (!path.startsWith("/auth/callback")) return path;
+  const inner = new URL(path, "http://x").searchParams.get("next");
+  const unwrapped = safeNext(inner);
+  return unwrapped.startsWith("/auth/") ? "/app" : unwrapped;
+}
+
 /** Only same-origin relative paths; anything else becomes /app. */
 export function safeNext(raw: string | null | undefined, siteOrigin?: string): string {
   if (!raw) return "/app";
