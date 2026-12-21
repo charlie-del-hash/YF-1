@@ -217,6 +217,17 @@ this environment (the Turnstile script and Supabase's verification both need
 Cloudflare); check it on the deployment. The privacy and cookies pages name
 Cloudflare for when it's on.
 
+**D29. Each Vercel project only builds when its own folder changed.** Borgio
+and Dorsal are separate Vercel projects linked to the same repository, so
+without a filter every push builds both. `ignoreCommand` in each app's
+`vercel.json` runs `git diff --quiet "${VERCEL_GIT_PREVIOUS_SHA:-HEAD^}" HEAD
+-- .` in the app's folder: it compares with the last deployed commit when
+Vercel provides it, so a push of several commits isn't judged by its last
+one alone, and falls back to the previous commit. No change: exit 0 and the
+build is skipped. A change, or any git error (`|| exit 1`): it builds. It
+applies to every commit that contains the setting, on any branch; the
+dashboard's Ignored Build Step is overridden.
+
 **D12. Rate limiting is in memory, behind an interface.** On a serverless host
 each instance counts separately, so it slows abuse rather than stopping it.
 `lib/rate-limit.ts` has a `RateLimitStore` interface; swap in Upstash or a
