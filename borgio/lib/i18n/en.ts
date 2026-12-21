@@ -309,6 +309,10 @@ export const en: Messages = {
     shareSimulated: "Consent recorded. There are no partner brokers in v1, so nothing was sent.",
     shareDeclined: "Nothing is shared.",
     help: "I can help with your mortgage, your spending and your documents. Try one of these:",
+    payment: "For a {loan} mortgage over {years} years, at a fixed rate ({fixedRate}) you'd pay about {fixed} a month. At a variable rate (Euribor {euribor} + {spread}) it would be {variable} today, and {stressed} if Euribor rose {delta} points. These are assumptions: you can change them in the Mortgage simulator.",
+    paymentForPrice: "For a {price} home, the loan would be about {loan} ({ltv}).",
+    paymentAsk: "Tell me the mortgage amount or the home price, for example: \"How much would I pay a month on a €200,000 mortgage?\". You can also compare them in the Mortgage simulator.",
+    thanks: "You're welcome! I'm here if you need anything else.",
   },
   sections: {
     personal: "Personal details",

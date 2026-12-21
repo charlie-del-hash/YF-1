@@ -301,6 +301,39 @@ begin
   if has_schema_privilege('authenticated', 'demo', 'usage') or has_schema_privilege('anon', 'demo', 'usage') then
     raise exception 'FAIL 11d: the demo template schema is reachable from the API';
   end if;
+
+  if has_schema_privilege('authenticated', 'ops', 'usage') or has_schema_privilege('anon', 'ops', 'usage') then
+    raise exception 'FAIL 11e: the ops schema (rate limits, error log) is reachable from the API';
+  end if;
+  if not (has_function_privilege('service_role', 'public.rate_limit_hit(text, integer)', 'execute')
+          and has_function_privilege('service_role', 'public.log_app_error(text, text, text, text)', 'execute')
+          and has_function_privilege('service_role', 'public.recent_app_errors(integer)', 'execute')
+          and has_function_privilege('service_role', 'public.ops_sweep()', 'execute')) then
+    raise exception 'FAIL 11f: service_role cannot execute the ops functions';
+  end if;
+end $$;
+
+-- ------------------------------------------- 11g. shared rate-limit counters
+do $$
+declare r record;
+begin
+  select * into r from public.rate_limit_hit('test:11g', 60);
+  if r.total <> 1 then raise exception 'FAIL 11g: first hit counted %', r.total; end if;
+  select * into r from public.rate_limit_hit('test:11g', 60);
+  if r.total <> 2 then raise exception 'FAIL 11g: second hit counted %', r.total; end if;
+  if r.reset_at <= now() then raise exception 'FAIL 11g: window already over'; end if;
+  -- An expired window starts again at 1.
+  update ops.rate_limits set window_start = now() - interval '2 minutes' where key = 'test:11g';
+  select * into r from public.rate_limit_hit('test:11g', 60);
+  if r.total <> 1 then raise exception 'FAIL 11g: expired window kept counting (%)', r.total; end if;
+
+  perform public.log_app_error('route', '/auth/callback?code=secret', 'boom', 'd1');
+  if exists (select 1 from ops.app_errors where path like '%?%') then
+    raise exception 'FAIL 11h: an error path kept its query string';
+  end if;
+  if (select count(*) from public.recent_app_errors(5) where message = 'boom') <> 1 then
+    raise exception 'FAIL 11h: the logged error is not listed';
+  end if;
 end $$;
 
 -- ----------------------------------------------------- 12. audit append-only

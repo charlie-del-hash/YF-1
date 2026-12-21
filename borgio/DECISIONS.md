@@ -273,6 +273,30 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D35. Shared rate limits and an error log live in a private `ops` schema.**
+Migration `20261221000005_ops.sql` adds `ops.rate_limits` (one fixed window
+per key, counted atomically in `rate_limit_hit`, so a limit holds across
+every server instance) and `ops.app_errors` (server errors for `/admin`,
+because Vercel's Hobby plan keeps logs for an hour; paths are stored without
+their query string, since sign-in links carry codes there). The Data API
+doesn't expose `ops`, the API roles can't use it, and only `service_role` may
+execute its functions, as the SQL tests check. `ops_sweep()` clears expired
+counters and errors older than 30 days, for a daily cron. The code that uses
+them comes separately and falls back to in-memory counting until the
+migration is applied.
+
+**D34. Payment and fixed-vs-variable questions get a direct answer, not a
+mission.** "¿Cuánto pagaría al mes por una hipoteca de 200.000 €?" or "¿fijo o
+variable?" is a calculator lookup, not work for the agents. The Mortgage agent
+answers in the chat with the fixed, variable and stressed payments, over the
+default term capped by the maximum age. The amount is the loan, unless it sits
+next to a home word ("un piso de 250.000"); then it's a price, and the loan is
+80% of it. With no amount, it uses the Passport's target price, or asks for
+one. Nothing changes, so there's no mission, approval or audit entry. The
+chat rules were also widened for everyday phrasings ("¿cuánta hipoteca me
+darían?", "quiero ahorrar 300 euros al mes", "gracias"), with tests. Onboarding
+money answers accept one amount inside a short sentence ("unos 25.000").
+
 **D32. Post-response work uses `after()`.** On Vercel a function can be
 frozen once the response is sent, so a promise left running (the stale-demo
 clean-up when a demo starts) might never finish. `after()` from `next/server`

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractEuroAmounts, parseEuroInput } from "./parse";
+import { extractEuroAmounts, parseEuroAnswer, parseEuroInput, parseIntegerAnswer } from "./parse";
 
 describe("parseEuroInput", () => {
   it.each([
@@ -35,5 +35,30 @@ describe("extractEuroAmounts", () => {
   it("ignores small bare numbers like days and months", () => {
     expect(extractEuroAmounts("lista en 90 días")).toEqual([]);
     expect(extractEuroAmounts("en 3 meses")).toEqual([]);
+  });
+});
+
+describe("parseEuroAnswer", () => {
+  it.each([
+    ["25.000", 2_500_000],
+    ["unos 25.000", 2_500_000],
+    ["25.000 € más o menos", 2_500_000],
+    ["about €25,000", 2_500_000],
+    ["entre 20.000 y 25.000", null],
+    ["no sé", null],
+  ])("%s", (text, cents) => {
+    expect(parseEuroAnswer(text)).toBe(cents);
+  });
+});
+
+describe("parseIntegerAnswer", () => {
+  it.each([
+    ["35", 35],
+    ["35 años", 35],
+    ["unos 3", 3],
+    ["entre 30 y 35", null],
+    ["treinta", null],
+  ])("%s", (text, n) => {
+    expect(parseIntegerAnswer(text)).toBe(n);
   });
 });

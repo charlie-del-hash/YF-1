@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { answerOnboarding } from "@/features/onboarding/actions";
 import { lookup } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
-import { parseEuroInput } from "@/lib/i18n/parse";
+import { parseEuroAnswer, parseIntegerAnswer } from "@/lib/i18n/parse";
 import type { OnboardingQuestion } from "@/lib/passport/onboarding";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,11 +37,11 @@ export function QuestionInput({ step, question }: { step: number; question: Pick
     e.preventDefault();
     if (question.input === "text") return submit(text.trim());
     if (question.input === "money") {
-      const cents = parseEuroInput(text);
+      const cents = parseEuroAnswer(text);
       return cents === null ? setError(m.onboarding.invalid) : submit(cents);
     }
-    const n = Number(text.replace(/\s/g, ""));
-    return Number.isInteger(n) ? submit(n) : setError(m.onboarding.invalid);
+    const n = parseIntegerAnswer(text);
+    return n === null ? setError(m.onboarding.invalid) : submit(n);
   }
 
   const label = lookup(m, question.id === "name" ? "onboarding.q.name" : `onboarding.q.${question.id}`);
