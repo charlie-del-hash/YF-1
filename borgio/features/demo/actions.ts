@@ -7,6 +7,8 @@ import { LUCIA_DOCUMENTS, LUCIA_PASSPORT } from "@/lib/demo/lucia";
 import { formatEUR } from "@/lib/i18n/format";
 import { getLocale } from "@/lib/i18n/server";
 import { samplePayslipPdf } from "@/lib/pdf/sample-document";
+import { purgeStaleDemos } from "@/lib/demo/purge";
+import { logServerError } from "@/lib/ops";
 import { clientFingerprint, rateLimit } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -21,7 +23,7 @@ export type DemoState = { status: "idle" } | { status: "error"; code: "rate_limi
  */
 export async function startDemo(_prev: DemoState): Promise<DemoState> {
   const fp = await clientFingerprint();
-  if (!rateLimit(`demo:${fp}`, 6, 60 * 60_000).ok) return { status: "error", code: "rate_limited" };
+  if (!(await rateLimit(`demo:${fp}`, 6, 60 * 60_000)).ok) return { status: "error", code: "rate_limited" };
 
   const locale = await getLocale();
   const supabase = await createClient();
@@ -33,12 +35,14 @@ export async function startDemo(_prev: DemoState): Promise<DemoState> {
 
   try {
     await attachDemoDocuments(data.user.id);
-  } catch {
+  } catch (err) {
     // The demo works without its sample payslip; the checklist just shows it missing.
+    await logServerError("action", "demo: sample payslip", err);
   }
   // after(), not a bare promise: on Vercel the function can be frozen as soon
   // as the response is sent, and the clean-up would never finish.
-  after(purgeStaleDemos);
+  // A small batch here; the daily cron does the rest (D36).
+  after(() => purgeStaleDemos({ batch: 20, budgetMs: 5_000 }));
   redirect("/app");
 }
 
@@ -68,20 +72,5 @@ async function attachDemoDocuments(userId: string) {
       size_bytes: bytes.byteLength,
       linked_field: d.linked_field,
     });
-  }
-}
-
-/** Demo visitors older than a day are deleted: files first, then the user. */
-async function purgeStaleDemos() {
-  try {
-    const admin = createAdminClient();
-    const { data: ids } = await admin.rpc("stale_demo_users", { max_age: "24 hours", max_rows: 20 });
-    for (const id of (ids as string[] | null) ?? []) {
-      const { data: files } = await admin.storage.from("documents").list(id);
-      if (files?.length) await admin.storage.from("documents").remove(files.map((f) => `${id}/${f.name}`));
-      await admin.auth.admin.deleteUser(id);
-    }
-  } catch {
-    // Housekeeping only; never fail a visitor's demo start over it.
   }
 }

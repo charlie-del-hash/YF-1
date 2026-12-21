@@ -890,6 +890,11 @@ export const es = {
     source: "Origen",
     empty: "Nada todavía.",
     totals: "{users} usuarios · {demo} demos · {waitlist} en lista · {missions} misiones",
+    errors: "Errores del servidor",
+    errorsHint: "Los últimos 20. Se guardan 30 días; las rutas, sin parámetros.",
+    errorsEmpty: "Ningún error registrado.",
+    path: "Ruta",
+    message: "Mensaje",
   },
   consent: {
     title: "Cookies",

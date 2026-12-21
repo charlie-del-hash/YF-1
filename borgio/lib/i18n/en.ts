@@ -886,6 +886,11 @@ export const en: Messages = {
     source: "Source",
     empty: "Nothing yet.",
     totals: "{users} users · {demo} demos · {waitlist} on the list · {missions} missions",
+    errors: "Server errors",
+    errorsHint: "The latest 20. Kept for 30 days; paths without parameters.",
+    errorsEmpty: "No errors recorded.",
+    path: "Path",
+    message: "Message",
   },
   consent: {
     title: "Cookies",

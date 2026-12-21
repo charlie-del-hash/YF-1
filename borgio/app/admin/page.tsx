@@ -41,19 +41,21 @@ function Table({ head, rows, empty }: { head: string[]; rows: React.ReactNode[][
 /**
  * Role-gated internal view (404 for everyone else, DECISIONS.md D25).
  * Rows come through the admin's own session — RLS lets `is_admin()` read
- * everything — except emails, which live in auth.users and need the
- * service role.
+ * everything — except emails, which live in auth.users, and the server
+ * error log (D35), which only the service role can read.
  */
 export default async function AdminPage() {
   await requireAdmin();
   const [{ m, locale }, supabase] = await Promise.all([getI18n(), createClient()]);
   const t = m.admin;
-  const [{ data: profiles }, { data: waitlist }, { data: missions }, { data: audit }, users] = await Promise.all([
+  const admin = createAdminClient();
+  const [{ data: profiles }, { data: waitlist }, { data: missions }, { data: audit }, users, { data: errors }] = await Promise.all([
     supabase.from("profiles").select("id, display_name, role, is_demo, created_at").order("created_at", { ascending: false }).limit(50),
     supabase.from("waitlist").select("email, locale, source, created_at").order("created_at", { ascending: false }).limit(50),
     supabase.from("missions").select("id, user_id, kind, status, created_at").order("created_at", { ascending: false }).limit(50),
     supabase.from("audit_log").select("id, user_id, actor, event, created_at").order("id", { ascending: false }).limit(50),
-    createAdminClient().auth.admin.listUsers({ perPage: 200 }),
+    admin.auth.admin.listUsers({ perPage: 200 }),
+    admin.rpc("recent_app_errors", { p_limit: 20 }),
   ]);
   const emails = new Map((users.data?.users ?? []).map((u) => [u.id, u.email ?? ""]));
   const short = (id: string) => id.slice(0, 8);
@@ -91,6 +93,15 @@ export default async function AdminPage() {
           <Table empty={t.empty} head={[t.event, t.user, t.created]} rows={(audit ?? []).map((a) => [`${a.actor} · ${a.event}`, short(a.user_id), formatDateTime(a.created_at, locale)])} />
         </CardContent></Card>
       </div>
+      <Card data-testid="admin-errors"><CardHeader><CardTitle>{t.errors}</CardTitle></CardHeader><CardContent className="space-y-2">
+        <p className="text-sm text-muted-foreground">{t.errorsHint}</p>
+        <Table empty={t.errorsEmpty} head={[t.created, t.kind, t.path, t.message]} rows={(errors ?? []).map((e) => [
+          formatDateTime(e.created_at, locale),
+          e.kind,
+          <code key="p" className="break-all text-xs">{e.path ?? "—"}</code>,
+          <span key="m" className="break-words">{e.message}</span>,
+        ])} />
+      </CardContent></Card>
     </main>
   );
 }
