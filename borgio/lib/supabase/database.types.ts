@@ -316,6 +316,22 @@ isOneToOne: false
             "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"log_app_error":
+{ Args: { "p_digest"?: string,"p_kind": string,"p_message": string,"p_path": string }; Returns: undefined
+                           },
+"ops_sweep":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"rate_limit_hit":
+{ Args: { "p_key": string,"p_window_seconds": number }; Returns: {
+              "reset_at": string,"total": number
+            }[]
+                           },
+"recent_app_errors":
+{ Args: { "p_limit"?: number }; Returns: {
+              "created_at": string,"digest": string,"id": number,"kind": string,"message": string,"path": string
+            }[]
+                           },
 "stale_demo_users":
 { Args: { "max_age"?: string,"max_rows"?: number }; Returns: string[]
                            },

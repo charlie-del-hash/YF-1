@@ -273,6 +273,21 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D36. A daily cron does the housekeeping; server errors are kept on
+/admin.** Vercel Cron calls `/api/cron/daily` at 04:23 UTC (`vercel.json`;
+Hobby allows one run a day, at some point within that hour) with
+`Authorization: Bearer $CRON_SECRET`, compared in constant time. Without the
+secret the route answers 503 and does nothing. It deletes demo visitors older
+than a day (in batches, within 40 seconds, stopping at the first failure so
+nothing is retried in a loop), then runs `ops_sweep()`. Querying the database
+daily also keeps the free Supabase project from pausing. Errors go to
+`ops.app_errors` from three places: `instrumentation.ts`'s `onRequestError`
+(anything uncaught in rendering, route handlers and server actions), the
+catch blocks that used to swallow errors behind a "failed" message (chat,
+missions, account deletion, export, waitlist, the demo's sample payslip), and
+failed sign-in links. Each is stored at most once a minute per server
+instance, and never with the query string. `/admin` lists the latest 20.
+
 **D35. Shared rate limits and an error log live in a private `ops` schema.**
 Migration `20261221000005_ops.sql` adds `ops.rate_limits` (one fixed window
 per key, counted atomically in `rate_limit_hit`, so a limit holds across

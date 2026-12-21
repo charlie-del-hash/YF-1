@@ -24,7 +24,7 @@ export async function sendMagicLink(_prev: MagicLinkState, formData: FormData): 
   const captchaToken = typeof rawToken === "string" && rawToken.length > 0 && rawToken.length <= 4096 ? rawToken : undefined;
 
   const fp = await clientFingerprint();
-  if (!rateLimit(`magic:${fp}`, 8, 10 * 60_000).ok || !rateLimit(`magic:${email}`, 4, 10 * 60_000).ok) {
+  if (!(await rateLimit(`magic:${fp}`, 8, 10 * 60_000)).ok || !(await rateLimit(`magic:${email}`, 4, 10 * 60_000)).ok) {
     return { status: "error", code: "rate_limited" };
   }
 

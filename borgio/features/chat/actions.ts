@@ -6,6 +6,7 @@ import { respond } from "@/lib/agents/coordinator/respond";
 import { engineFor } from "@/lib/agents/runtime";
 import { requireViewer } from "@/lib/auth";
 import { classifyWithLlm, llmConfigured } from "@/lib/llm/anthropic";
+import { logServerError } from "@/lib/ops";
 import { rateLimit } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { pendingApprovals } from "@/features/missions/queries";
@@ -19,7 +20,7 @@ export async function sendChatMessage(raw: string): Promise<ChatResult> {
   const viewer = await requireViewer("/app/chat");
   const parsed = textSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "invalid" };
-  if (!rateLimit(`chat:${viewer.id}`, 20, 60_000).ok) return { ok: false, error: "rate_limited" };
+  if (!(await rateLimit(`chat:${viewer.id}`, 20, 60_000)).ok) return { ok: false, error: "rate_limited" };
 
   const supabase = await createClient();
   const { error } = await supabase.from("chat_messages").insert({ user_id: viewer.id, sender: "user", body: parsed.data, channel: "in_app" });
@@ -30,7 +31,8 @@ export async function sendChatMessage(raw: string): Promise<ChatResult> {
       classifyWithLlm: llmConfigured() ? classifyWithLlm : undefined,
       pendingApprovals: async () => (await pendingApprovals()).map((a) => ({ id: a.id, missionId: a.missionId, action: a.action })),
     });
-  } catch {
+  } catch (err) {
+    await logServerError("action", "/app/chat", err);
     return { ok: false, error: "failed" };
   }
   revalidatePath("/app", "layout");

@@ -5,6 +5,7 @@ import { decide, startMission, tick, tickAll } from "@/lib/agents/engine";
 import { engineFor } from "@/lib/agents/runtime";
 import { AGENTS, CAPABILITIES, type AgentPermissions, type MissionKind } from "@/lib/agents/types";
 import { requireViewer } from "@/lib/auth";
+import { logServerError } from "@/lib/ops";
 import { rateLimit } from "@/lib/rate-limit";
 import { MISSION_INPUTS, decideSchema, startMissionSchema } from "@/lib/schemas/missions";
 import { SupabaseEngineStore } from "@/lib/store/supabase";
@@ -28,7 +29,7 @@ export async function startMissionAction(input: {
   if (!parsed.success) return { ok: false, error: "invalid" };
   const inputs = MISSION_INPUTS[parsed.data.kind].safeParse(parsed.data.inputs);
   if (!inputs.success) return { ok: false, error: "invalid" };
-  if (!rateLimit(`mission:${viewer.id}`, 30, 60 * 60_000).ok) return { ok: false, error: "rate_limited" };
+  if (!(await rateLimit(`mission:${viewer.id}`, 30, 60 * 60_000)).ok) return { ok: false, error: "rate_limited" };
 
   try {
     const deps = engineFor(viewer.id);
@@ -36,7 +37,8 @@ export async function startMissionAction(input: {
     await tick(deps, viewer.id, mission.id);
     refresh();
     return { ok: true, missionId: mission.id };
-  } catch {
+  } catch (err) {
+    await logServerError("action", "missions: start mission", err);
     return { ok: false, error: "failed" };
   }
 }
@@ -44,12 +46,13 @@ export async function startMissionAction(input: {
 /** Advances every running mission one step. Called by the open screen while work is in progress. */
 export async function tickAction(): Promise<ActionResult<{ advanced: number; active: number; paused: boolean }>> {
   const viewer = await requireViewer();
-  if (!rateLimit(`tick:${viewer.id}`, 240, 60_000).ok) return { ok: false, error: "rate_limited" };
+  if (!(await rateLimit(`tick:${viewer.id}`, 240, 60_000, { shared: false })).ok) return { ok: false, error: "rate_limited" };
   try {
     const r = await tickAll(engineFor(viewer.id), viewer.id);
     if (r.advanced > 0) refresh();
     return { ok: true, ...r };
-  } catch {
+  } catch (err) {
+    await logServerError("action", "missions: tick", err);
     return { ok: false, error: "failed" };
   }
 }
@@ -66,7 +69,8 @@ export async function decideAction(input: { approvalId: string; decision: "appro
     if (r.mission) await tick(deps, viewer.id, r.mission.id);
     refresh();
     return { ok: true };
-  } catch {
+  } catch (err) {
+    await logServerError("action", "missions: decide", err);
     return { ok: false, error: "failed" };
   }
 }

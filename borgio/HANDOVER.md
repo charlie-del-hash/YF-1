@@ -15,10 +15,10 @@ live only in Vercel's environment settings.
 |---|---|
 | **Production URL** | https://borgio-beta.vercel.app (`borgio.vercel.app` was taken) |
 | **Supabase** | project `pohuxjoeykolhweuxjvc`, Frankfurt (eu-central-1), org Dorsal, free plan |
-| Schema | migrations `20261219000001`–`20261219000003`, `supabase/seed.sql` and `20261221000004`, applied through the SQL Editor (so there's no CLI migration history; see step 1.3) |
+| Schema | migrations `20261219000001`–`20261219000003`, `supabase/seed.sql` and `20261221000004`, applied through the SQL Editor (so there's no CLI migration history; see step 1.3). `20261221000005` (shared rate limits, error log; D35) was handed over on 2026-12-21 to apply the same way |
 | Auth | anonymous sign-ins **on**; "Confirm email" **off** (since 2026-12-21, step 1.5); one admin account (step 3.6); CAPTCHA **off** (waits for the Turnstile key, step 1.6); email templates at Supabase's defaults and SMTP **not set up yet** (steps 1.7–1.8); Site URL and the one redirect URL, `https://borgio-beta.vercel.app/**`, are set |
 | **Vercel** | project `borgio` in team "HMS Affinity's projects" (Hobby plan), from `charlie-del-hash/YF-1`, Root Directory `borgio`, Production Branch `borgio`, region `fra1` (from `vercel.json`) |
-| Environment | `NEXT_PUBLIC_SUPABASE_URL` (Production, Preview), `NEXT_PUBLIC_SITE_URL` the Supabase keys and `BORGIO_RATE_LIMIT_SALT` (Production) are set |
+| Environment | `NEXT_PUBLIC_SUPABASE_URL` (Production, Preview), `NEXT_PUBLIC_SITE_URL`, the Supabase keys and `BORGIO_RATE_LIMIT_SALT` (Production) are set. `CRON_SECRET` (Production) was requested on 2026-12-21 |
 | Decided for now (2026-12-21) | no `ANTHROPIC_API_KEY`, so every message uses the scripted wording; the domain stays `borgio-beta.vercel.app`; Vercel stays on Hobby until Borgio is ready to launch, then moves to Pro |
 | Not used | Vercel's Supabase marketplace integration, and its one-project-for-the-whole-repo import. Borgio, Dorsal and the SITREP site stay separate. |
 
@@ -79,7 +79,7 @@ All run in this environment on the final commit:
    pnpm exec supabase db push
    psql "<connection string from Project Settings → Database>" -f supabase/seed.sql
    ```
-   Or paste each file of `supabase/migrations/`, in order, and then `supabase/seed.sql`, into the SQL Editor. If you used the SQL Editor (as for the current project) and later switch to the CLI, first mark those migrations as applied: `supabase migration repair --status applied 20261219000001 20261219000002 20261219000003 20261221000004`.
+   Or paste each file of `supabase/migrations/`, in order, and then `supabase/seed.sql`, into the SQL Editor. If you used the SQL Editor (as for the current project) and later switch to the CLI, first mark those migrations as applied: `supabase migration repair --status applied 20261219000001 20261219000002 20261219000003 20261221000004 20261221000005`.
 4. Authentication → URL Configuration:
    - **Site URL** = your production URL.
    - **Redirect URLs** = `https://<your-domain>/**`. For previews, list your own Vercel team's URLs, never `https://*.vercel.app/**`, which would cover every site on the domain.
@@ -116,6 +116,7 @@ All run in this environment on the final commit:
 | `SUPABASE_SECRET_KEY` | Supabase → API Keys → Secret (**server only**) | Production |
 | `NEXT_PUBLIC_SITE_URL` | `https://borgio-beta.vercel.app` (later your own domain) | Production |
 | `BORGIO_RATE_LIMIT_SALT` | any long random string | Production |
+| `CRON_SECRET` | any long random string. Vercel Cron sends it to `/api/cron/daily`; without it the daily housekeeping does nothing (D36) | Production |
 | `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED` | `true` only after setting up the Google provider in Supabase | optional |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Cloudflare → Turnstile → your widget's site key. Set it **before** turning CAPTCHA on in Supabase | optional |
 | `ANTHROPIC_API_KEY` | console.anthropic.com → API Keys (or `ant auth login` on your own machine) | optional |
@@ -136,7 +137,8 @@ Steps 1–2 in a private browser window. Steps 3–5 in a normal window: a sign-
 4. **Upload:** as that real user, upload a PDF and verify a field with it, and download the Passport PDF.
 5. **Your data:** Settings → download your data (JSON), then delete the account and check you land on the home page with the "deleted" notice.
 6. **Admin**, once (safe since D30: your own screens still show only your data): make your own account admin in the SQL Editor with `update profiles set role = 'admin' where id = (select id from auth.users where email = '<you>');`, then open `/admin`.
-7. **Logs:** Vercel → the deployment → Logs: no errors during the above.
+7. **Logs:** Vercel → the deployment → Logs: no errors during the above. `/admin` → "Errores del servidor" keeps server errors and failed sign-in links for 30 days (D36), so check it there too.
+8. **Daily housekeeping**, the day after: Vercel → the project → Settings → Cron Jobs shows `/api/cron/daily` ran (around 04:00–05:00 UTC on Hobby), and `/admin` lists no `cron` or `housekeeping` errors.
 
 **Results on 2026-12-21** (run by Claude in Chrome and Carlos):
 
@@ -158,23 +160,23 @@ Vercel's Hobby plan is for personal, non-commercial projects. Move to Pro before
 - **PSD2**: a contract with an aggregator authorised by the Banco de España. That turns on "bank-verified" data and automatic subscription detection.
 - **Partners**: a registered real-estate credit intermediary (Banco de España register) for the broker share, insurers registered with the DGSFP, and CNMV-authorised entities for investing. Commission disclosure is already written.
 - **Payments** (Stripe) once pricing is validated.
-- **A scheduler** (Vercel Cron or pg_cron calling `tickAll`) so missions finish with the app closed, and a shared rate-limit store (Upstash/Postgres) in place of the in-memory one.
+- **A mission scheduler** (pg_cron, or a more frequent cron than Hobby's daily one, calling `tickAll`) so missions finish with the app closed.
 - **Legal**: a lawyer's review of the drafts, processor DPAs, and the operator details in the placeholders.
 
 ## Known limitations
 
 - The mortgage assumptions (80% LTV, 35%/40% ratios, 10% costs, Euribor 2.25%, fixed rate 2.9%) are labelled defaults and must be checked with a broker before launch.
-- Rate limiting is per server instance until a shared store replaces it.
+- Rate limits are counted in Postgres and hold across server instances (D35). If that call fails (for example before migration `20261221000005` is applied), they fall back to counting per instance.
 - Until SMTP is set up, only members of the Supabase organisation receive sign-in emails, a few per hour. Anyone else can try the demo, but can't sign up.
 - Without `ANTHROPIC_API_KEY` the chat understands a fixed set of questions (`lib/agents/coordinator/intents.ts`, tested with everyday phrasings). Anything else gets the help message and suggested questions.
-- Vercel's Hobby plan keeps runtime logs for 1 hour, so a tester's error is gone soon after.
-- Old demo visitors are cleaned up only when someone starts a new demo (20 at a time, D32). A daily cron would make it reliable.
-- Supabase pauses a free project after about a week with no activity, which would take production down until someone restores it in the dashboard. A daily cron that calls the app (such as the demo clean-up above) would also keep it active.
+- Vercel's Hobby plan keeps runtime logs for 1 hour. Server errors and failed sign-in links are also kept for 30 days on `/admin` (D36).
+- Old demo visitors are deleted by the daily cron, and a few more whenever a demo starts (D32, D36). On Hobby the cron runs once a day, at a time within the hour.
+- Supabase pauses a free project after about a week with no activity. The daily cron queries the database, which should keep it active; if the project is ever paused, restore it in the Supabase dashboard.
 - Google sign-in is wired but not tested end to end: it needs your Google Cloud client.
 - The legal pages are drafts with placeholders.
 
 ## Recommended next three steps
 
 1. **Finish going live:** run the rest of the smoke test on production (section 3, steps 4–5). Then set up SMTP (it needs a domain to send from) and paste the custom email templates (steps 1.7–1.8), and add Turnstile in the order in step 1.6.
-2. **Before inviting anyone outside:** a shared rate-limit store, a daily Vercel Cron for the demo clean-up (which also keeps the free Supabase project awake), and the operator details in the legal pages. Move Vercel to Pro before launching.
+2. **Before inviting anyone outside:** apply migration `20261221000005` and set `CRON_SECRET` if not done yet, check the first cron run (section 3, step 8), and fill in the operator details in the legal pages. Move Vercel to Pro before launching.
 3. **Validate, then line up Phase 2:** put the demo and the 90-day mission in front of five people buying a home in Madrid, check the assumptions with a mortgage broker, then start conversations with a PSD2 aggregator and a registered broker, with the legal review in parallel.

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { E2E_CRON_SECRET } from "./e2e/constants";
 
 /**
  * Smoke tests against a production build talking to the LOCAL Supabase stack
@@ -28,6 +29,6 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
-    env: { NEXT_PUBLIC_SITE_URL: `http://localhost:${PORT}` },
+    env: { NEXT_PUBLIC_SITE_URL: `http://localhost:${PORT}`, CRON_SECRET: E2E_CRON_SECRET },
   },
 });

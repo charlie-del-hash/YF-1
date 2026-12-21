@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireViewer } from "@/lib/auth";
+import { logServerError } from "@/lib/ops";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -41,7 +42,8 @@ export async function deleteAccount(confirmation: string): Promise<AccountResult
     }
     const { error } = await admin.auth.admin.deleteUser(viewer.id);
     if (error) throw error;
-  } catch {
+  } catch (err) {
+    await logServerError("action", "/app/settings: delete account", err);
     return { ok: false, error: "failed" };
   }
   const supabase = await createClient();
