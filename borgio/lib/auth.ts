@@ -56,6 +56,19 @@ export async function requireViewer(next = "/app"): Promise<Viewer> {
   return viewer;
 }
 
+/**
+ * The signed-in user's Supabase client and id, for reading their own data.
+ * RLS limits every table to the owner's rows, but it also lets admins read
+ * every row (so /admin works). Reads for a user's own screens therefore
+ * filter by `userId` as well: an admin's Mission Control, chat and export
+ * show only the admin's own data (DECISIONS.md D30). Only app/admin reads
+ * across users.
+ */
+export async function ownData() {
+  const viewer = await requireViewer();
+  return { supabase: await createClient(), userId: viewer.id };
+}
+
 /** For the app area: also sends people who haven't finished onboarding there. */
 export async function requireOnboardedViewer(next = "/app"): Promise<Viewer> {
   const viewer = await requireViewer(next);
