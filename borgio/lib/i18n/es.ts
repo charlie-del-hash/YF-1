@@ -313,6 +313,10 @@ export const es = {
     shareSimulated: "Consentimiento registrado. En la v1 no hay brókers asociados, así que no se ha enviado nada.",
     shareDeclined: "No se comparte nada.",
     help: "Puedo ayudarte con tu hipoteca, tus gastos y tus documentos. Prueba una de estas:",
+    payment: "Con una hipoteca de {loan} a {years} años, a tipo fijo ({fixedRate}) pagarías unos {fixed} al mes. A tipo variable (Euríbor {euribor} + {spread}) serían {variable} hoy, y {stressed} si el Euríbor subiera {delta} puntos. Son supuestos: puedes cambiarlos en el simulador de Hipoteca.",
+    paymentForPrice: "Para una casa de {price}, el préstamo sería de unos {loan} (el {ltv}).",
+    paymentAsk: "Dime el importe de la hipoteca o el precio de la casa, por ejemplo: «¿Cuánto pagaría al mes por una hipoteca de 200.000 €?». También puedes compararlo en el simulador de Hipoteca.",
+    thanks: "¡De nada! Aquí estoy si necesitas algo más.",
   },
   sections: {
     personal: "Datos personales",
@@ -886,6 +890,11 @@ export const es = {
     source: "Origen",
     empty: "Nada todavía.",
     totals: "{users} usuarios · {demo} demos · {waitlist} en lista · {missions} misiones",
+    errors: "Errores del servidor",
+    errorsHint: "Los últimos 20. Se guardan 30 días; las rutas, sin parámetros.",
+    errorsEmpty: "Ningún error registrado.",
+    path: "Ruta",
+    message: "Mensaje",
   },
   consent: {
     title: "Cookies",

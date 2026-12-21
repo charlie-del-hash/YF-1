@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/auth";
+import { logServerError } from "@/lib/ops";
 import { createClient } from "@/lib/supabase/server";
 
 type Failure = "rejected" | "other_browser" | "too_late" | "exchange" | "no_code";
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
     const { data } = await supabase.auth.getUser();
     if (data.user) return proceed();
     const safeDetail = detail?.replace(/[^\w.-]/g, "").slice(0, 60);
-    console.warn(`[auth/callback] sign-in link failed: ${reason}${safeDetail ? ` (${safeDetail})` : ""}`);
+    await logServerError("auth_link", "/auth/callback", `sign-in link failed: ${reason}${safeDetail ? ` (${safeDetail})` : ""}`);
     return NextResponse.redirect(new URL(`/login?error=${LOGIN_ERROR[reason]}`, origin));
   };
 

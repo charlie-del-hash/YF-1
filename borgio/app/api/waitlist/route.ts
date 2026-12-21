@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { waitlistSchema } from "@/lib/schemas/waitlist";
 import { clientFingerprint, rateLimit } from "@/lib/rate-limit";
+import { logServerError } from "@/lib/ops";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -10,7 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
  */
 export async function POST(request: NextRequest) {
   const fp = await clientFingerprint();
-  const rl = rateLimit(`waitlist:${fp}`, 5, 60 * 60_000);
+  const rl = await rateLimit(`waitlist:${fp}`, 5, 60 * 60_000);
   if (!rl.ok) {
     return NextResponse.json({ ok: false, error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } });
   }
@@ -30,6 +31,7 @@ export async function POST(request: NextRequest) {
   // A duplicate email is a success from the visitor's point of view, and saying
   // otherwise would reveal who is already on the list.
   if (error && error.code !== "23505") {
+    await logServerError("route", "/api/waitlist", error.message);
     return NextResponse.json({ ok: false, error: "failed" }, { status: 500 });
   }
   return NextResponse.json({ ok: true });

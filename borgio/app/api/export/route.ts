@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getViewer } from "@/lib/auth";
+import { logServerError } from "@/lib/ops";
 import { SupabaseEngineStore } from "@/lib/store/supabase";
 import { createClient } from "@/lib/supabase/server";
 
@@ -59,7 +60,8 @@ export async function GET() {
   };
   try {
     for (const spec of TABLES) out[spec.table] = await allRows(supabase, spec, viewer.id);
-  } catch {
+  } catch (err) {
+    await logServerError("route", "/api/export", err);
     return new NextResponse("The export could not be completed. Please try again.", { status: 503, headers: { "Cache-Control": "no-store" } });
   }
   return new NextResponse(JSON.stringify(out, null, 2), {

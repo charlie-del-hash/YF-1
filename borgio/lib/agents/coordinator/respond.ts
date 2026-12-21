@@ -7,8 +7,11 @@ import { LLM_INTENTS } from "@/lib/llm/intents";
 import { fmt, getMessages, lookup } from "../../i18n";
 import { extractEuroAmounts } from "../../i18n/parse";
 import { amountWasStated } from "../../llm/guard";
+import { DEFAULT_ASSUMPTIONS } from "../../calculators/assumptions";
+import { compareFixedVariable, effectiveTermYears, purchaseCash } from "../../calculators/mortgage";
 import { requiredDocuments } from "../../calculators/readiness";
-import { stringField } from "../../passport/fields";
+import { formatEUR, formatPercent } from "../../i18n/format";
+import { numberField, stringField } from "../../passport/fields";
 import { startMission, tick, type EngineDeps } from "../engine";
 import type { JsonObject, MissionKind, MissionSource } from "../types";
 import { classifyIntent, SUGGESTED_PROMPTS, type Intent } from "./intents";
@@ -89,6 +92,42 @@ export async function respond(
       missionId: null,
     });
     return { kind: "documents" };
+  }
+
+  if (intent.kind === "mortgage_payment") {
+    // Answered straight from the calculators: no mission, nothing to approve.
+    const a = deps.assumptions ?? DEFAULT_ASSUMPTIONS;
+    const L = data.locale;
+    const target = numberField(data.passport, "goals.target_home_price");
+    const price = intent.amountCents ? (intent.amountIsPrice ? intent.amountCents : undefined) : target;
+    const loan = intent.amountCents && !intent.amountIsPrice ? intent.amountCents : price ? purchaseCash(price, a).loanCents : undefined;
+    if (!loan) {
+      await deps.store.postChat(userId, { agent: "mortgage", body: m.agentChat.paymentAsk, card: null, missionId: null });
+      return { kind: "mortgage_payment" };
+    }
+    const years = effectiveTermYears(a.defaultTermYears, numberField(data.passport, "personal.age"), a);
+    const c = compareFixedVariable(loan, years, a);
+    const payment = fmt(m.agentChat.payment, {
+      loan: formatEUR(loan, L),
+      years,
+      fixedRate: formatPercent(a.fixedRate, L, 2),
+      fixed: formatEUR(c.fixed.monthlyPaymentCents, L),
+      euribor: formatPercent(a.euribor12m, L, 2),
+      spread: formatPercent(a.variableSpread, L, 2),
+      variable: formatEUR(c.variable.monthlyPaymentCents, L),
+      stressed: formatEUR(c.variableStressed.monthlyPaymentCents, L),
+      delta: Math.round(a.stressRateDelta * 100),
+    });
+    const body = price
+      ? `${fmt(m.agentChat.paymentForPrice, { price: formatEUR(price, L), loan: formatEUR(loan, L), ltv: formatPercent(a.maxLtv, L, 0) })} ${payment}`
+      : payment;
+    await deps.store.postChat(userId, { agent: "mortgage", body, card: null, missionId: null });
+    return { kind: "mortgage_payment" };
+  }
+
+  if (intent.kind === "thanks") {
+    await deps.store.postChat(userId, { agent: "coordinator", body: m.agentChat.thanks, card: null, missionId: null });
+    return { kind: "thanks" };
   }
 
   if (intent.kind === "approvals") {

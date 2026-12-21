@@ -42,7 +42,7 @@ const payloadSchema = z.object({
 
 export async function POST(request: NextRequest) {
   const fp = fingerprintFrom(request.headers);
-  if (!rateLimit(`wa:${fp}`, 120, 60_000).ok) return new NextResponse("Too Many Requests", { status: 429 });
+  if (!(await rateLimit(`wa:${fp}`, 120, 60_000)).ok) return new NextResponse("Too Many Requests", { status: 429 });
 
   const secret = process.env.WHATSAPP_APP_SECRET;
   if (!secret) return new NextResponse("Not configured", { status: 503 });
