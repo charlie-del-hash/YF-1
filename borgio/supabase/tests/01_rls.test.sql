@@ -256,6 +256,20 @@ do $$ begin
   if (select count(*) from public.audit_log where event = 'demo.started') <> 1 then
     raise exception 'FAIL 10f: demo start not audited exactly once';
   end if;
+
+  -- Demo (anonymous) sessions may not upload, not even into their own folder.
+  begin
+    insert into public.documents (user_id, doc_type, file_name, storage_path, mime_type, size_bytes)
+    values ('c0000000-0000-4000-8000-00000000000c', 'payslip', 'n.pdf',
+            'c0000000-0000-4000-8000-00000000000c/x-n.pdf', 'application/pdf', 100);
+    raise exception 'FAIL 10g: a demo session could register a document';
+  exception when insufficient_privilege then null; end;
+
+  begin
+    insert into storage.objects (bucket_id, name, owner_id)
+    values ('documents', 'c0000000-0000-4000-8000-00000000000c/demo.pdf', 'c0000000-0000-4000-8000-00000000000c');
+    raise exception 'FAIL 10h: a demo session could upload into storage';
+  exception when insufficient_privilege then null; end;
 end $$;
 
 -- -------------------------------- 11. function privileges, from the catalogue

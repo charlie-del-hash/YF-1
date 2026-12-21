@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ redirect: vi.fn(), notFound: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 
-const { safeNext } = await import("./auth");
+const { safeNext, unwrapCallbackNext } = await import("./auth");
 
 describe("safeNext", () => {
   it("keeps same-origin relative paths", () => {
@@ -22,5 +22,18 @@ describe("safeNext", () => {
   });
   it("defaults to /app", () => {
     expect(safeNext(null)).toBe("/app");
+  });
+});
+
+describe("unwrapCallbackNext", () => {
+  it("goes straight to the destination inside a callback path", () => {
+    expect(unwrapCallbackNext("/auth/callback?next=%2Fapp%2Fchat")).toBe("/app/chat");
+    expect(unwrapCallbackNext("/auth/callback?next=/onboarding")).toBe("/onboarding");
+  });
+  it("leaves other paths alone and never loops back into /auth", () => {
+    expect(unwrapCallbackNext("/app")).toBe("/app");
+    expect(unwrapCallbackNext("/auth/callback")).toBe("/app");
+    expect(unwrapCallbackNext("/auth/callback?next=/auth/callback")).toBe("/app");
+    expect(unwrapCallbackNext("/auth/callback?next=//evil.com")).toBe("/app");
   });
 });

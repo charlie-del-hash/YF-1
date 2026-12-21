@@ -88,7 +88,18 @@ function DeleteButton({ id }: { id: string }) {
   );
 }
 
-export function DocumentsPanel({ userId, required, documents }: { userId: string; required: DocType[]; documents: Doc[] }) {
+export function DocumentsPanel({
+  userId,
+  required,
+  documents,
+  canUpload,
+}: {
+  userId: string;
+  required: DocType[];
+  documents: Doc[];
+  /** False for demo (anonymous) sessions, which can't upload (DECISIONS.md D27). */
+  canUpload: boolean;
+}) {
   const { m, locale } = useI18n();
   const others = documents.filter((d) => !required.includes(d.docType));
   const row = (d: Doc) => (
@@ -106,6 +117,14 @@ export function DocumentsPanel({ userId, required, documents }: { userId: string
   );
   return (
     <div className="space-y-4" data-testid="documents-panel">
+      {!canUpload && (
+        <p className="rounded-lg bg-warning-soft p-3 text-sm" data-testid="upload-demo-notice">
+          {m.passport.uploadDemoNotice}{" "}
+          <a href="/login" className="font-medium underline underline-offset-4">
+            {m.passport.createAccount}
+          </a>
+        </p>
+      )}
       <ul className="divide-y">
         {required.map((t) => {
           const mine = documents.filter((d) => d.docType === t);
@@ -115,7 +134,7 @@ export function DocumentsPanel({ userId, required, documents }: { userId: string
                 {mine.length ? <CheckCircle2 aria-hidden className="size-5 text-success" /> : <Circle aria-hidden className="size-5 text-muted-foreground" />}
                 <span className="flex-1 font-medium">{lookup(m, `docTypes.${t}`)}</span>
                 {!mine.length && <span className="text-xs text-muted-foreground">{m.passport.docMissing}</span>}
-                <UploadButton userId={userId} docType={t} />
+                {canUpload && <UploadButton userId={userId} docType={t} />}
               </div>
               {mine.length > 0 && <ul className="space-y-1">{mine.map(row)}</ul>}
             </li>

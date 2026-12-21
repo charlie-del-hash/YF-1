@@ -44,11 +44,17 @@ refused before RLS is even consulted. `EXECUTE` on functions is revoked from
 `PUBLIC` (which `anon` inherits) and granted back on purpose. The SQL tests
 assert all of this from the catalogue, not just by trying a few writes.
 
-**D6. Magic links use a token hash, not PKCE.** The email template links to
-`/auth/confirm?token_hash=…`, so the link works in whichever browser opens it
-(PKCE links only work in the browser that requested them, which is the most
-common "the link didn't work" report). The templates are in
-`supabase/templates/` and must be mirrored in the hosted project.
+**D6. Magic links work with both email templates; the token-hash one is the
+target.** `emailRedirectTo` points at `/auth/callback?next=…`. With Supabase's
+default template the link carries a PKCE `?code=`, which `/auth/callback`
+exchanges; that only works in the browser that asked for the link. With the
+custom template in `supabase/templates/`, the link goes to
+`/auth/confirm?token_hash=…`, which works in any browser and then skips the
+callback hop. `/auth/callback` also accepts "no code, already signed in". The
+hosted project can only use the custom template once custom SMTP is set up
+(Supabase locks template editing until then). Both paths were tested against
+the local Auth server; the old redirect straight to `next` sent
+default-template users back to `/login`.
 
 **D7. Waitlist writes go through one rate-limited route.** There is no policy
 letting the API insert into `waitlist`; `/api/waitlist` validates, honeypots,
@@ -189,6 +195,27 @@ presents its own `X-Forwarded-For`, so the app's per-IP limits treat tests as
 separate visitors without any test-only switch in production code. Local Auth
 rate limits are raised in `config.jsonc` for the suite; hosted values stay
 conservative.
+
+**D27. Demo sessions can't upload documents.** Anonymous users keep full
+access to their own demo rows (that's the demo), but migration
+`20261221000004` adds an `is_anonymous` check to the two insert policies for
+documents (the `documents` table and `storage.objects`), and the server action
+refuses them too. Uploads are the one place a throwaway session could store
+real bytes, and they invite people to put real payslips into an account that
+is deleted after 24 hours. The demo's sample payslip is written by the server
+with the service role. Demo users see why, with a link to create an account.
+The advisor's "Anonymous Sign-Ins Allowed" warnings on the other tables are
+expected for the same reason.
+
+**D28. CAPTCHA is Cloudflare Turnstile, off until a site key is set.** When
+`NEXT_PUBLIC_TURNSTILE_SITE_KEY` is set, the sign-in form and the demo button
+fetch a single-use token at the moment of the click (invisible unless
+Cloudflare needs an interaction) and pass it as `captchaToken`; Supabase
+verifies it with the secret key. Deploy with the site key first, then enable
+CAPTCHA in Supabase: the other order breaks every sign-in. Not testable from
+this environment (the Turnstile script and Supabase's verification both need
+Cloudflare); check it on the deployment. The privacy and cookies pages name
+Cloudflare for when it's on.
 
 **D12. Rate limiting is in memory, behind an interface.** On a serverless host
 each instance counts separately, so it slows abuse rather than stopping it.

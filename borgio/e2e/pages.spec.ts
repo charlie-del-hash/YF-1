@@ -25,3 +25,12 @@ test("the admin area does not exist for a normal user", async ({ page }) => {
   const res = await page.goto("/admin");
   expect(res?.status()).toBe(404);
 });
+
+test("demo sessions see why they can't upload, and get no upload controls", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/app/passport");
+  await expect(page.getByTestId("upload-demo-notice")).toBeVisible();
+  await expect(page.locator("[data-testid^=file-]")).toHaveCount(0);
+  // The sample payslip the server attached is still listed.
+  await expect(page.locator("[data-doc=payslip][data-has=true]")).toBeVisible();
+});

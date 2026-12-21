@@ -44,6 +44,7 @@ const es: Record<LegalKey, LegalDoc> = {
         body: [
           "Supabase (base de datos, autenticación y almacenamiento de documentos), en la región de la UE [REGIÓN PENDIENTE DE CONFIRMAR].",
           "Vercel (alojamiento de la aplicación) [REGIÓN Y CLÁUSULAS PENDIENTES].",
+          "Solo si está activada la protección anti-bots: Cloudflare Turnstile comprueba que eres una persona al pedir el enlace para entrar o al abrir la demo. [CLÁUSULAS PENDIENTES].",
           "Solo si está activada la función de redacción con IA: Anthropic recibe el texto de los mensajes del agente y las cifras ya calculadas para redactarlos de forma natural, y el texto de mensajes que las reglas no entienden para clasificarlos. Nunca decide cifras. [TRANSFERENCIA INTERNACIONAL Y GARANTÍAS PENDIENTES].",
         ],
       },
@@ -131,6 +132,7 @@ const es: Record<LegalKey, LegalDoc> = {
         body: [
           "Cookies de sesión de Supabase (sb-…): mantienen tu sesión iniciada. Son estrictamente necesarias.",
           "borgio_locale: recuerda el idioma que eliges. Es una preferencia que pides tú.",
+          "Si está activada la protección anti-bots, Cloudflare Turnstile hace una comprobación al pedir el enlace para entrar o al abrir la demo. Es estrictamente necesaria para la seguridad y no se usa para publicidad.",
           "Nada más: no hay analítica, publicidad ni seguimiento de terceros.",
         ],
       },
@@ -192,6 +194,7 @@ const en: Record<LegalKey, LegalDoc> = {
         body: [
           "Supabase (database, authentication and document storage), in an EU region [REGION TO BE CONFIRMED].",
           "Vercel (application hosting) [REGION AND CLAUSES PENDING].",
+          "Only if anti-bot protection is enabled: Cloudflare Turnstile checks that you're a person when you ask for a sign-in link or open the demo. [CLAUSES PENDING].",
           "Only if AI wording is enabled: Anthropic receives the text of agent messages and the already-computed figures to phrase them naturally, and the text of messages the rules don't recognise to classify them. It never decides figures. [INTERNATIONAL TRANSFER AND SAFEGUARDS PENDING].",
         ],
       },
@@ -249,6 +252,7 @@ const en: Record<LegalKey, LegalDoc> = {
         body: [
           "Supabase session cookies (sb-…): keep you signed in. Strictly necessary.",
           "borgio_locale: remembers the language you choose. A preference you ask for.",
+          "If anti-bot protection is enabled, Cloudflare Turnstile runs a check when you ask for a sign-in link or open the demo. It is strictly necessary for security and isn't used for advertising.",
           "Nothing else: no analytics, advertising or third-party tracking.",
         ],
       },

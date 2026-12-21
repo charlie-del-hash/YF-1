@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { PlayCircle } from "lucide-react";
 import { startDemo } from "@/features/demo/actions";
+import { captchaEnabled, useCaptcha } from "@/lib/captcha/use-captcha";
 import { useI18n } from "@/lib/i18n/client";
 import { createClient } from "@/lib/supabase/browser";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,9 @@ export function DemoButton({
 }) {
   const { m } = useI18n();
   const [pending, start] = useTransition();
-  const [error, setError] = useState<"rate_limited" | "failed" | null>(null);
+  const [error, setError] = useState<"rate_limited" | "captcha" | "failed" | null>(null);
+  const { container: captchaRef, getToken } = useCaptcha();
+  const withCaptcha = captchaEnabled();
 
   function onClick() {
     setError(null);
@@ -32,8 +35,18 @@ export function DemoButton({
         const { data } = await supabase.auth.getUser();
         if (data.user && !data.user.is_anonymous) await supabase.auth.signOut();
         if (!data.user?.is_anonymous) {
-          const { error: signInError } = await supabase.auth.signInAnonymously();
-          if (signInError) return setError(signInError.status === 429 ? "rate_limited" : "failed");
+          let captchaToken: string | undefined;
+          try {
+            captchaToken = await getToken();
+          } catch {
+            return setError("captcha");
+          }
+          const { error: signInError } = await supabase.auth.signInAnonymously(captchaToken ? { options: { captchaToken } } : undefined);
+          if (signInError) {
+            if (signInError.status === 429) return setError("rate_limited");
+            if (signInError.code === "captcha_failed" || /captcha/i.test(signInError.message)) return setError("captcha");
+            return setError("failed");
+          }
         }
         const r = await startDemo({ status: "idle" });
         if (r.status === "error") setError(r.code);
@@ -49,9 +62,10 @@ export function DemoButton({
         <PlayCircle />
         {pending ? m.demo.starting : (label ?? m.demo.start)}
       </Button>
+      {withCaptcha && <div ref={captchaRef} />}
       {error && (
         <p role="alert" className="text-sm text-destructive">
-          {error === "rate_limited" ? m.common.errorRateLimited : m.demo.startError}
+          {error === "rate_limited" ? m.common.errorRateLimited : error === "captcha" ? m.auth.captchaFailed : m.demo.startError}
         </p>
       )}
     </div>

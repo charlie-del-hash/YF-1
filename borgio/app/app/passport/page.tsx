@@ -104,7 +104,7 @@ export default async function PassportPage() {
               <CardDescription>{m.passport.docsSubtitle}</CardDescription>
             </CardHeader>
             <CardContent>
-              <DocumentsPanel userId={viewer.id} required={required} documents={documents} />
+              <DocumentsPanel userId={viewer.id} required={required} documents={documents} canUpload={!viewer.isAnonymous} />
             </CardContent>
           </Card>
           <Card>

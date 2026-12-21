@@ -37,7 +37,7 @@ All run in this environment on the final commit:
 
 | Real in v1 | Simulated or Phase 2 |
 |---|---|
-| Accounts, Passport, documents, missions, approvals, audit log, export, deletion | **WhatsApp**: the chat runs in-app; the webhook verifies signatures and processes nothing (no phone linking yet) |
+| Accounts, Passport, documents (not in the demo), missions, approvals, audit log, export, deletion | **WhatsApp**: the chat runs in-app; the webhook verifies signatures and processes nothing (no phone linking yet) |
 | Every calculation | **Bank data**: no PSD2 connection; "bank-verified" appears only in the demo |
 | Approvals turning into to-dos and goals | **Brokers, insurers, partners**: "share with a broker" records consent and sends nothing; marketplace cards are labelled examples |
 | Claude rephrasing and classification, if `ANTHROPIC_API_KEY` is set | **Payments**: none; pricing is a labelled hypothesis |
@@ -48,21 +48,37 @@ All run in this environment on the final commit:
 
 ### 1. Supabase
 
-1. supabase.com → New project. Pick the **EU region (Frankfurt)** and save the database password.
+1. supabase.com → New project. Pick **Frankfurt (eu-central-1)** and save the database password. When creating it:
+   - keep the **Data API** on;
+   - keep **"Grant API access to new tables automatically"** ON. The service role (the agent engine and housekeeping) relies on those default grants, and the migrations revoke what the API roles shouldn't have;
+   - **"Enable RLS on new tables automatically"** can stay off: every migration turns RLS on itself.
 2. Project Settings → API Keys. Copy the **Project URL**, the **Publishable key** and the **Secret key**.
-3. Apply the schema from this folder:
+3. Apply the schema. A direct database connection works from your own machine:
    ```sh
    pnpm exec supabase link --project-ref <your-project-ref>
    pnpm exec supabase db push
    psql "<connection string from Project Settings → Database>" -f supabase/seed.sql
    ```
+   Or paste each file of `supabase/migrations/`, in order, and then `supabase/seed.sql`, into the SQL Editor. If you used the SQL Editor and later switch to the CLI, first mark those migrations as applied with `supabase migration repair --status applied <version> …`.
 4. Authentication → URL Configuration:
    - **Site URL** = your production URL.
    - **Redirect URLs** = `https://<your-domain>/**`. For previews, list your own Vercel team's URLs, never `https://*.vercel.app/**`, which would cover every site on the domain.
-5. Authentication → Sign In / Providers: turn **Anonymous sign-ins** on (the demo needs it). Strongly consider **CAPTCHA protection** (Turnstile) at the same time.
-6. Authentication → Email Templates: paste `supabase/templates/magic_link.html` into "Magic link" and `confirmation.html` into "Confirm signup".
-7. Authentication → Emails → SMTP: set up a real SMTP provider. Supabase's built-in sender only allows a handful of emails per hour.
-8. Run the security advisor (Advisors → Security) and expect no errors. Run `supabase/tests/01_rls.test.sql` only against a staging or branch database: it creates (and rolls back) test users.
+5. Authentication → Sign In / Providers: turn **Anonymous sign-ins** on (the demo needs it).
+6. **CAPTCHA** (Cloudflare Turnstile), in this order (DECISIONS.md D28):
+   1. create a Turnstile widget at dash.cloudflare.com and set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in Vercel;
+   2. deploy, and check that sign-in and the demo still work;
+   3. only then turn CAPTCHA on in Supabase (Authentication → Attack Protection) with the Turnstile **secret** key.
+   Done the other way round, every sign-in fails.
+7. Authentication → Emails → **SMTP**: set up a real provider. Supabase's built-in sender is for testing: very few emails per hour and, as far as we know, only to your organisation's own team addresses.
+8. **Email templates**, once SMTP is on (Supabase locks them until then): paste `supabase/templates/magic_link.html` into "Magic link" and `confirmation.html` into "Confirm signup". Until then, sign-in links from the default template still work, but only in the browser that asked for them (DECISIONS.md D6).
+9. Run the security advisor (Advisors → Security). Expect no errors. These findings are expected:
+   - "Signed-In Users Can Execute SECURITY DEFINER Function" on `is_admin()` and `start_demo()`;
+   - "Anonymous Sign-Ins Allowed" on the user tables, because demo visitors are anonymous users;
+   - "RLS Enabled No Policy" on `demo.template`.
+
+   Run `supabase/tests/01_rls.test.sql` only against a staging or branch database: it creates (and rolls back) test users.
+
+**When adding a table later:** with automatic grants on, a new table is readable and writable by the API roles until a migration revokes that, as `20261219000001_core.sql` does. Revoke and grant explicitly in the same migration, and add the table to the anon checks in `supabase/tests/01_rls.test.sql`.
 
 ### 2. Vercel
 
@@ -79,6 +95,7 @@ All run in this environment on the final commit:
 | `NEXT_PUBLIC_SITE_URL` | your production URL, e.g. `https://borgio.es` | production |
 | `BORGIO_RATE_LIMIT_SALT` | any long random string | all |
 | `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED` | `true` only after setting up the Google provider in Supabase | optional |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Cloudflare → Turnstile → your widget's site key. Set it **before** turning CAPTCHA on in Supabase | optional |
 | `ANTHROPIC_API_KEY` | console.anthropic.com → API Keys (or `ant auth login` on your own machine) | optional |
 | `BORGIO_LLM_MODEL` | defaults to `claude-opus-5-5` | optional |
 | `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | Meta for Developers → your app → WhatsApp | Phase 2 |
