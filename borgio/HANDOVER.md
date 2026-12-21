@@ -2,9 +2,9 @@
 
 The first working version of Borgio is built, verified against a local
 Supabase stack, and live at https://borgio-beta.vercel.app. The production
-smoke test is mostly done (results under section 3): verifying with documents,
-the Passport PDF, export and deletion are still to try. The section on going
-live lists the exact steps, including the ones still to do.
+smoke test has passed except account deletion, which is still to try
+(results under section 3). The section on going live lists the exact steps,
+including the ones still to do.
 
 ## Current setup
 
@@ -147,10 +147,11 @@ Steps 1–2 in a private browser window. Steps 3–5 in a normal window: a sign-
 | 1. Demo | Passed |
 | 2. Approvals | Passed |
 | 3. Sign-up | Passed once "Confirm email" was off and the link was opened in the asking browser (D33) |
-| 4. Upload | Both test PDFs uploaded and stored. Verifying fields with them and the Passport PDF: not tried yet |
-| 5. Your data | Not tried yet |
+| 4. Upload | Passed: both test PDFs uploaded and stored, net income and savings verified with them, Passport PDF downloaded |
+| 5. Your data | Export passed (`data.exported` recorded). Deletion: not tried yet |
 | 6. Admin | Passed: `/admin` lists both accounts, and the admin's own screens show none of the demo's data (D30) |
-| 7. Logs | No errors or 5xx in the hour available (Hobby keeps logs for 1 hour) |
+| 7. Logs | No errors or 5xx in the hour available (Hobby keeps logs for 1 hour). After #18, the error log on `/admin` was empty |
+| 8. Daily housekeeping | Passed: run by hand from Vercel at 16:41 UTC, answered 200. The shared `chat` rate-limit window was counted with a hashed key |
 
 Vercel's Hobby plan is for personal, non-commercial projects. Move to Pro before charging or launching commercially (the plan as of 2026-12-21: stay on Hobby until it's ready, then move).
 
