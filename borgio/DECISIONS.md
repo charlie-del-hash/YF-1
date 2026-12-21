@@ -248,6 +248,31 @@ rows per request, so one request per table could cut an active user's audit
 trail or chat short. The export asks page by page until a page comes back
 empty, which works whatever the cap is, and answers 503 if any request fails.
 
+**D33. A failed sign-in link says why, and "Confirm email" stays off.**
+Until SMTP is set up, production sends Supabase's default email, whose link
+goes through `/auth/v1/verify` to `/auth/callback?code=…`. Reproduced against
+the local Auth server with production's settings (2026-12-21), it fails in
+three ways, which all used to show "expired or used":
+- **Opened in another browser** (a private window, another browser, the
+  phone): the PKCE verifier is in the asking browser's cookies, so the code
+  can't be exchanged (`pkce_code_verifier_not_found`). It now says to open the
+  link in the browser that asked for it (`/login?error=link_browser`).
+- **A new account's first link opened late**: with "Confirm email" on, that
+  link is a sign-up confirmation, and after 5½ minutes Supabase confirmed the
+  email but refused the exchange (`flow_state_expired`). It now says the email
+  is confirmed and to ask again (`link_late`). A sign-in link for an existing
+  account still worked after 5½ minutes, and so did a new account's first link
+  with "Confirm email" off, as in the local config. Borgio only has passwordless
+  sign-in, where opening the link is what proves the address, so "Confirm
+  email" stays off (HANDOVER step 1.5).
+- **An older link, after asking for another**: Supabase rejects it
+  ("Email link is invalid or has expired"); the message says to use the
+  latest one.
+
+A link opened again in the browser that already signed in carries on to
+`next`. The callback logs why a link failed (never the code). The custom
+token-hash template (D6) avoids the first two cases altogether.
+
 **D32. Post-response work uses `after()`.** On Vercel a function can be
 frozen once the response is sent, so a promise left running (the stale-demo
 clean-up when a demo starts) might never finish. `after()` from `next/server`

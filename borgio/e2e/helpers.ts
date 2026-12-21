@@ -6,27 +6,56 @@ export function uniqueEmail(tag: string) {
   return `${tag}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@e2e.borgio.test`;
 }
 
-/** Finds the newest magic link Mailpit received for `email`. */
-async function magicLinkFor(email: string): Promise<string> {
+/** The newest email Mailpit received for `email`. */
+async function latestEmail(email: string): Promise<{ subject: string; html: string }> {
   for (let i = 0; i < 30; i++) {
     const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`);
     const body = (await res.json()) as { messages?: { ID: string }[] };
     const id = body.messages?.[0]?.ID;
     if (id) {
-      const msg = (await (await fetch(`${MAILPIT}/api/v1/message/${id}`)).json()) as { HTML: string };
-      const href = msg.HTML.match(/href="([^"]*\/auth\/confirm[^"]*)"/)?.[1];
-      if (href) return href.replace(/&amp;/g, "&");
+      const msg = (await (await fetch(`${MAILPIT}/api/v1/message/${id}`)).json()) as { Subject: string; HTML: string };
+      return { subject: msg.Subject, html: msg.HTML.replace(/&amp;/g, "&") };
     }
     await new Promise((r) => setTimeout(r, 500));
   }
-  throw new Error(`no magic link for ${email}`);
+  throw new Error(`no email for ${email}`);
 }
 
-export async function signInWithMagicLink(page: Page, email: string) {
+/** Finds the newest magic link Mailpit received for `email`. */
+async function magicLinkFor(email: string): Promise<string> {
+  const href = (await latestEmail(email)).html.match(/href="([^"]*\/auth\/confirm[^"]*)"/)?.[1];
+  if (!href) throw new Error(`no magic link for ${email}`);
+  return href;
+}
+
+/**
+ * The newest link for `email` as Supabase's DEFAULT template builds it (what
+ * production sends until SMTP is set up): /auth/v1/verify confirms the token
+ * and redirects to /auth/callback?code=…, which only the browser that asked
+ * can exchange. Returns that callback path, to open in any browser.
+ */
+export async function defaultTemplateCallback(email: string): Promise<string> {
+  const { subject, html } = await latestEmail(email);
+  const hash = html.match(/token_hash=([^&"]+)/)?.[1];
+  const redirectTo = html.match(/[?&]next=([^"]+)/)?.[1];
+  if (!hash || !redirectTo) throw new Error(`no token in the email for ${email}`);
+  const type = /confirm/i.test(subject) ? "signup" : "magiclink";
+  const verify = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/verify?token=${hash}&type=${type}&redirect_to=${encodeURIComponent(decodeURIComponent(redirectTo))}`;
+  const location = (await fetch(verify, { redirect: "manual" })).headers.get("location");
+  const url = new URL(location ?? "about:blank");
+  if (url.pathname !== "/auth/callback" || !url.searchParams.get("code")) throw new Error(`verify did not return a code: ${url.pathname}`);
+  return `${url.pathname}${url.search}`;
+}
+
+export async function requestMagicLink(page: Page, email: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: /mandarme el enlace|send me the link/i }).click();
   await expect(page.getByTestId("magic-link-sent")).toBeVisible();
+}
+
+export async function signInWithMagicLink(page: Page, email: string) {
+  await requestMagicLink(page, email);
   const link = await magicLinkFor(email);
   // The email points at the configured site URL; open it on the test server.
   const url = new URL(link);
