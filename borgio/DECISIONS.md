@@ -273,6 +273,18 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D34. Payment and fixed-vs-variable questions get a direct answer, not a
+mission.** "¿Cuánto pagaría al mes por una hipoteca de 200.000 €?" or "¿fijo o
+variable?" is a calculator lookup, not work for the agents. The Mortgage agent
+answers in the chat with the fixed, variable and stressed payments, over the
+default term capped by the maximum age. The amount is the loan, unless it sits
+next to a home word ("un piso de 250.000"); then it's a price, and the loan is
+80% of it. With no amount, it uses the Passport's target price, or asks for
+one. Nothing changes, so there's no mission, approval or audit entry. The
+chat rules were also widened for everyday phrasings ("¿cuánta hipoteca me
+darían?", "quiero ahorrar 300 euros al mes", "gracias"), with tests. Onboarding
+money answers accept one amount inside a short sentence ("unos 25.000").
+
 **D32. Post-response work uses `after()`.** On Vercel a function can be
 frozen once the response is sent, so a promise left running (the stale-demo
 clean-up when a demo starts) might never finish. `after()` from `next/server`

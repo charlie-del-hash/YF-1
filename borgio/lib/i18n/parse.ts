@@ -39,6 +39,24 @@ export function parseEuroInput(text: string): number | null {
   return Math.round(n * mult * 100);
 }
 
+/**
+ * An answer to a money question, typed the way people answer: a bare amount
+ * ("25.000"), or one amount inside a short sentence ("unos 25.000",
+ * "25.000 € más o menos"). Two or more amounts are ambiguous: null.
+ */
+export function parseEuroAnswer(text: string): number | null {
+  const direct = parseEuroInput(text);
+  if (direct !== null) return direct;
+  const amounts = extractEuroAmounts(text);
+  return amounts.length === 1 ? amounts[0] : null;
+}
+
+/** A whole number inside a short answer ("35", "35 años", "unos 3"). Two or more numbers: null. */
+export function parseIntegerAnswer(text: string): number | null {
+  const numbers = text.match(/\d+/g);
+  return numbers?.length === 1 ? Number(numbers[0]) : null;
+}
+
 /** Every euro amount mentioned in free text (chat), in order. */
 export function extractEuroAmounts(text: string): number[] {
   const out: number[] = [];

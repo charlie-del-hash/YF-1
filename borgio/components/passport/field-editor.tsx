@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { updatePassportField, verifyFieldWithDocument } from "@/features/passport/actions";
 import { fmt, lookup } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
-import { parseEuroInput } from "@/lib/i18n/parse";
+import { parseEuroAnswer } from "@/lib/i18n/parse";
 import { PASSPORT_FIELDS, type FieldValue, type PassportFieldKey } from "@/lib/passport/fields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -27,7 +27,7 @@ export function FieldEditor({ field, current, display }: { field: PassportFieldK
     e.preventDefault();
     const raw = new FormData(e.currentTarget).get("value");
     let value: unknown = raw;
-    if (def.type === "money") value = parseEuroInput(String(raw ?? ""));
+    if (def.type === "money") value = parseEuroAnswer(String(raw ?? ""));
     else if (def.type === "integer") value = Number(String(raw ?? "").trim());
     else if (def.type === "boolean") value = raw === "true";
     if (value === null || (typeof value === "number" && !Number.isFinite(value))) return setError(true);

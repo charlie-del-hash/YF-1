@@ -12,9 +12,12 @@ export type Intent =
   | { kind: "mortgage_ready_90" }
   | { kind: "cut_spending"; targetMonthlyCents: number }
   | { kind: "emergency_fund"; targetCents: number }
+  /** Monthly payment, fixed vs variable: answered directly from the calculators. `amountIsPrice`: the amount is a home price, not a loan. */
+  | { kind: "mortgage_payment"; amountCents?: number; amountIsPrice?: boolean }
   | { kind: "documents" }
   | { kind: "approvals" }
   | { kind: "greeting" }
+  | { kind: "thanks" }
   | { kind: "unknown" };
 
 const norm = (s: string) =>
@@ -32,13 +35,16 @@ const RULES: { kind: Intent["kind"]; re: RegExp }[] = [
   { kind: "deposit_needed", re: /\b(entrada|deposito|down ?payment|deposit)\b/ },
   { kind: "mortgage_ready_90", re: /\b(90 dias|90 days|noventa dias|ninety days|mortgage[- ]ready|plan de (la )?hipoteca)/ },
   { kind: "mortgage_readiness", re: /\b(estoy (list[oa]|preparad[oa])|estamos list|listo para (una |la )?hipoteca|lista para (una |la )?hipoteca|preparad[oa] para (una |la )?hipoteca|ready for a mortgage|am i ready|are we ready|mortgage ready)\b/ },
+  { kind: "mortgage_payment", re: /\b(cuota (de (la )?)?(hipoteca|prestamo)|cuota mensual|cuanto (pagaria|pagare|pagariamos|tendria que pagar|me saldria|saldria)|pago mensual|mensualidad|fijo o variable|variable o fijo|tipo (fijo|variable)|euribor|monthly (payment|repayment)s?|how much would (i|we) (pay|repay)|mortgage repayments?|fixed or variable|variable or fixed|(fixed|variable)[- ]rate)\b/ },
   { kind: "emergency_fund", re: /\b(emergencia|colchon|fondo de reserva|emergency|rainy day)\b/ },
-  { kind: "cut_spending", re: /\b(recort|reduc\w* (mis |los )?gastos|gastar menos|ahorrar \S+ al mes|bajar (mis |los )?gastos|cut|reduce (my )?spend|spend less|save \S+ (a|per) month|lower (my )?(bills|spending))/ },
-  { kind: "home_affordability", re: /\b(puedo comprar|podria comprar|puedo permitirme|me puedo permitir|me llega para|can i (buy|afford)|could i (buy|afford)|afford)\b/ },
+  { kind: "cut_spending", re: /\b(recort|reduc\w* (mis |los )?gastos|gastar menos|ahorrar( \S+){1,3} al mes|ayudame a ahorrar|quiero ahorrar|ahorrar mas|bajar (mis |los )?gastos|cut|reduce (my )?spend|spend less|save( \S+){1,3} (a|per) month|help me save|save more|lower (my )?(bills|spending))/ },
+  { kind: "home_affordability", re: /\b(puedo comprar|podria comprar|puedo permitirme|me puedo permitir|me llega para|cuanta hipoteca|cuanto me (prestar|dar)\w*|cuanto (dinero )?me (prestar|dar)\w*|hasta cuanto puedo (gastar|pagar|permitirme)|can i (buy|afford)|could i (buy|afford)|afford|how much (of a )?mortgage|how much (can|could) (i|we) borrow)\b/ },
   { kind: "greeting", re: /^(hola|buenas|buenos dias|buenas tardes|hey|hi|hello|good (morning|afternoon|evening))\b/ },
+  { kind: "thanks", re: /\b(gracias|thanks|thank you|cheers)\b/ },
 ];
 
 const HOME_WORDS = /\b(casa|piso|vivienda|apartamento|home|house|flat|apartment|property)\b/;
+const LOAN_WORDS = /\b(hipoteca|prestamo|mortgage|loan)\b/;
 
 export function classifyIntent(text: string): Intent {
   const t = norm(text);
@@ -53,6 +59,12 @@ export function classifyIntent(text: string): Intent {
         return { kind: rule.kind, ...(first ? { priceCents: first } : {}) };
       case "cut_spending":
         return { kind: "cut_spending", targetMonthlyCents: first && first <= 1_000_000 ? first : 20_000 };
+      case "mortgage_payment": {
+        // A loan or a price, not a monthly figure: €10,000 or more.
+        const amount = amounts.find((a) => a >= 1_000_000);
+        if (!amount) return { kind: "mortgage_payment" };
+        return { kind: "mortgage_payment", amountCents: amount, amountIsPrice: HOME_WORDS.test(t) && !LOAN_WORDS.test(t) };
+      }
       case "emergency_fund":
         return { kind: "emergency_fund", targetCents: first ?? 1_000_000 };
       default:
@@ -72,6 +84,7 @@ export const SUGGESTED_PROMPTS = {
     "¿Cuánta entrada necesito?",
     "Recorta 200 €/mes de mis gastos",
     "¿Estoy listo para una hipoteca?",
+    "¿Cuánto pagaría al mes por una hipoteca de 200.000 €?",
     "¿Qué documentos me faltan?",
     "Quiero un fondo de emergencia de 10.000 €",
     "¿Qué tengo pendiente de aprobar?",
@@ -81,6 +94,7 @@ export const SUGGESTED_PROMPTS = {
     "How much deposit do I need?",
     "Cut €200/month from my spending",
     "Am I ready for a mortgage?",
+    "How much would I pay a month on a €200,000 mortgage?",
     "Which documents am I missing?",
     "I want a €10,000 emergency fund",
     "What's waiting for my approval?",
