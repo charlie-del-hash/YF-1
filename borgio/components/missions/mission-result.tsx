@@ -142,7 +142,9 @@ export function MissionResult({ kind, result, m, locale, brief = false }: { kind
     case "cut_spending":
       return (
         <div className="space-y-2">
-          {(result.declined === true || result.outdated === true) && <p className="text-sm text-muted-foreground">{m.stepSummaries.notApplied}.</p>}
+          {(result.declined === true || result.outdated === true) && (
+            <p className="text-sm text-muted-foreground">{result.outdated === true ? m.stepSummaries.noNewTodos : m.stepSummaries.notApplied}.</p>
+          )}
           <p className="text-sm font-medium">{fmt(m.stepSummaries.cuts, { count: arr(result, "actions").length, total: eur(num(result, "totalMonthlyCents")) })}</p>
           <ul className="space-y-1 text-sm">
             {arr(result, "actions").map((a, i) => {

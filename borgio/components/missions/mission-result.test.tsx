@@ -23,3 +23,14 @@ describe("a mission finished before costs went by region", () => {
     expect(evidenceLine({ kind: "assumption", key: "purchaseCostsRate", value: 0.1 }, m, "es")).toMatch(/^Supuesto: impuestos y gastos sobre el precio, 10\s?%$/);
   });
 });
+
+describe("a cuts proposal that wasn't applied", () => {
+  const cuts = (over: JsonObject) =>
+    renderToStaticMarkup(<MissionResult kind="cut_spending" result={{ actions: [{ kind: "cancel_membership", costName: "Glovo Prime", monthlySavingCents: 599 }], totalMonthlyCents: 599, applied: false, ...over }} m={m} locale="es" />).replace(/<[^>]+>/g, " ");
+
+  it("says so above the list, and says nothing while it waits for an answer or once it's applied", () => {
+    expect(cuts({ declined: true })).toMatch(/^\s*No se ha aplicado nada\./);
+    expect(cuts({ outdated: true })).toMatch(/^\s*No se han creado tareas nuevas\./);
+    for (const r of [cuts({ applied: true }), cuts({})]) expect(r).not.toMatch(/No se ha/);
+  });
+});

@@ -593,6 +593,7 @@ export const en: Messages = {
     decision: "Decision: {decision}",
     skipped: "Nothing to approve",
     applied: "Cuts turned into to-dos",
+    noNewTodos: "No new to-dos were created",
     notApplied: "Nothing applied",
     goal: "Goal saved",
     noGoal: "Goal not saved",
