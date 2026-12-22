@@ -55,9 +55,10 @@ export function dateOrder(cells: Cell[]): DateOrder {
   });
   if (found.length === 0) return "day";
   if (found.some((d) => d.b > 12) && found.every((d) => d.a <= 12)) return "month";
-  const different = (n: number[]) => new Set(n).size;
-  // Years hardly change through a statement, and days do.
-  if (found.every((d) => d.short) && (found.some((d) => iso(d.c, d.b, d.a) === null) || different(found.map((d) => d.a)) < different(found.map((d) => d.c))) && found.every((d) => iso(d.a, d.b, d.c) !== null)) return "year";
+  // Read with the day first, the years would be impossible or all over the place.
+  const years = found.map((d) => d.c);
+  const wrong = found.some((d) => iso(d.c, d.b, d.a) === null) || Math.max(...years) - Math.min(...years) > 3;
+  if (found.every((d) => d.short && iso(d.a, d.b, d.c) !== null) && wrong) return "year";
   return "day";
 }
 

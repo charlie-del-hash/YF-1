@@ -22,7 +22,7 @@ describe("the bills in the six sample months", () => {
       ["loan", "loan", 18_000, "monthly", 1, "sure"],
       ["Vodafone", "telecom", 4_500, "monthly", 1, "sure"],
       ["Iberdrola", "utilities", 4_300, "monthly", 2, "sure"], // (84,10 + 97,30 + 76,60) / 3 = 86 € every two months
-      ["Estudio Pilates La Latina", "gym", 3_500, "monthly", 1, "sure"],
+      ["Estudio Pilates", "gym", 3_500, "monthly", 1, "sure"],
       ["Netflix", "streaming", 1_799, "monthly", 1, "sure"],
       ["Spotify", "music", 1_199, "monthly", 1, "sure"], // the new price
       ["Amazon Prime", "shopping", 499, "monthly", 1, "sure"],
@@ -63,7 +63,7 @@ describe("what counts as a bill", () => {
     // Different amounts, twice: maybe.
     expect(find(monthly("RECIBO NATURGY", [5_000, 6_200], 5, [11, 12]))[0]).toMatchObject({ name: "Naturgy", sure: false });
     expect(find(monthly("COMPRA ESTUDIO CERAMICA", 3_000, 5, [11, 12]))).toEqual([]);
-    expect(find(monthly("COMPRA ESTUDIO CERAMICA", 3_000, 5, [10, 11, 12])).map(short)).toEqual([["Estudio Ceramica", "other", 3_000, "monthly", 1, "sure"]]);
+    expect(find(monthly("COMPRA ESTUDIO CERAMICA", 3_000, 5, [10, 11, 12])).map(short)).toEqual([["Estudio", "other", 3_000, "monthly", 1, "sure"]]);
   });
 
   it("nobody has a train or a PayPal bill for buying twice, a month apart", () => {
@@ -108,6 +108,26 @@ describe("what counts as a bill", () => {
   it("subscriptions with a plan aren't investments, and a company's name alone is enough", () => {
     expect(find(monthly("SUSCRIPCION NETFLIX PLAN ESTANDAR", 1_399))[0]).toMatchObject({ name: "Netflix", sure: true });
     for (const [text, name] of [["DIGI", "Digi"], ["ORANGE ESPAÑA", "Orange"], ["O2", "O2"], ["AXA", "AXA"]]) expect(find(monthly(text, 2_500))[0], text).toMatchObject({ name, sure: true });
+  });
+
+  it("petrol, bars and kiosks aren't the companies they're called like", () => {
+    const petrol = [5_167, 4_800, 5_510, 5_200, 4_950, 5_375];
+    for (const text of ["REPSOL ALCALA", "REPSOL", "COMPRA REPSOL", "BAR ORANGE", "ZURICH CAFE", "CAFE O2", "PELAYO GARCIA", "BAZAR EL MUNDO", "RESTAURANTE EL MUNDO", "KIOSCO EL PAIS"]) expect(find(monthly(text, petrol)), text).toEqual([]);
+    expect(find(monthly("SUSCRIPCION EL PAIS DIGITAL", 1_200))[0]).toMatchObject({ name: "El País", sure: true });
+    expect(find(monthly("RECIBO EL MUNDO", 1_200))[0]).toMatchObject({ name: "El Mundo", sure: true });
+  });
+
+  it("a small fixed charge doesn't hide the bill that varies", () => {
+    const amounts = (...m: Movement[][]) => find(...m).map((b) => [b.name, b.amountCents, b.sure]);
+    expect(amounts(monthly("RECIBO ENDESA", [5_800, 7_200, 6_500, 6_100, 6_900, 7_000], 4), monthly("RECIBO ENDESA", 795, 15))).toEqual([["Endesa", 6_583, true], ["Endesa", 795, true]]);
+    expect(amounts(monthly("RECIBO VODAFONE", [4_100, 4_500, 4_300, 4_200, 4_400, 4_250], 4), monthly("RECIBO VODAFONE", 1_500, 15))).toEqual([["Vodafone", 4_292, true], ["Vodafone", 1_500, true]]);
+  });
+
+  it("light every month and gas in some of them still adds up", () => {
+    const months = ["02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"];
+    const light = months.map((m, i): Movement => ({ date: `2026-${m}-03`, description: "RECIBO NATURGY LUZ", amountCents: -(5_000 + (i % 3) * 100) }));
+    const gas = ["03", "05", "07", "09", "11"].map((m): Movement => ({ date: `2026-${m}-20`, description: "RECIBO NATURGY GAS", amountCents: -6_000 - Number(m) }));
+    expect(find(light, gas)[0]).toMatchObject({ name: "Naturgy", every: 1, average: true });
   });
 
   it("a gestoría for the self-employed isn't Social Security", () => {
@@ -184,6 +204,10 @@ describe("what counts as a bill", () => {
     ["RECIBO MARIA DE SA", null],
     ["COMPRA TARJ. 1234 PELUQUERIA MARIA GARCIA", "Peluqueria"],
     ["COMPRA TARJ. 1234 FARMACIA SAN JUAN", "Farmacia San Juan"],
+    ["COMPRA TARJ. 1234 WIKTORIA NOWAK PILATES", "Pilates"],
+    ["SUMUP *NEKANE OTXOA YOGA", "Yoga"],
+    ["COMPRA TARJ. 1234 ESTUDIO NEKANE OTXOA", "Estudio"],
+    ["RECIBO PELAYO GARCIA RUIZ", null],
     ["TRANSFERENCIA A NEKANE OTXOA CONCEPTO COMPRA SEMANAL", null],
     ["COMPRA SEMANAL TRANSFERENCIA REALIZADA NEKANE OTXOA", null],
   ])("%s is shown as %s", (text, name) => {
@@ -211,7 +235,7 @@ describe("what counts as a bill", () => {
 
   it("Santander's purchases, which mention a commission of 0, aren't bank fees", () => {
     const b = find(monthly("COMPRA GIMNASIO EL PARQUE, MADRID, TARJETA 5489010203040506 , COMISION 0,00", 3_500));
-    expect(b.map(short)).toEqual([["Gimnasio El Parque Madrid", "gym", 3_500, "monthly", 1, "sure"]]);
+    expect(b.map(short)).toEqual([["Gimnasio", "gym", 3_500, "monthly", 1, "sure"]]);
     expect(find(monthly("COMISION MANTENIMIENTO", 800))[0]).toMatchObject({ label: "fee", sure: true });
   });
 
@@ -261,6 +285,18 @@ describe("what counts as a bill", () => {
     expect(already([{ name: "Gas", category: "utilities", amountCents: 4_000 }], monthly("RECIBO VEGASPORT SL", 3_000))).toEqual([]);
     expect(already([{ name: "Netflix familiar", category: "other", amountCents: 1_799 }], monthly("NETFLIX.COM", 1_299))).toEqual(["Netflix"]);
     expect(already([{ name: "iCloud+", category: "software", amountCents: 299 }], monthly("APPLE.COM/BILL", 299))).toEqual(["Apple"]);
+  });
+
+  it("one word isn't enough to say it's on the list: the money has to fit too", () => {
+    const car = { name: "Seguro del coche", category: "insurance", amountCents: 41_200, frequency: "yearly" as const };
+    const already = (text: string, cents: number) => findBills([...monthly(text, cents), end], [car]).bills[0].already;
+    expect(already("RECIBO SEGURO DECESOS", 1_500)).toBe(false);
+    expect(already("RECIBO SEGURO AUTO", 3_500)).toBe(true); // 420 € a year
+  });
+
+  it("the water bill isn't the light bill", () => {
+    const luz = { name: "Luz", category: "utilities", amountCents: 6_000, frequency: "monthly" as const };
+    expect(findBills([...monthly("RECIBO CANAL DE ISABEL II", 2_200), end], [luz]).bills[0]).toMatchObject({ maybe: null, sure: true });
   });
 
   it("asks when the list has a bill of that kind for other money, instead of adding a second one", () => {

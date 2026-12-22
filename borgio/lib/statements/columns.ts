@@ -70,8 +70,8 @@ function read(rows: Cell[][], first: Columns): Read {
   if (rows.length > MAX_ROWS) throw new StatementError("too_big");
   let c = first;
   const order = dateOrder(rows.map((r) => r[c.date] ?? ""));
-  // When some amounts have a sign, the signs are right, and a mark can only spoil them: a returned bill is still an "adeudo".
-  const signed = c.amount !== -1 && rows.some((r) => (parseAmount(r[c.amount] ?? "") ?? 0) < 0);
+  // When some amounts have a sign, the signs are right, and the type can only spoil them: a returned bill is still an "adeudo".
+  const signed = c.amount !== -1 && rows.some((r) => (parseAmount(r[c.amount] ?? "") ?? 0) < 0 && parseDate(r[c.date] ?? "", order) !== null);
   const movements: Movement[] = [];
   let skipped = 0;
   for (const row of rows) {
@@ -91,7 +91,7 @@ function read(rows: Cell[][], first: Columns): Read {
       continue;
     }
     const plainAmount = c.amount === -1 ? null : parseAmount(row[c.amount] ?? "");
-    const amount = c.amount === -1 ? split(row[c.out], row[c.in]) : signed ? plainAmount : withSign(plainAmount, row, c);
+    const amount = c.amount === -1 ? split(row[c.out], row[c.in]) : withSign(plainAmount, asText(row[c.sign]), signed ? "" : asText(row[c.type]));
     if (date === null || amount === null) {
       // Blank lines and the total at the bottom aren't movements left out.
       if (date !== null || asText(row[c.date])) skipped += 1;
@@ -110,11 +110,14 @@ function read(rows: Cell[][], first: Columns): Read {
   return { movements, skipped };
 }
 
-function withSign(amount: number | null, row: Cell[], c: Columns): number | null {
+/** A column that's only for the sign always counts. What kind of movement it is only says it when nothing else does. */
+function withSign(amount: number | null, sign: string, type: string): number | null {
   if (amount === null) return null;
-  const mark = [c.sign, c.type].map((i) => (i === -1 ? "" : asText(row[i])));
-  if (mark.some((x) => CHARGE.test(x))) return -Math.abs(amount);
-  return mark.some((x) => CREDIT.test(x)) ? Math.abs(amount) : amount;
+  for (const mark of [sign, type]) {
+    if (CHARGE.test(mark)) return -Math.abs(amount);
+    if (CREDIT.test(mark)) return Math.abs(amount);
+  }
+  return amount;
 }
 
 /** Charges and credits in two columns. Some banks write the charges with a minus, others don't. */

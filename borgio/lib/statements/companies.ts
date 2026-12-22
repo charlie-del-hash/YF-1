@@ -113,9 +113,9 @@ const RULES: Rule[] = [
   [/\bOXFAM\b/, "Oxfam Intermón", "other"],
   [/\bACNUR\b/, "ACNUR", "other"],
   [/\bGREENPEACE\b/, "Greenpeace", "other"],
-  [/\bEL PAIS\b/, "El País", "other"],
-  [/\bEL MUNDO\b/, "El Mundo", "other"],
-  [/\bLA VANGUARDIA\b/, "La Vanguardia", "other"],
+  [/\b(SUSCRIPCION|DIARIO|EDICIONES)\b.*\bEL PAIS\b|\bEL PAIS (DIGITAL|SUSCRIPCION)/, "El País", "other"],
+  [/\b(SUSCRIPCION|DIARIO|EDICIONES)\b.*\bEL MUNDO\b|\bEL MUNDO (DIGITAL|SUSCRIPCION)/, "El Mundo", "other"],
+  [/\b(SUSCRIPCION|DIARIO|EDICIONES)\b.*\bLA VANGUARDIA\b|\bLA VANGUARDIA (DIGITAL|SUSCRIPCION)/, "La Vanguardia", "other"],
 
   [/\bRENFE\b/, "Renfe", "transport"],
   [/\bCONSORCIO (REGIONAL )?(DE )?TRANSPORTES\b|\bCRTM\b/, "Consorcio de Transportes", "transport"],
@@ -129,10 +129,15 @@ const ON_A_BILL: Rule[] = [
   [/\bAXA\b/, "AXA", "insurance"],
   [/\bZURICH\b/, "Zurich", "insurance"],
   [/\bREALE\b/, "Reale", "insurance"],
-  [/\bPELAYO\b/, "Pelayo", "insurance"],
+  [/\bPELAYO( SEGUROS)?$/, "Pelayo", "insurance"],
   [/\bEDP\b/, "EDP", "utilities"],
   [/\bREPSOL\b/, "Repsol", "utilities"],
+  [/\bEL PAIS\b/, "El País", "other"],
+  [/\bEL MUNDO\b/, "El Mundo", "other"],
+  [/\bLA VANGUARDIA\b/, "La Vanguardia", "other"],
 ];
+/** Or when they're all there is. Not Repsol, which is petrol too, nor Pelayo, who is also a person. */
+export const ALONE = /^(ORANGE|DIGI|O2|AXA|ZURICH|REALE|EDP)( ESPANA| SPAIN| ESPAGNE)?$/;
 
 /** People buy from these now and then, so two charges a month apart mean nothing. */
 export const NOW_AND_THEN = /\b(RENFE|PAYPAL|KLARNA|MICROSOFT|MSFT|APPLE|ITUNES)\b/;
@@ -190,6 +195,9 @@ export function beforePeople(words: string[]): string[] {
   const at = words.findIndex((w, i) => WHO.has(w) || (FIRST_NAMES.has(w) && !["SAN", "SANTA", "STA"].includes(words[i - 1] ?? "")));
   return at === -1 ? words : words.slice(0, at);
 }
+
+/** Whether a name is only words that say what it is ("Seguro"), so it could be anyone's. */
+export const isGeneric = (words: string[]) => words.every((w) => BUSINESS.has(w));
 
 /** What can be shown of a business we don't know, or null if nothing says it's one. `words` turns text into the words that count. */
 export function businessIn(text: string, words: (text: string) => string[]): string[] | null {

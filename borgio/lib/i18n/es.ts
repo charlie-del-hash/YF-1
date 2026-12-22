@@ -1090,7 +1090,7 @@ export const es = {
     last: "última vez {date}",
     hintTransfer: "¿Es tu alquiler? Márcalo y ponle nombre.",
     hintUnknown: "No mostramos el nombre porque podría ser de una persona. Búscalo en tu banco por la fecha y el importe.",
-    hintSame: "¿Es «{name}», que ya está en tu lista por otro importe?",
+    hintSame: "Puede ser «{name}», que ya está en tu lista por otro importe. Márcalo solo si es otro gasto.",
     hintMaybe: "No estamos seguros de que sea un gasto fijo.",
     hintOnce: "Solo aparece una vez. ¿Lo pagas cada año?",
     edit: "Cambiar",

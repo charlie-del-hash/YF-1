@@ -73,7 +73,7 @@ test("a new user finds their bills in a statement, and the file never leaves the
   expect(sent.map((s) => s.what)).toEqual([expect.stringMatching(/^POST .*\/app\/savings\/import$/)]);
   const [bills] = JSON.parse(sent[0].body) as { name: string }[][];
   expect(bills.map((b) => Object.keys(b).sort())).toEqual(Array(8).fill(["amountCents", "category", "essential", "frequency", "name"]));
-  expect(bills.map((b) => b.name).sort()).toEqual(["Alquiler del piso", "Amazon Prime", "Comisión del banco", "Estudio Pilates La Latina", "Iberdrola", "Préstamo", "Spotify", "Vodafone"]);
+  expect(bills.map((b) => b.name).sort()).toEqual(["Alquiler del piso", "Amazon Prime", "Comisión del banco", "Estudio Pilates", "Iberdrola", "Préstamo", "Spotify", "Vodafone"]);
   expect(leaks()).toEqual([]);
 
   await page.getByRole("link", { name: "Ver mis gastos" }).click();

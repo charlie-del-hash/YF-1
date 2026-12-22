@@ -10,7 +10,7 @@
  * two places: a shop paid by card, unticked, and the name of an "SL".
  */
 import { startsEssential, type CostCategory } from "../savings/usual-bills";
-import { beforePeople, businessIn, categoryOf, companyIn, FUEL, GROCERIES, NEEDED, NOW_AND_THEN, PRIVATE, USUALLY_ONE, VISITS } from "./companies";
+import { ALONE, beforePeople, businessIn, categoryOf, companyIn, FUEL, GROCERIES, isGeneric, NEEDED, NOW_AND_THEN, PRIVATE, USUALLY_ONE, VISITS } from "./companies";
 import { upper } from "./text";
 import type { Movement } from "./types";
 
@@ -96,7 +96,7 @@ type Who = {
 
 function whoIs(text: string, kind: Kind): Who {
   // "DIGI" on its own is the phone company; in a longer text it could be anything.
-  const company = kind === "transfer" ? null : companyIn(text, kind === "debit" || text.split(" ").length <= 2);
+  const company = kind === "transfer" ? null : companyIn(text, kind === "debit" || (kind === "other" && ALONE.test(text)));
   if (company) {
     // A phone bought in the company's shop isn't part of its bill.
     const apart = kind === "card" && ["telecom", "utilities", "insurance"].includes(company.category);
@@ -116,10 +116,12 @@ function whoIs(text: string, kind: Kind): Who {
   const category = categoryOf(text);
   const business = businessIn(text, wordsOf);
   if (kind === "card") {
-    // The name of a shop can be shown, up to where it could be someone's. Whether it's a bill is for the user to say.
-    const shop = beforePeople(words);
+    // Clear enough to tick, and then only with the words that say so.
+    const clear = business !== null && !VISITS.test(text);
+    // Otherwise a shop's name can be shown, up to where it could be someone's, and the user says whether it's a bill.
+    const shop = clear ? business : beforePeople(words);
     if (shop.length === 0) return unnamed("debit");
-    return { key, name: title(shop), label: null, category, essential: startsEssential(category) || NEEDED.test(text), known: false, clear: business !== null && !VISITS.test(text) };
+    return { key, name: title(shop), label: null, category, essential: startsEssential(category) || NEEDED.test(text), known: false, clear };
   }
   if (business) return { key, name: title(business), label: null, category, essential: startsEssential(category) || NEEDED.test(text), known: false, clear: kind === "debit" || !VISITS.test(text) };
   return unnamed("debit");
@@ -176,7 +178,7 @@ function steady(charges: Charge[], who: Who, kind: Kind, nowAndThen: boolean): S
 function byMonth(charges: Charge[]): Charge[] {
   const months = new Map<string, Charge[]>();
   for (const c of charges) months.set(c.date.slice(0, 7), [...(months.get(c.date.slice(0, 7)) ?? []), c]);
-  const together = [...months.values()].filter((m) => m.length > 1).length >= months.size / 2;
+  const together = [...months.values()].filter((m) => m.length > 1).length > 0.4 * months.size;
   const usual = [...charges].sort((a, b) => a.cents - b.cents)[Math.floor(charges.length / 2)].cents;
   return [...months.values()].map((m) => (together ? { ...m[0], cents: m.reduce((s, c) => s + c.cents, 0) } : [...m].sort((a, b) => Math.abs(a.cents - usual) - Math.abs(b.cents - usual))[0]));
 }
@@ -245,18 +247,19 @@ export function findBills(movements: Movement[], known: KnownBill[] = []): Found
       add(who, charges, whole.every, whole.sure);
       continue;
     }
+    // Light and phone bills vary, and some amounts repeat by chance: only a fixed monthly charge is a bill apart.
+    const varies = who.category === "utilities" || who.category === "telecom";
     const parts = byAmount(charges, who.label === "loan" ? 0.02 : 0).flatMap((part) => {
       const found = part.length >= 3 || who.label === "loan" || who.category === "insurance" ? steady(part, who, kind, nowAndThen) : null;
       // Among someone's purchases, only a monthly or yearly one is likely to be a subscription.
-      return found && (who.known || found.every === 1 || found.every === 12) ? [{ part, found }] : [];
+      return found && (found.every === 1 || (!varies && (who.known || found.every === 12))) ? [{ part, found }] : [];
     });
-    if (parts.length === 0 && (who.category === "utilities" || who.category === "telecom")) {
-      const months = byMonth(charges);
+    // What's left may be the bill that changes every month, next to a small fixed one.
+    const rest = charges.filter((c) => !parts.some(({ part }) => part.includes(c)));
+    if (varies) {
+      const months = byMonth(rest);
       const found = months.length >= 3 ? steady(months, who, kind, nowAndThen) : null;
-      if (found) {
-        add(who, months, found.every, found.sure);
-        continue;
-      }
+      if (found) add(who, months, found.every, found.sure);
     }
     for (const { part, found } of parts) add(who, part, found.every, found.sure);
     // Insurance is often paid once a year, so a statement of a few months shows it once.
@@ -293,13 +296,16 @@ function markKnown(bills: FoundBill[], known: KnownBill[], ofCompany: Set<FoundB
   pair((b, k) => {
     const listed = companies.get(k);
     if (ofCompany.has(b) && listed) return b.name === listed.name;
-    return b.name !== null && (within(words(b.name), words(k.name)) || within(words(k.name), words(b.name)));
+    if (b.name === null || !(within(words(b.name), words(k.name)) || within(words(k.name), words(b.name)))) return false;
+    // "Seguro" is in "Seguro del coche", but there are many: the money has to fit too.
+    return ofCompany.has(b) || !isGeneric(words(b.name)) || close(monthly(k), monthly(b), 0.15);
   }, isAlready);
   // "Fibra y móvil", 72 €, is Vodafone's 71,90 €. But HBO at 10,99 € isn't Disney at 10,99 €.
   const couldBe = (b: FoundBill, k: KnownBill) => !(ofCompany.has(b) && companies.get(k)) && k.category === b.category;
   pair((b, k) => couldBe(b, k) && close(monthly(k), monthly(b), 0.05), isAlready);
   // "Luz", 60 €, may well be Iberdrola's 69,50 €: ask, instead of counting it twice.
-  pair((b, k) => couldBe(b, k) && USUALLY_ONE.has(b.category), (b, k) => {
+  const water = (name: string | null) => /\b(AGUAS?|CANAL DE ISABEL|AQUALIA|AIGUES)\b/.test(upper(name ?? ""));
+  pair((b, k) => couldBe(b, k) && USUALLY_ONE.has(b.category) && water(b.name) === water(k.name), (b, k) => {
     b.maybe = k.name;
     b.sure = false;
   });

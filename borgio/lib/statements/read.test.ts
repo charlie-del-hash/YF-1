@@ -133,11 +133,17 @@ describe("dates and amounts", () => {
   it("two-figure years are read the same way all through the file", async () => {
     expect(await dates("26-12-03", "26-12-10", "26-12-28")).toEqual(["2026-12-03", "2026-12-10", "2026-12-28"]);
     expect(await dates("03-12-26", "10-12-26", "28-12-26")).toEqual(["2026-12-03", "2026-12-10", "2026-12-28"]);
+    expect(await dates("12/11/25", "12/12/25", "12/01/26")).toEqual(["2025-11-12", "2025-12-12", "2026-01-12"]);
   });
 
   it("the marks of charge and credit only count when no amount has a sign", async () => {
     const r = await read(text("Fecha;Concepto;Tipo;Importe\n01/02/2026;Luz;Adeudo;-45,00\n02/02/2026;Devolución luz;Adeudo;45,00\n03/02/2026;Comisión;Ingreso;-1,00\n"));
     expect(r.movements.map((m) => m.amountCents)).toEqual([-4_500, 4_500, -100]);
+    // A column that's only for that always counts, and a negative total at the bottom isn't a movement.
+    const dh = await read(text("Fecha;Concepto;Importe;D/H\n01/02/2026;Luz;45,00;D\n02/02/2026;Nómina;2.000,00;H\n03/02/2026;Corrección;-5,00;D\n;Total;-1.950,00;\n"));
+    expect(dh.movements.map((m) => m.amountCents)).toEqual([-4_500, 200_000, -500]);
+    const total = await read(text("Fecha;Concepto;Tipo;Importe\n01/02/2026;Luz;Cargo;45,00\n;Total;;-45,00\n"));
+    expect(total.movements.map((m) => m.amountCents)).toEqual([-4_500]);
     // A minus in the column of charges is still a charge.
     expect((await read(text("Fecha;Concepto;Cargo;Abono\n01/02/2026;Luz;-45,00;\n02/02/2026;Agua;20,00;\n"))).movements.map((m) => m.amountCents)).toEqual([-4_500, -2_000]);
   });

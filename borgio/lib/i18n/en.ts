@@ -1086,7 +1086,7 @@ export const en: Messages = {
     last: "last on {date}",
     hintTransfer: "Is it your rent? Tick it and give it a name.",
     hintUnknown: "We don't show the name because it could be a person's. Look it up in your bank by date and amount.",
-    hintSame: "Is it \"{name}\", already on your list for another amount?",
+    hintSame: "It may be \"{name}\", already on your list for another amount. Tick it only if it's a different bill.",
     hintMaybe: "We're not sure it's a regular bill.",
     hintOnce: "It only appears once. Do you pay it every year?",
     edit: "Change",
