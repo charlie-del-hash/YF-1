@@ -82,6 +82,18 @@ describe.skipIf(!enabled)("SupabaseEngineStore (local stack)", () => {
 
     const { data: todo } = await admin.from("agent_tasks").select("id, params").eq("mission_id", m.id).like("title_key", "cuts.%").single();
     expect(todo!.params).toMatchObject({ name: "Dos", costId: expect.any(String) });
+
+    // Done today, with a spending figure from before: it's still on top. With a newer figure, it's already in it.
+    const { data: passport } = await admin.from("financial_passports").select("fields").eq("user_id", userId).single();
+    const spendingFrom = (day: string) =>
+      admin.from("financial_passports").update({ fields: { ...(passport!.fields as object), "expenses.discretionary_monthly": { value: 50_000, source: "manual", as_of: day, confidence: "self_reported" } } }).eq("user_id", userId);
+    await admin.from("agent_tasks").update({ status: "done" }).eq("id", todo!.id);
+    expect((await spendingFrom("2026-01-15")).error).toBeNull();
+    expect((await store.loadData(userId)).approvedCutsMonthlyCents).toBe(1_100);
+    expect((await spendingFrom("2099-01-15")).error).toBeNull();
+    expect((await store.loadData(userId)).approvedCutsMonthlyCents).toBe(0);
+    expect((await admin.from("financial_passports").update({ fields: passport!.fields }).eq("user_id", userId)).error).toBeNull();
+
     await admin.from("agent_tasks").update({ status: "done", params: { ...(todo!.params as object), dropped: true } }).eq("id", todo!.id);
     expect((await store.loadData(userId)).approvedCutsMonthlyCents).toBe(0);
   });

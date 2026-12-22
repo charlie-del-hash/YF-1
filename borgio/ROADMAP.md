@@ -13,6 +13,7 @@ this file says what's next, so work can resume from here.
 | 4 | Living 90-day plan: agents run their tasks, weekly check-in, "¿qué hago ahora?" (D40) | done, #24 |
 | 5 | Purchase costs by region (D41), mortgage screen with its verdict always in view | done, #26 |
 | 6 | Second UX round: savings, connected apps, Passport rows, permissions, chat height, plain words (D42) | done, #27 |
+| 7 | Approved cuts counted once, safer proposals (D43) | done, #28 |
 
 **Each increment:** tests first, build, all checks, an independent review, PR,
 CI, merge, then a check on production. **Stop and ask** for anything that needs
@@ -21,10 +22,6 @@ a schema change, a secret, or a pricing or legal decision.
 **Later, not in this run:** bank statement import (CSV/Excel), reading payslips
 and statements, SMTP and a domain, Turnstile, the legal pages' operator
 details, the account-deletion test in production.
-
-**Known, not fixed yet:** approved cuts keep counting as savings. Someone who
-approves cuts and later lowers their spending in the Passport has them counted
-twice.
 
 ## How easy is it to use? (`scripts/ux-audit.mjs`)
 

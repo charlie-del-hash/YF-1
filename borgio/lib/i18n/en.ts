@@ -704,7 +704,7 @@ export const en: Messages = {
     recurringEmpty: "What do you pay every month or every year? Start here:",
     recurringNone: "Don't pay for any of these? Tell us how much you spend a month on leisure, shopping and eating out. If it's nothing, enter 0.",
     recurringAnyElse: "Anything missing?",
-    variableAsk: "And on what changes every month: leisure, shopping and eating out?",
+    variableAsk: "How much do you spend on things that change every month: leisure, shopping and eating out?",
     recurringMore: "Show the other {count}",
     cutsTitle: "Where can I cut back?",
     cutsBody: "The Savings agent looks for €200 a month to cut. Nothing changes without your approval.",

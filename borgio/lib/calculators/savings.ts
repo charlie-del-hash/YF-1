@@ -114,7 +114,8 @@ export function findSpendingCuts(
       });
     } else if (!c.essential && MEMBERSHIP_CATEGORIES.has(c.category)) {
       candidates.push({ kind: "cancel_membership", costId: c.id, costName: c.name, monthlySavingCents: m });
-    } else if (!c.essential && c.frequency === "yearly" && c.category !== "streaming") {
+    } else if (!c.essential && c.frequency === "yearly" && c.category !== "streaming" && c.category !== "insurance") {
+      // Not insurance: it may be compulsory, or something the mortgage needs.
       candidates.push({ kind: "review_yearly", costId: c.id, costName: c.name, monthlySavingCents: m });
     }
   }
@@ -134,6 +135,30 @@ export function findSpendingCuts(
     total += c.monthlySavingCents;
   }
   return { actions, allCandidates: sorted, totalMonthlyCents: total, reachedTarget: total >= opts.targetMonthlyCents };
+}
+
+/** A cut the user said yes to. Dates are days (YYYY-MM-DD). */
+export type ApprovedCut = {
+  amountCents: number;
+  /** What they said they really save, once they changed the bill. */
+  savedCents: number | null;
+  /** They decided not to make it after all. */
+  dropped: boolean;
+  /** The day they said it was done, or null while it's still to do. */
+  doneOn: string | null;
+  /** The day of the spending figure in the Passport that this cut lowers. */
+  spendingOn: string | null;
+};
+
+/**
+ * What approved cuts add to a surplus worked out from the Passport's spending.
+ * Once that figure is newer than the cut, the cut is already in it.
+ */
+export function cutsToCount(cuts: ApprovedCut[]): number {
+  return cuts.reduce((sum, c) => {
+    const included = c.doneOn !== null && c.spendingOn !== null && c.spendingOn > c.doneOn;
+    return c.dropped || included ? sum : sum + (c.savedCents ?? c.amountCents);
+  }, 0);
 }
 
 export type ProjectionPoint = { year: number; contributedCents: number; valueCents: number; realValueCents: number };

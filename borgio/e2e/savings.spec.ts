@@ -42,6 +42,16 @@ test("a long list of bills is folded, and a search for cuts is one tap away", as
   await startDemo(page);
   await page.goto("/app/savings");
   await expect(page.getByTestId("start-cut_spending")).toBeInViewport();
+  // Added by hand, a travel pass starts as essential too, until they say it isn't.
+  await page.getByRole("button", { name: "Añadir gasto" }).click();
+  const essential = page.getByLabel("Es imprescindible");
+  await expect(essential).not.toBeChecked();
+  await page.getByLabel("Tipo").selectOption("transport");
+  await expect(essential).toBeChecked();
+  await essential.uncheck();
+  await page.getByLabel("Tipo").selectOption("insurance");
+  await expect(essential).not.toBeChecked();
+  await page.keyboard.press("Escape");
   const rows = page.getByTestId("recurring-costs").locator("li:visible");
   await expect(rows).toHaveCount(5);
   await page.getByTestId("more-costs").locator("summary").click();

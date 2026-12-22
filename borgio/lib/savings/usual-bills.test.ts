@@ -10,4 +10,10 @@ describe("bills added from the usual list", () => {
     for (const id of ["transport", "insurance", "utilities"]) expect(about(id), id).toEqual([]);
     expect(about("telecom")).toEqual(["renegotiate_telecom"]);
   });
+
+  it("never proposes dropping a yearly insurance, even one marked as not essential", () => {
+    const yearly = (category: "insurance" | "software") => ({ id: category, name: category, category, amountCents: 60_000, frequency: "yearly" as const, essential: false, status: "active" as const });
+    const { allCandidates } = findSpendingCuts([yearly("insurance"), yearly("software")], { targetMonthlyCents: 1_000_000, discretionaryMonthlyCents: 0 });
+    expect(allCandidates.map((c) => c.costId)).toEqual(["software"]);
+  });
 });

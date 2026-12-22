@@ -4,17 +4,9 @@ export const COST_CATEGORIES = ["streaming", "music", "software", "gym", "teleco
 export type CostCategory = (typeof COST_CATEGORIES)[number];
 export type UsualBill = { category: CostCategory; essential: RecurringCostInput["essential"] };
 
-/**
- * The usual bills, to start a list from. The ones people can't simply cancel
- * (a travel pass, car or home insurance) start as essential, so the Savings
- * agent never proposes dropping them. The user can change it.
- */
-export const USUAL_BILLS: UsualBill[] = [
-  { category: "telecom", essential: true },
-  { category: "utilities", essential: true },
-  { category: "insurance", essential: true },
-  { category: "transport", essential: true },
-  { category: "streaming", essential: false },
-  { category: "music", essential: false },
-  { category: "gym", essential: false },
-];
+/** What people can't simply cancel, such as a travel pass or car insurance, starts as essential. The user can change it. */
+const ESSENTIAL: readonly CostCategory[] = ["telecom", "utilities", "insurance", "transport"];
+export const startsEssential = (category: CostCategory) => ESSENTIAL.includes(category);
+
+/** The usual bills, to start a list from. */
+export const USUAL_BILLS: UsualBill[] = ([...ESSENTIAL, "streaming", "music", "gym"] as const).map((category) => ({ category, essential: startsEssential(category) }));
