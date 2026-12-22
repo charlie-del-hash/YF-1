@@ -62,9 +62,9 @@ describe("the agents' part of the plan", () => {
     const doneOn = new Map<string, number>();
     for (let d = 0; d <= 100; d++) {
       p.day(d);
-      if (d === 20) p.save(67_860);
-      if (d === 48) p.save(68_000);
-      if (d === 80) p.save(69_000);
+      if (d === 20) p.save(61_260);
+      if (d === 48) p.save(61_400);
+      if (d === 80) p.save(62_400);
       // The cron and an open screen at the same moment, then the cron again.
       await Promise.all([p.run(), p.run()]);
       await p.run();
@@ -101,18 +101,18 @@ describe("the agents' part of the plan", () => {
     const text = (week: number) => agentResultText(p.result("checkSavings", week)!, m, "es");
     // 360 € a month, evenly: 248 € on day 21. That's on track.
     p.day(21);
-    p.save(67_748);
+    p.save(61_148);
     await p.run();
     expect(p.result("checkSavings", 4)).toMatchObject({ outcome: "savings_ok", savedCents: eur(248), expectedCents: eur(240), asOf: addDays(START, 21) });
     // The figure is from day 40, when an even pace gives 473 €, not from day 49.
     p.day(40);
-    p.save(67_900);
+    p.save(61_300);
     p.day(49);
     await p.run();
     expect(p.result("checkSavings", 8)).toMatchObject({ outcome: "savings_behind", savedCents: eur(400), monthlyCents: eur(360), expectedCents: eur(470) });
     expect(text(8)).toMatch(/^Llevas 400\s€ más que al empezar el plan \(dato del 31 ene 2027\)\. A 360\s€ al mes, para esa fecha serían unos 470\s€\. Si la transferencia/);
     p.day(77);
-    p.save(66_500);
+    p.save(59_900);
     await p.run();
     expect(p.result("checkSavings", 12)).toMatchObject({ outcome: "savings_down", downCents: eur(1_000) });
     expect(text(12)).toMatch(/^Tienes 1\.000\s€ menos/);
@@ -133,7 +133,7 @@ describe("the agents' part of the plan", () => {
       expect((await p.run()).changed).toBe(0);
     }
     expect(p.store.auditLog.filter((a) => a.event === "plan.agent_waiting")).toHaveLength(1);
-    p.save(68_000);
+    p.save(61_400);
     expect((await p.run()).changed).toBe(1);
     expect(p.task("checkSavings", 4).status).toBe("done");
   });
@@ -148,7 +148,7 @@ describe("the agents' part of the plan", () => {
     }
     expect(p.done()).toEqual([]);
     p.store.data.paused = false;
-    p.save(68_300);
+    p.save(61_700);
     await p.run();
     expect(p.result("checkSavings", 4)).toMatchObject({ outcome: "superseded" });
     expect(p.result("checkSavings", 8)).toMatchObject({ outcome: "savings_ok" });
@@ -159,7 +159,7 @@ describe("the agents' part of the plan", () => {
     const p = await withPlan();
     p.store.data.permissions = { mortgage: { read_passport: false }, savings: { propose_actions: false } };
     p.day(30);
-    p.save(68_000);
+    p.save(61_400);
     await p.run();
     expect(p.result("compareRates")).toMatchObject({ need: "permission", capability: "read_passport" });
     expect(p.result("runCutSpending")).toMatchObject({ need: "permission", capability: "propose_actions" });
@@ -189,7 +189,7 @@ describe("the agents' part of the plan", () => {
   it("ends with a check that says what the calculator says", async () => {
     const p = await withPlan();
     p.day(84);
-    p.save(67_500);
+    p.save(60_900);
     await p.run();
     const r = mortgageReadiness({ fields: p.store.data.passport, documentTypes: ["payslip"], emergencyReserveCents: eur(3_000), assumptions: DEFAULT_ASSUMPTIONS });
     expect(r.verdict).toBe("not_yet");

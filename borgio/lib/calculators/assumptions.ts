@@ -4,6 +4,9 @@
  * any bank's lending criteria. Each must be checked before launch (see
  * DECISIONS.md D13), and the UI always shows them as assumptions.
  */
+import { stringField, type PassportFields } from "../passport/fields";
+import { TRANSFER_TAX, type Region } from "./purchase-costs";
+
 export type MortgageAssumptions = {
   /** Max loan-to-value for a primary residence. Spanish banks usually lend up to 80%. */
   maxLtv: number;
@@ -11,7 +14,9 @@ export type MortgageAssumptions = {
   maxPaymentToIncome: number;
   /** Beyond this share, most lenders would decline. Between the two is a "stretch". */
   stretchPaymentToIncome: number;
-  /** Taxes and fees on a resale purchase as a share of price (ITP, notary, registry, agency, valuation). Varies by region. */
+  /** Where the home is. Sets the taxes and fees of a resale purchase (purchase-costs.ts, D41). */
+  region: Region | null;
+  /** Taxes and fees as a flat share of the price, when `region` is null: it isn't known, or the user set their own figure. */
   purchaseCostsRate: number;
   /** Interest-rate rise used for the stress test, in absolute terms (0.02 = +2 points). */
   stressRateDelta: number;
@@ -32,6 +37,7 @@ export const DEFAULT_ASSUMPTIONS: MortgageAssumptions = {
   maxLtv: 0.8,
   maxPaymentToIncome: 0.35,
   stretchPaymentToIncome: 0.4,
+  region: null,
   purchaseCostsRate: 0.1,
   stressRateDelta: 0.02,
   euribor12m: 0.0225,
@@ -80,6 +86,12 @@ export function withAssumptions(overrides: Partial<MortgageAssumptions> = {}): M
     defaultTermYears: clamp(Math.round(merged.defaultTermYears), 5, 40),
     emergencyFundMonths: clamp(Math.round(merged.emergencyFundMonths), 1, 12),
   };
+}
+
+/** The assumptions for someone's own purchase: their region's taxes. We take it that they buy where they live. */
+export function assumptionsFor(passport: PassportFields, base: MortgageAssumptions = DEFAULT_ASSUMPTIONS): MortgageAssumptions {
+  const region = stringField(passport, "personal.region");
+  return region && Object.hasOwn(TRANSFER_TAX, region) ? { ...base, region: region as Region } : base;
 }
 
 export function clamp(n: number, min: number, max: number): number {

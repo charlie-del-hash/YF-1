@@ -90,8 +90,8 @@ on screen. The emergency-fund mission plans the fund to start after the home
 deposit goal, rather than pretending the same euro can fill both.
 
 **D13. Spanish mortgage assumptions are defaults, not facts.** Max LTV 80%,
-35% comfortable / 40% maximum debt-to-income, purchase costs 10% (resale; it
-varies by region, Madrid is lower and Cataluña higher), stress +2 points,
+35% comfortable / 40% maximum debt-to-income, purchase costs by region (D41),
+stress +2 points,
 Euribor 12M 2.25% + 0.75% spread, fixed 2.9%, loan repaid by 75. They live in
 `lib/calculators/assumptions.ts`, are editable in the simulator, are labelled
 "Supuesto" wherever they are used, and must be checked before launch.
@@ -271,6 +271,21 @@ three ways, which all used to show "expired or used":
 A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
+
+**D41. Purchase costs follow the region, at its general rate.** A flat 10%
+was wrong almost everywhere: the transfer tax (ITP) on a resale home goes from
+3% in Ceuta to 10% and more in Cataluña. `lib/calculators/purchase-costs.ts`
+has each region's scale with its law and source (the Ministry of Finance's
+yearly report; the Tax Agency, the Basque provinces and Navarre for theirs).
+Notary, registry, agency and valuation are a separate figure, and our own
+estimate: 1% of the price, at least 1.500 €.
+The region comes from the Passport, taking it that people buy where they live;
+the simulator can change it, or take the user's own percentage. Without a
+region it's still 10%. Every answer about cash says which of the two it counts.
+Reduced rates are mentioned and never applied: whether someone qualifies
+depends on things Borgio doesn't know, and a figure that's too low could leave
+them short at the notary. New homes pay other taxes and aren't covered.
+Rates change with each year's laws: check the table every January.
 
 **D40. Agents do their part of the plan, with nobody watching.**
 The agents' tasks used to wait forever. Now each one runs in its week through

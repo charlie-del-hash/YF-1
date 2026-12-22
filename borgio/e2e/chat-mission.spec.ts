@@ -11,7 +11,7 @@ test("asking '¿Puedo comprar una casa de 220.000 €?' runs the agents and answ
   const result = page.getByTestId("affordability-result");
   await expect(result).toBeVisible({ timeout: 30_000 });
   await expect(result).toContainText("Todavía no");
-  await expect(result).toContainText(/66\.000\s€/);
+  await expect(result).toContainText(/59\.400\s€/);
   await expect(result).toContainText(/1\.500\s€/);
   await expect(result).toContainText(/732,56\s€/);
 

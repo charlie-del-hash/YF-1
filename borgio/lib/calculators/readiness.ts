@@ -6,7 +6,7 @@
 import type { DocType, PassportFieldKey, PassportFields } from "../passport/fields";
 import { PASSPORT_FIELDS, appliesTo, boolField, numberField, stringField } from "../passport/fields";
 import { affordability, assessPurchase, availableForPurchase, type Affordability, type PurchaseAssessment, type Verdict } from "./affordability";
-import type { MortgageAssumptions } from "./assumptions";
+import { assumptionsFor, type MortgageAssumptions } from "./assumptions";
 import { effectiveTermYears } from "./mortgage";
 import { monthlySurplus } from "./savings";
 
@@ -69,7 +69,7 @@ export function mortgageReadiness(i: {
   annualRate?: number;
 }): Readiness {
   const f = i.fields;
-  const a = i.assumptions;
+  const a = assumptionsFor(f, i.assumptions);
   const missingData = (Object.keys(PASSPORT_FIELDS) as PassportFieldKey[]).filter((k) => {
     const def = PASSPORT_FIELDS[k];
     return "mortgageCritical" in def && def.mortgageCritical && f[k] === undefined && appliesTo(k, f);

@@ -3,7 +3,7 @@
  * "Am I ready for a mortgage?" and the flagship "Mortgage-ready in 90 days".
  */
 import { affordability, assessPurchase } from "../../calculators/affordability";
-import { purchaseCash } from "../../calculators/mortgage";
+import { purchaseCash, type PurchaseCash } from "../../calculators/mortgage";
 import { mortgageReadiness, ninetyDayPlan, requiredDocuments, type Readiness } from "../../calculators/readiness";
 import { findSpendingCuts } from "../../calculators/savings";
 import { numberField, stringField } from "../../passport/fields";
@@ -16,11 +16,23 @@ const gatherStep: StepDef = {
   agent: "passport",
   kind: "gather",
   capability: "read_passport",
-  run: (ctx): StepOutcome => gatherFinancials(ctx),
+  run: (ctx): StepOutcome => gatherFinancials(ctx, undefined, ["personal.region"]),
 };
 
-const assumptionEvidence = (ctx: StepContext, keys: (keyof StepContext["assumptions"])[]): Evidence[] =>
+type RateKey = Exclude<keyof StepContext["assumptions"], "region">;
+const assumptionEvidence = (ctx: StepContext, keys: RateKey[]): Evidence[] =>
   keys.map((k) => ({ kind: "assumption", key: k, value: ctx.assumptions[k] }));
+
+/** What the cash is made of: the region's tax and the other fees, or a flat share when the region isn't known. */
+function cashEvidence(ctx: StepContext, cash: Pick<PurchaseCash, "taxCents" | "otherCostsCents"> | null): Evidence[] {
+  const { region } = ctx.assumptions;
+  if (!cash || !region || cash.taxCents === null || cash.otherCostsCents === null) return assumptionEvidence(ctx, ["maxLtv", "purchaseCostsRate"]);
+  return [
+    ...assumptionEvidence(ctx, ["maxLtv"]),
+    { kind: "purchase_tax", region, amountCents: cash.taxCents },
+    { kind: "other_costs", amountCents: cash.otherCostsCents },
+  ];
+}
 
 function targetPrice(ctx: StepContext): number | null {
   const fromInput = optNum(ctx.inputs, "priceCents");
@@ -88,7 +100,7 @@ export const homeAffordability: MissionDef = {
         const gap = Math.max(0, cash.cashNeededCents - num(ctx.outputs.gather, "availableCents"));
         return {
           output: asJson({ ...cash, cashGapCents: gap }),
-          evidence: [{ kind: "calculator", name: "purchaseCash" }, ...assumptionEvidence(ctx, ["maxLtv", "purchaseCostsRate"])],
+          evidence: [{ kind: "calculator", name: "purchaseCash" }, ...cashEvidence(ctx, cash)],
         };
       },
     },
@@ -142,6 +154,9 @@ export const homeAffordability: MissionDef = {
       priceCents: num(ctx.outputs.cash, "priceCents"),
       depositCents: num(ctx.outputs.cash, "depositCents"),
       costsCents: num(ctx.outputs.cash, "costsCents"),
+      taxCents: optNum(ctx.outputs.cash, "taxCents"),
+      otherCostsCents: optNum(ctx.outputs.cash, "otherCostsCents"),
+      region: ctx.assumptions.region,
       cashNeededCents: num(ctx.outputs.cash, "cashNeededCents"),
       cashGapCents: num(ctx.outputs.cash, "cashGapCents"),
       availableSavingsCents: num(ctx.outputs.gather, "availableCents"),
@@ -171,11 +186,12 @@ export const depositNeeded: MissionDef = {
         return {
           output: asJson({
             ...cash,
+            region: ctx.assumptions.region,
             availableSavingsCents: available,
             cashGapCents: gap,
             monthsToClose: gap === 0 ? 0 : surplus > 0 ? Math.ceil(gap / surplus) : null,
           }),
-          evidence: [{ kind: "calculator", name: "purchaseCash" }, ...assumptionEvidence(ctx, ["maxLtv", "purchaseCostsRate"])],
+          evidence: [{ kind: "calculator", name: "purchaseCash" }, ...cashEvidence(ctx, cash)],
         };
       },
     },
@@ -260,7 +276,7 @@ export const mortgageReady90: MissionDef = {
             stressDebtToIncome: r.assessment?.stress.debtToIncome ?? null,
             monthlyPaymentCents: r.assessment?.monthlyPaymentCents ?? null,
           }),
-          evidence: [{ kind: "calculator", name: "mortgageReadiness" }, ...assumptionEvidence(ctx, ["maxLtv", "purchaseCostsRate", "fixedRate"])],
+          evidence: [{ kind: "calculator", name: "mortgageReadiness" }, ...cashEvidence(ctx, r.assessment), ...assumptionEvidence(ctx, ["fixedRate"])],
         };
       },
     },

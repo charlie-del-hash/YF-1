@@ -107,7 +107,8 @@ test("a mission stopped by a permission says so, and leads to it", async ({ page
   await startDemo(page);
   await page.goto("/app/settings");
   await page.getByTestId("perm-savings-propose_actions").click();
-  await page.waitForLoadState("networkidle");
+  await expect(page.getByTestId("perm-savings-propose_actions")).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByTestId("perm-savings-propose_actions")).toHaveAttribute("aria-busy", "false"); // Saved.
   await page.goto("/app");
   await page.getByTestId("start-cut_spending").click();
   await expect(page.getByTestId("next-step")).toHaveAttribute("data-step-kind", "blocked", { timeout: 30_000 });
@@ -123,7 +124,23 @@ test("agent permissions live in Settings, one tap from home", async ({ page }) =
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await page.waitForLoadState("networkidle");
+  await expect(toggle).toHaveAttribute("aria-busy", "false"); // Saved.
   await page.reload();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
+});
+
+test("a permission that couldn't be saved goes back to what it really is", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/app/settings");
+  const toggle = page.getByTestId("perm-savings-propose_actions");
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  const saves = (url: URL) => url.pathname === "/app/settings";
+  await page.route(saves, (route) => (route.request().method() === "POST" ? route.abort() : route.fallback()));
+  await toggle.click();
+  await expect(page.getByText("No se ha podido guardar", { exact: false })).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await page.unroute(saves);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByText("No se ha podido guardar", { exact: false })).toHaveCount(0);
 });

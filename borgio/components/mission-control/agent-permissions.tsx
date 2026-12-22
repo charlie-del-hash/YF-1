@@ -13,6 +13,7 @@ export function AgentPermissionsPanel({ permissions }: { permissions: AgentPermi
   const { m } = useI18n();
   const router = useRouter();
   const [local, setLocal] = useState(permissions);
+  const [saving, setSaving] = useState<string[]>([]);
   const [, start] = useTransition();
   const [error, setError] = useState(false);
 
@@ -50,16 +51,21 @@ export function AgentPermissionsPanel({ permissions }: { permissions: AgentPermi
                         id={id}
                         checked={allowed}
                         data-testid={id}
+                        aria-busy={saving.includes(id)}
                         onCheckedChange={(next) => {
+                          if (saving.includes(id)) return;
+                          const show = (value: boolean) => setLocal((prev) => ({ ...prev, [agent]: { ...(prev[agent] ?? {}), [cap]: value } }));
                           setError(false);
-                          setLocal((prev) => ({ ...prev, [agent]: { ...(prev[agent] ?? {}), [cap]: next } }));
+                          setSaving((prev) => [...prev, id]);
+                          show(next);
                           start(async () => {
-                            try {
-                              const r = await setPermissionAction({ agent, capability: cap, allowed: next });
-                              if (!r.ok) setError(true);
-                            } catch {
+                            const r = await setPermissionAction({ agent, capability: cap, allowed: next }).catch(() => ({ ok: false }));
+                            // Never show a permission that isn't the one in force.
+                            if (!r.ok) {
+                              show(!next);
                               setError(true);
                             }
+                            setSaving((prev) => prev.filter((x) => x !== id));
                             router.refresh();
                           });
                         }}

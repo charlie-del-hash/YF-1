@@ -4,6 +4,7 @@
  * Spain. Nothing here is ever produced by a model.
  */
 import { clamp, type MortgageAssumptions } from "./assumptions";
+import { otherCosts, transferTax } from "./purchase-costs";
 
 /** Constant monthly payment for a loan. Returns cents, rounded to the cent. */
 export function monthlyPayment(principalCents: number, annualRate: number, termYears: number): number {
@@ -52,7 +53,10 @@ export type PurchaseCash = {
   priceCents: number;
   loanCents: number;
   depositCents: number;
+  /** Taxes and fees: `taxCents` + `otherCostsCents`, or a flat share of the price when the region isn't known. */
   costsCents: number;
+  taxCents: number | null;
+  otherCostsCents: number | null;
   /** Deposit + purchase costs: the cash needed on the day. */
   cashNeededCents: number;
 };
@@ -61,8 +65,29 @@ export type PurchaseCash = {
 export function purchaseCash(priceCents: number, a: MortgageAssumptions): PurchaseCash {
   const loan = Math.round(priceCents * a.maxLtv);
   const deposit = priceCents - loan;
-  const costs = Math.round(priceCents * a.purchaseCostsRate);
-  return { priceCents, loanCents: loan, depositCents: deposit, costsCents: costs, cashNeededCents: deposit + costs };
+  const tax = a.region ? transferTax(priceCents, a.region) : null;
+  const other = a.region ? otherCosts(priceCents) : null;
+  const costs = tax === null || other === null ? Math.round(priceCents * a.purchaseCostsRate) : tax + other;
+  return { priceCents, loanCents: loan, depositCents: deposit, costsCents: costs, taxCents: tax, otherCostsCents: other, cashNeededCents: deposit + costs };
+}
+
+/**
+ * The dearest home (in whole euros) whose deposit and costs fit in some cash.
+ * Regional taxes go in bands, so there's no formula to turn around; the cash
+ * needed never falls as the price rises, so halving the range finds it.
+ */
+export function maxPriceForCash(cashCents: number, a: MortgageAssumptions): number {
+  const fits = (euros: number) => purchaseCash(euros * 100, a).cashNeededCents <= cashCents;
+  if (cashCents <= 0 || a.maxLtv >= 1) return 0;
+  let low = 0;
+  // The deposit alone already takes all the cash here.
+  let high = Math.ceil(cashCents / 100 / (1 - a.maxLtv)) + 1;
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    if (fits(mid)) low = mid;
+    else high = mid;
+  }
+  return low * 100;
 }
 
 export type RateComparison = {
