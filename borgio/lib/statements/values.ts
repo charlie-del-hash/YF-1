@@ -28,8 +28,10 @@ export const excelDate = (serial: number, from1904 = false): string | null => {
   return new Date(Date.UTC(1899, 11, 30) + days * 86_400_000).toISOString().slice(0, 10);
 };
 
-/** Day first, as in Spain, unless the file as a whole can only be month first. */
-export function parseDate(cell: Cell, monthFirst = false): string | null {
+export type DateOrder = "day" | "month" | "year";
+
+/** Day first, as in Spain, unless the file as a whole says otherwise. */
+export function parseDate(cell: Cell, order: DateOrder = "day"): string | null {
   if (typeof cell === "object") return cell.date;
   if (typeof cell === "number") return excelDate(cell) ?? (Number.isInteger(cell) ? parseDate(String(cell).padStart(8, "0")) : null);
   // Nothing longer is a date, and patterns get slow on very long text.
@@ -39,32 +41,33 @@ export function parseDate(cell: Cell, monthFirst = false): string | null {
   let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(s);
   if (m) return iso(+m[1], +m[2], +m[3]);
   m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)/.exec(s);
-  // "26-12-03" can't be the 26th of December 2003: a statement isn't that old, so the year comes first.
-  if (m) return (monthFirst ? iso(+m[3], +m[1], +m[2]) : iso(+m[3], +m[2], +m[1])) ?? (m[3].length === 2 ? iso(+m[1], +m[2], +m[3]) : null);
+  if (m) return order === "month" ? iso(+m[3], +m[1], +m[2]) : order === "year" && m[3].length === 2 ? iso(+m[1], +m[2], +m[3]) : iso(+m[3], +m[2], +m[1]);
   m = /^(\d{1,2})[\s-]+(?:de\s+)?([a-zñ]{3,10})\.?[\s-]+(?:de\s+)?(\d{4}|\d{2})(?!\d)/i.exec(s);
   if (m) return iso(+m[3], monthNumber(m[2]), +m[1]);
   return null;
 }
 
-/** Whether these dates only make sense with the month first: some second number is over 12, and no first one is. */
-export function isMonthFirst(cells: Cell[]): boolean {
-  let first = 0;
-  let second = 0;
-  for (const c of cells) {
-    const m = typeof c === "string" ? /^\s*(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}/.exec(c) : null;
-    if (!m) continue;
-    first = Math.max(first, +m[1]);
-    second = Math.max(second, +m[2]);
-  }
-  return second > 12 && first <= 12;
+/** The order all the dates in a file are in. One date can be read two ways ("26-12-10"); many can't. */
+export function dateOrder(cells: Cell[]): DateOrder {
+  const found = cells.flatMap((c) => {
+    const m = typeof c === "string" && c.length <= 60 ? /^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)/.exec(c) : null;
+    return m ? [{ a: +m[1], b: +m[2], c: +m[3], short: m[3].length === 2 }] : [];
+  });
+  if (found.length === 0) return "day";
+  if (found.some((d) => d.b > 12) && found.every((d) => d.a <= 12)) return "month";
+  const different = (n: number[]) => new Set(n).size;
+  // Years hardly change through a statement, and days do.
+  if (found.every((d) => d.short) && (found.some((d) => iso(d.c, d.b, d.a) === null) || different(found.map((d) => d.a)) < different(found.map((d) => d.c))) && found.every((d) => iso(d.a, d.b, d.c) !== null)) return "year";
+  return "day";
 }
 
 /** Signed cents from "-1.234,56 €", "1,234.56", "12,50-" or "(12,50)". Null if it isn't an amount. */
 export function parseAmount(cell: Cell): number | null {
   if (typeof cell === "object") return null;
   if (typeof cell === "number") return Number.isFinite(cell) ? Math.round(cell * 100) : null;
-  if (cell.length > 40) return null;
-  const s = cell.replace(/€|eur(os?)?/gi, "").replace(/[−–]/g, "-").replace(/[\s'\u00a0]/g, "");
+  const text = cell.trim();
+  if (text.length > 40) return null;
+  const s = text.replace(/€|eur(os?)?/gi, "").replace(/[−–]/g, "-").replace(/[\s'\u00a0]/g, "");
   if (!s) return null;
   const negative = /^-|-$|^\(.*\)$/.test(s);
   const n = normaliseNumber(s.replace(/^[-+(]+|[-+)]+$/g, ""));

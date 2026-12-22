@@ -3,13 +3,14 @@
  * company that come at a steady pace. Plain rules, no AI, and always a
  * proposal: the user checks every one before anything is saved.
  *
- * People have no name here. A company is only named when we know it or when the
- * text says it's a business; a transfer, or a bill that could be someone's,
- * comes out without a name and unticked. What can still get through is a shop
- * that is called like a person we have no name for.
+ * People have no name here. What's shown is a company we know, the words before
+ * "SL" or "SA", or just the word that says what it is ("Garaje"). A transfer,
+ * or a bill that could be someone's, comes out without a name and unticked.
+ * What can still get through is someone whose first name isn't on our list, in
+ * two places: a shop paid by card, unticked, and the name of an "SL".
  */
 import { startsEssential, type CostCategory } from "../savings/usual-bills";
-import { categoryOf, companyIn, FUEL, GROCERIES, hasFirstName, NEEDED, NOW_AND_THEN, PRIVATE, saysBusiness, VISITS } from "./companies";
+import { beforePeople, businessIn, categoryOf, companyIn, FUEL, GROCERIES, NEEDED, NOW_AND_THEN, PRIVATE, USUALLY_ONE, VISITS } from "./companies";
 import { upper } from "./text";
 import type { Movement } from "./types";
 
@@ -35,6 +36,8 @@ export type FoundBill = {
   sure: boolean;
   /** Something like it is already on the list. */
   already: boolean;
+  /** A bill on the list that could be this one, for other money. */
+  maybe: string | null;
 };
 export type Found = { bills: FoundBill[]; from: string; to: string; days: number };
 export type KnownBill = { name: string; category: string; amountCents: number; frequency: "monthly" | "yearly" };
@@ -44,10 +47,10 @@ type Charge = { day: number; date: string; cents: number };
 
 /** Money that isn't a bill: between people, between own accounts, in cash, or being invested. */
 const NOT_A_BILL =
-  /\bBIZUM\b|\bTRASP(ASO)?\b|\bCAJERO\b|\bREINTEGRO\b|\bATM\b|\bRETIRADA\b|\bEFECTIVO\b|\bHUCHA\b|\bCUENTA (DE )?AHORRO\b|\bENTRE (MIS )?CUENTAS\b|\bPLAN DE PENSIONES\b|\bDEVOLUCION\b|\b(APORTACION(ES)?|SUSCRIPCION)\b.*\b(FONDOS?|PLAN|CARTERA)\b|\bFONDOS? (DE )?(INVERSION|INDEXADOS?)\b|\bCOMPRA (DE )?(VALORES|ACCIONES|TITULOS)\b|\b(INDEXA|MYINVESTOR|FINIZENS|INBESTME|TRADE REPUBLIC|DEGIRO|COINBASE|BINANCE|ETORO|BITPANDA|SCALABLE)\b/;
+  /\bBIZUM\b|\bTRASP(ASO)?\b|\bCAJERO\b|\bREINTEGRO\b|\bATM\b|\bRETIRADA\b|\bEFECTIVO\b|\bHUCHA\b|\bCUENTA (DE )?AHORRO\b|\bENTRE (MIS )?CUENTAS\b|\bPLAN DE PENSIONES\b|\bDEVOLUCION\b|\bAPORTACION(ES)?\b.*\b(FONDOS?|PLAN|CARTERA)\b|\bSUSCRIPCION\b.*\b(FONDOS?|PARTICIPACIONES)\b|\bFONDOS? (DE )?(INVERSION|INDEXADOS?)\b|\bCOMPRA (DE )?(VALORES|ACCIONES|TITULOS)\b|\b(INDEXA|MYINVESTOR|FINIZENS|INBESTME|TRADE REPUBLIC|DEGIRO|COINBASE|BINANCE|ETORO|BITPANDA|SCALABLE)\b/;
 const CARD_FEE = /\bCUOTA (ANUAL )?(DE )?(LA )?TARJETA\b/;
 /** The card's bill for the month. Its purchases are what matters, and some statements list them too. */
-const CARD_TOTAL = /\b(RECIBO|ADEUDO|LIQUIDACION|EXTRACTO|CARGO MENSUAL)\b.*\b(TARJETAS?|TARJ|VISA|MASTERCARD|MASTER CARD|AMEX|AMERICAN EXPRESS|DINERS)\b|\b(WIZINK|CAIXABANK PAYMENTS|SERVICIOS FINANCIEROS CARREFOUR|CARREFOUR PASS)\b/;
+const CARD_TOTAL = /\b(RECIBO|ADEUDO|LIQUIDACION|EXTRACTO|CARGO MENSUAL)\b.*\b(TARJETAS?|TARJ|VISA|MASTERCARD|MASTER CARD|AMEX|AMERICAN EXPRESS|DINERS)\b|\b(WIZINK|ONEY|BANKINTERCARD|CAIXABANK PAYMENTS|SERVICIOS FINANCIEROS CARREFOUR|CARREFOUR PASS)\b/;
 const PURCHASE = /\b(COMPRAS?|TARJ|TARJETA|CARD PAYMENT|PRESENTMENT|MASTERCARD PAYMENT|VISA PAYMENT|TPV|CONTACTLESS|PAGO (CON|EN|MOVIL)|PAYPAL|SUMUP|ZETTLE|IZETTLE)\b/;
 const TRANSFER = /\bTRANSF(ERENCIAS?|ER)?\b|\bTRANS\b|\bTRF\b|\bORDEN PERMANENTE\b|\bENVIO DE DINERO\b|\bMONEYBEAM\b|\bSENT MONEY\b|\bGIRO\b|^(TO|A|PARA) /;
 
@@ -57,7 +60,8 @@ function kindOf(text: string, type: string): Kind {
   if (NOT_A_BILL.test(all) || GROCERIES.test(text) || FUEL.test(text)) return "ignore";
   if (CARD_FEE.test(text)) return "fee";
   if (CARD_TOTAL.test(text) && !/\bCOMPRA\b/.test(text)) return "ignore";
-  if (PURCHASE.test(all)) return "card";
+  // A note such as "compra semanal" doesn't turn a transfer into a purchase; a card's number does.
+  if (PURCHASE.test(type) || (PURCHASE.test(text) && (!TRANSFER.test(`${type} ${text}`) || /\bTARJ(ETA)?\b/.test(text)))) return "card";
   if (/\b(PRESTAMO|PTMO|HIPOTECA|HIPOTECARIO)\b/.test(text) && !/\bSEGUROS?\b/.test(text)) return "loan";
   if (TRANSFER.test(text) || TRANSFER.test(type)) return "transfer";
   if (/\bCOMISION(ES)?\b|\bMANTENIMIENTO (DE )?CUENTA\b/.test(text)) return "fee";
@@ -91,12 +95,17 @@ type Who = {
 };
 
 function whoIs(text: string, kind: Kind): Who {
-  const company = kind === "transfer" ? null : companyIn(text, kind === "debit");
-  if (company) return { key: company.name, name: company.name, label: null, category: company.category, essential: company.essential, known: true, clear: true };
+  // "DIGI" on its own is the phone company; in a longer text it could be anything.
+  const company = kind === "transfer" ? null : companyIn(text, kind === "debit" || text.split(" ").length <= 2);
+  if (company) {
+    // A phone bought in the company's shop isn't part of its bill.
+    const apart = kind === "card" && ["telecom", "utilities", "insurance"].includes(company.category);
+    return { key: apart ? `card:${company.name}` : company.name, name: company.name, label: null, category: company.category, essential: company.essential, known: true, clear: true };
+  }
   const as = (key: string, label: BillLabel, category: CostCategory, essential: boolean): Who => ({ key, name: null, label, category, essential, known: true, clear: true });
   if (kind === "loan") return as("loan", "loan", "loan", true);
   if (kind === "fee") return as("fee", "fee", "other", false);
-  if (/\b(TGSS|SEGURIDAD SOCIAL|AUTONOMOS?)\b/.test(text)) return as("tgss", "social_security", "other", true);
+  if (/\b(TGSS|SEGURIDAD SOCIAL|CUOTA (DE )?AUTONOMOS?)\b/.test(text)) return as("tgss", "social_security", "other", true);
   if (/\b(COMUNIDAD|COMUNITAT|CDAD|COM) (DE )?(PROP|PROPIETARIOS|PROPIETARIS|VECINOS)\b/.test(text)) return as("community", "community", "other", true);
   const words = wordsOf(text);
   // The key stays here; it's only used to tell people apart.
@@ -105,9 +114,14 @@ function whoIs(text: string, kind: Kind): Who {
   if (kind === "transfer") return unnamed("transfer");
   if (words.length === 0 || PRIVATE.test(text)) return unnamed("debit");
   const category = categoryOf(text);
-  if (saysBusiness(text)) return { key, name: title(words), label: null, category, essential: startsEssential(category) || NEEDED.test(text), known: false, clear: !(kind === "card" && VISITS.test(text)) };
-  // A shop we don't know can be shown, for the user to say. Anything else could be a person.
-  if (kind === "card" && !hasFirstName(words)) return { key, name: title(words), label: null, category, essential: false, known: false, clear: false };
+  const business = businessIn(text, wordsOf);
+  if (kind === "card") {
+    // The name of a shop can be shown, up to where it could be someone's. Whether it's a bill is for the user to say.
+    const shop = beforePeople(words);
+    if (shop.length === 0) return unnamed("debit");
+    return { key, name: title(shop), label: null, category, essential: startsEssential(category) || NEEDED.test(text), known: false, clear: business !== null && !VISITS.test(text) };
+  }
+  if (business) return { key, name: title(business), label: null, category, essential: startsEssential(category) || NEEDED.test(text), known: false, clear: kind === "debit" || !VISITS.test(text) };
   return unnamed("debit");
 }
 
@@ -154,15 +168,17 @@ function steady(charges: Charge[], who: Who, kind: Kind, nowAndThen: boolean): S
   return charges.length >= 3 && changes <= 1 ? { every, sure: true } : null;
 }
 
-/** Light and gas from the same company come as two bills a month: together they're one. */
+/**
+ * One charge a month from a company that sent more. Light and gas are two
+ * bills that belong together, so they add up; something bought once isn't,
+ * so the usual charge of that month is kept.
+ */
 function byMonth(charges: Charge[]): Charge[] {
-  const months = new Map<string, Charge>();
-  for (const c of charges) {
-    const month = c.date.slice(0, 7);
-    const seen = months.get(month);
-    months.set(month, seen ? { ...c, cents: seen.cents + c.cents } : { ...c });
-  }
-  return [...months.values()];
+  const months = new Map<string, Charge[]>();
+  for (const c of charges) months.set(c.date.slice(0, 7), [...(months.get(c.date.slice(0, 7)) ?? []), c]);
+  const together = [...months.values()].filter((m) => m.length > 1).length >= months.size / 2;
+  const usual = [...charges].sort((a, b) => a.cents - b.cents)[Math.floor(charges.length / 2)].cents;
+  return [...months.values()].map((m) => (together ? { ...m[0], cents: m.reduce((s, c) => s + c.cents, 0) } : [...m].sort((a, b) => Math.abs(a.cents - usual) - Math.abs(b.cents - usual))[0]));
 }
 
 /** Today's price if it has gone up in steps; the average if it comes and goes. */
@@ -217,7 +233,7 @@ export function findBills(movements: Movement[], known: KnownBill[] = []): Found
     const amountCents = every === 12 ? chargeCents : Math.round(chargeCents / every);
     if (amountCents <= 0) return;
     const { name, label, category, essential } = who;
-    const bill: FoundBill = { id: String(bills.length), name, label, category, essential, amountCents, frequency, every, chargeCents, average, times: charges.length, last: last.date, sure: sure && who.clear, already: false };
+    const bill: FoundBill = { id: String(bills.length), name, label, category, essential, amountCents, frequency, every, chargeCents, average, times: charges.length, last: last.date, sure: sure && who.clear, already: false, maybe: null };
     bills.push(bill);
     if (who.known && name !== null) ofCompany.add(bill);
   };
@@ -229,52 +245,62 @@ export function findBills(movements: Movement[], known: KnownBill[] = []): Found
       add(who, charges, whole.every, whole.sure);
       continue;
     }
-    if (who.category === "utilities" || who.category === "telecom") {
-      const months = byMonth(charges);
-      const together = months.length >= 3 ? steady(months, who, kind, nowAndThen) : null;
-      if (together) {
-        add(who, months, together.every, together.sure);
-        continue;
-      }
-    }
     const parts = byAmount(charges, who.label === "loan" ? 0.02 : 0).flatMap((part) => {
       const found = part.length >= 3 || who.label === "loan" || who.category === "insurance" ? steady(part, who, kind, nowAndThen) : null;
       // Among someone's purchases, only a monthly or yearly one is likely to be a subscription.
       return found && (who.known || found.every === 1 || found.every === 12) ? [{ part, found }] : [];
     });
+    if (parts.length === 0 && (who.category === "utilities" || who.category === "telecom")) {
+      const months = byMonth(charges);
+      const found = months.length >= 3 ? steady(months, who, kind, nowAndThen) : null;
+      if (found) {
+        add(who, months, found.every, found.sure);
+        continue;
+      }
+    }
     for (const { part, found } of parts) add(who, part, found.every, found.sure);
     // Insurance is often paid once a year, so a statement of a few months shows it once.
     if (who.category === "insurance") for (const c of charges) if (c.cents >= 10_000 && !parts.some(({ part }) => part.includes(c))) add(who, [c], 12, false);
   }
   const perMonth = (b: FoundBill) => (b.frequency === "yearly" ? b.amountCents / 12 : b.amountCents);
-  bills.sort((a, b) => Number(b.sure) - Number(a.sure) || perMonth(b) - perMonth(a));
   markKnown(bills, known, ofCompany);
+  bills.sort((a, b) => Number(b.sure) - Number(a.sure) || perMonth(b) - perMonth(a));
   return { bills, from: new Date(start * DAY).toISOString().slice(0, 10), to: new Date(end * DAY).toISOString().slice(0, 10), days: end - start + 1 };
 }
 
 /**
- * Marks what's already on the list. Each bill on the list stands for one, so a
- * second loan, or another service at the same price, still shows up as new.
+ * Marks what's already on the list. Each bill on the list stands for one, the
+ * closest in money, so a second loan, or another service at the same price,
+ * still shows up as new.
  */
 function markKnown(bills: FoundBill[], known: KnownBill[], ofCompany: Set<FoundBill>) {
-  const left = [...known];
-  const take = (matches: (b: FoundBill, k: KnownBill) => boolean) => {
-    for (const b of bills) {
-      if (b.already) continue;
-      const i = left.findIndex((k) => matches(b, k));
-      if (i === -1) continue;
-      b.already = true;
-      left.splice(i, 1);
-    }
-  };
+  const left = new Set(known);
   const words = (s: string) => upper(s).split(" ").filter((w) => w.length > 2);
   const within = (a: string[], b: string[]) => a.length > 0 && a.every((w) => b.includes(w));
   const monthly = (x: { amountCents: number; frequency: string }) => (x.frequency === "yearly" ? x.amountCents / 12 : x.amountCents);
-  take((b, k) => {
-    const listed = companyIn(upper(k.name), true);
+  const companies = new Map(known.map((k) => [k, companyIn(upper(k.name), true)]));
+  const pair = (matches: (b: FoundBill, k: KnownBill) => boolean, then: (b: FoundBill, k: KnownBill) => void) => {
+    const pairs = bills.flatMap((b) => (b.already ? [] : [...left].filter((k) => matches(b, k)).map((k) => ({ b, k, apart: Math.abs(monthly(b) - monthly(k)) }))));
+    const taken = new Set<FoundBill>();
+    for (const { b, k } of pairs.sort((x, y) => x.apart - y.apart)) {
+      if (taken.has(b) || !left.has(k)) continue;
+      taken.add(b);
+      left.delete(k);
+      then(b, k);
+    }
+  };
+  const isAlready = (b: FoundBill) => void (b.already = true);
+  pair((b, k) => {
+    const listed = companies.get(k);
     if (ofCompany.has(b) && listed) return b.name === listed.name;
     return b.name !== null && (within(words(b.name), words(k.name)) || within(words(k.name), words(b.name)));
-  });
+  }, isAlready);
   // "Fibra y móvil", 72 €, is Vodafone's 71,90 €. But HBO at 10,99 € isn't Disney at 10,99 €.
-  take((b, k) => !(ofCompany.has(b) && companyIn(upper(k.name), true)) && k.category === b.category && close(monthly(k), monthly(b), 0.05));
+  const couldBe = (b: FoundBill, k: KnownBill) => !(ofCompany.has(b) && companies.get(k)) && k.category === b.category;
+  pair((b, k) => couldBe(b, k) && close(monthly(k), monthly(b), 0.05), isAlready);
+  // "Luz", 60 €, may well be Iberdrola's 69,50 €: ask, instead of counting it twice.
+  pair((b, k) => couldBe(b, k) && USUALLY_ONE.has(b.category), (b, k) => {
+    b.maybe = k.name;
+    b.sure = false;
+  });
 }

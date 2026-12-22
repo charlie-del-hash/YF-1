@@ -47,11 +47,15 @@ function readText(text: string) {
   return /<table[\s>]/i.test(text) ? readHtml(text) : readCsv(text);
 }
 
-/** In the card's own statement purchases are positive. Shops that mostly pay you give it away; in an account, that's only refunds. */
+/**
+ * In the card's own statement purchases are positive. Almost everything is,
+ * and it's from shops: in an account that would be pay and refunds, which say so.
+ */
 function isCardStatement(movements: Movement[]): boolean {
+  if (movements.filter((m) => m.amountCents > 0).length < 0.7 * movements.length) return false;
   const shops = movements.filter((m) => {
-    const text = upper(m.description);
-    return GROCERIES.test(text) || companyIn(text) !== null;
+    const text = upper(`${m.type ?? ""} ${m.description}`);
+    return !/\b(NOMINAS?|TRANSF\w*|DEVOLUCION|REEMBOLSO|REFUND|ABONO|SALARIO|PENSION)\b/.test(text) && (GROCERIES.test(text) || companyIn(text) !== null);
   });
   return shops.length >= 3 && shops.filter((m) => m.amountCents > 0).length > 0.8 * shops.length;
 }

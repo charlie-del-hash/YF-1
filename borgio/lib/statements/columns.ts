@@ -4,7 +4,7 @@
  * with the account's details on top; those are ignored and never kept.
  */
 import { MAX_COLUMNS, MAX_ROWS, StatementError, type Cell, type Movement, type Read } from "./types";
-import { isMonthFirst, parseAmount, parseDate, plain } from "./values";
+import { dateOrder, parseAmount, parseDate, plain } from "./values";
 
 /** In order of preference, when a file has more than one. */
 const DATE = ["fecha operacion", "fecha de operacion", "fecha de finalizacion", "fecha finalizacion", "fecha apunte", "fecha contabilizacion", "fecha de contabilizacion", "f operacion", "fecha de la operacion", "fecha movimiento", "fecha", "f contable", "fecha contable", "completed date", "booking date", "transaction date", "date", "data operacio", "data", "fecha valor", "f valor", "fecha de valor", "value date", "data valor", "started date", "fecha de inicio", "fecha inicio"];
@@ -50,10 +50,14 @@ export function movementsFrom(tables: Cell[][][]): Read {
     if (at === -1) continue;
     found = true;
     const { movements, skipped } = read(rows.slice(at + 1), headings(rows[at].slice(0, MAX_COLUMNS))!);
-    // A second sheet can be the same movements again, or some of them.
-    const seen = new Set(all.movements.map(same));
-    if (movements.length > 0 && movements.every((m) => seen.has(same(m)))) continue;
-    all.movements.push(...movements);
+    // Another sheet can repeat some of the movements, or all: each one already counted is taken off once.
+    const seen = new Map<string, number>();
+    for (const m of all.movements) seen.set(same(m), (seen.get(same(m)) ?? 0) + 1);
+    for (const m of movements) {
+      const times = seen.get(same(m)) ?? 0;
+      if (times > 0) seen.set(same(m), times - 1);
+      else all.movements.push(m);
+    }
     all.skipped += skipped;
     if (all.movements.length > MAX_ROWS) throw new StatementError("too_big");
   }
@@ -65,12 +69,14 @@ const same = (m: Movement) => `${m.date} ${m.amountCents} ${m.description}`;
 function read(rows: Cell[][], first: Columns): Read {
   if (rows.length > MAX_ROWS) throw new StatementError("too_big");
   let c = first;
-  const monthFirst = isMonthFirst(rows.map((r) => r[c.date] ?? ""));
+  const order = dateOrder(rows.map((r) => r[c.date] ?? ""));
+  // When some amounts have a sign, the signs are right, and a mark can only spoil them: a returned bill is still an "adeudo".
+  const signed = c.amount !== -1 && rows.some((r) => (parseAmount(r[c.amount] ?? "") ?? 0) < 0);
   const movements: Movement[] = [];
   let skipped = 0;
   for (const row of rows) {
     const state = c.state === -1 ? "" : plain(asText(row[c.state]));
-    const date = parseDate(row[c.date] ?? "", monthFirst);
+    const date = parseDate(row[c.date] ?? "", order);
     if (date === null) {
       // Printed pages and second accounts repeat the headings, sometimes in another order.
       const again = headings(row.slice(0, MAX_COLUMNS));
@@ -84,7 +90,8 @@ function read(rows: Cell[][], first: Columns): Read {
       skipped += 1;
       continue;
     }
-    const amount = c.amount !== -1 ? withSign(parseAmount(row[c.amount] ?? ""), row, c) : split(row[c.out], row[c.in]);
+    const plainAmount = c.amount === -1 ? null : parseAmount(row[c.amount] ?? "");
+    const amount = c.amount === -1 ? split(row[c.out], row[c.in]) : signed ? plainAmount : withSign(plainAmount, row, c);
     if (date === null || amount === null) {
       // Blank lines and the total at the bottom aren't movements left out.
       if (date !== null || asText(row[c.date])) skipped += 1;

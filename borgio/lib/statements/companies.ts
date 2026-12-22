@@ -49,7 +49,7 @@ const RULES: Rule[] = [
   [/\bGO ?FIT\b/, "GO fit", "gym"],
 
   [/\bO2 ?(FIBRA|ONLINE|MOVIL|TELEFONICA)\b/, "O2", "telecom"],
-  [/\bMOVISTAR\b|\bTELEFONICA\b/, "Movistar", "telecom"],
+  [/\bMOVISTAR\b(?! (ARENA|PROSEGUR))|\bTELEFONICA\b/, "Movistar", "telecom"],
   [/\bVODAFONE\b/, "Vodafone", "telecom"],
   [/\bORANGE ?(ESPAGNE|ESPANA|S\.?A|SPAIN)/, "Orange", "telecom"],
   [/\bJAZZTEL\b/, "Jazztel", "telecom"],
@@ -100,6 +100,23 @@ const RULES: Rule[] = [
   [/\bFINANCIERA EL CORTE INGLES\b/, "Financiera El Corte Inglés", "loan"],
   [/\b(VOLKSWAGEN|RENAULT|TOYOTA|BMW|MERCEDES BENZ|PSA|STELLANTIS) FINANC/, "Financiación del coche", "loan"],
 
+  [/\b(EMASESA|EMASA|HIDRALIA|GLOBAL OMNIUM|AGBAR|FACSA|EMASAGRA|EMUASA)\b/, "Agua", "utilities"],
+  [/\bVIDA ?CAIXA\b/, "VidaCaixa", "insurance"],
+  [/\bNATIONALE NEDERLANDEN\b/, "Nationale-Nederlanden", "insurance"],
+  [/\bSEGUROS BILBAO\b/, "Seguros Bilbao", "insurance"],
+  [/\b(VERISURE|SECURITAS DIRECT)\b/, "Verisure", "other"],
+  [/\bPROSEGUR\b/, "Prosegur", "other"],
+  [/\b(UNICEF)\b/, "Unicef", "other"],
+  [/\bCRUZ ROJA\b/, "Cruz Roja", "other"],
+  [/\bMEDICOS SIN FRONTERAS\b/, "Médicos Sin Fronteras", "other"],
+  [/\bSAVE THE CHILDREN\b/, "Save the Children", "other"],
+  [/\bOXFAM\b/, "Oxfam Intermón", "other"],
+  [/\bACNUR\b/, "ACNUR", "other"],
+  [/\bGREENPEACE\b/, "Greenpeace", "other"],
+  [/\bEL PAIS\b/, "El País", "other"],
+  [/\bEL MUNDO\b/, "El Mundo", "other"],
+  [/\bLA VANGUARDIA\b/, "La Vanguardia", "other"],
+
   [/\bRENFE\b/, "Renfe", "transport"],
   [/\bCONSORCIO (REGIONAL )?(DE )?TRANSPORTES\b|\bCRTM\b/, "Consorcio de Transportes", "transport"],
 ];
@@ -138,6 +155,9 @@ export function companyIn(text: string, onABill = false): Company | null {
   return null;
 }
 
+/** Some people only have one of these: another for other money may be the same one with an old price. */
+export const USUALLY_ONE: ReadonlySet<string> = new Set(["telecom", "utilities", "gym", "loan"]);
+
 /** What people can't just stop paying, even if it has no category of its own. */
 export const NEEDED = /\b(COLEGIO|ESCUELA|GUARDERIA|INSTITUTO|UNIVERSIDAD|COMEDOR|AYUNTAMIENTO|AJUNTAMENT|DIPUTACION|IBI)\b/;
 /** Places people go to. Buying there every month doesn't make it a bill. */
@@ -147,12 +167,17 @@ export const categoryOf = (text: string): CostCategory => WORDS.find(([pattern])
 
 /**
  * Whose bill it is, when we don't know the company. No list of names is ever
- * complete, so it works the other way round: something has to say that it's a
- * business. A first name before that word ("JUAN GARCIA ... CENTRO") cancels it.
+ * complete, so nothing is shown that isn't known to be a company's:
+ * the words before "SL" or "SA", or just the word that says what it is
+ * ("Garaje", "Colegio"), without whatever comes around it.
  */
-const LEGAL_FORM = /(?<!\bDE )\b(S ?L ?U?|S ?L ?L|S ?A ?U?|S ?COOP|S ?C ?P|LIMITED|LTD|GMBH|INC|B ?V)$|(?<!\bDE )\b(SL|SLU|SA|SAU|S L U|S A U|S L|S A)\b/;
-const BUSINESS =
-  /\b(COLEGIO|ESCUELA|GUARDERIA|INSTITUTO|UNIVERSIDAD|ACADEMIA|AUTOESCUELA|CLINICA|HOSPITAL|FARMACIA|OPTICA|DENTAL|CLUB|TALLER|TALLERES|RESTAURANTE|BAR|CAFETERIA|HOTEL|ASOCIACION|FUNDACION|AYUNTAMIENTO|AJUNTAMENT|DIPUTACION|GESTORIA|ASESORIA|INMOBILIARIA|HERMANOS|HNOS|LIBRERIA|EDITORIAL|PELUQUERIA|ESTUDIO|TIENDA|CENTRO DEPORTIVO|CENTRO MEDICO|ALARMAS|SEGURIDAD|PARKING|GARAJE|GIMNASIO|GYM|FITNESS|PILATES|YOGA|CROSSFIT|TELECOM|TELECOMUNICACIONES|ENERGIA|ELECTRICIDAD|AGUAS|AIGUES|SEGUROS?|MUTUA)\b/;
+const BUSINESS = new Set(
+  "COLEGIO ESCUELA GUARDERIA INSTITUTO UNIVERSIDAD ACADEMIA AUTOESCUELA COMEDOR CLINICA HOSPITAL FARMACIA OPTICA DENTAL CLUB TALLER TALLERES RESTAURANTE BAR CAFETERIA HOTEL ASOCIACION FUNDACION AYUNTAMIENTO AJUNTAMENT DIPUTACION GESTORIA ASESORIA INMOBILIARIA LIBRERIA EDITORIAL PELUQUERIA ESTUDIO TIENDA ALARMAS PARKING GARAJE TRASTERO GIMNASIO GYM FITNESS PILATES YOGA CROSSFIT TELECOM TELECOMUNICACIONES ENERGIA ELECTRICIDAD AGUAS AIGUES SEGURO SEGUROS MUTUA".split(" "),
+);
+/** "SA" is also a surname ("Ana Sa Costa"), so it only counts at the very end. */
+const LEGAL_FORM = /^(.*?) (SLU?|SLL|SAU|SCOOP|LTD|LIMITED|GMBH|INC|BV)( .*)?$|^(.*) SA$/;
+/** What comes after these is a person. */
+const WHO = new Set("ALUMNO ALUMNA SOCIO SOCIA TITULAR INQUILINO INQUILINA AGENTE PACIENTE CLIENTE ABONADO HIJO HIJA SR SRA DON DONA NOMBRE".split(" "));
 
 const FIRST_NAMES = new Set(
   (
@@ -160,16 +185,24 @@ const FIRST_NAMES = new Set(
   ).split(" "),
 );
 
-/** Whether the text says it's a business, and not a person who happens to be in it. */
-export function saysBusiness(text: string): boolean {
-  if (/\b(ALQUILER|RENTA)\b/.test(text)) return false; // The landlord is usually in the text too.
-  if (LEGAL_FORM.test(text)) return true;
-  const word = BUSINESS.exec(text);
-  if (!word) return false;
-  const before = text.slice(0, word.index).split(" ");
-  return !before.some((w) => FIRST_NAMES.has(w));
+/** The words up to the first that could be someone's. "San Juan" and "Santa Ana" are places. */
+export function beforePeople(words: string[]): string[] {
+  const at = words.findIndex((w, i) => WHO.has(w) || (FIRST_NAMES.has(w) && !["SAN", "SANTA", "STA"].includes(words[i - 1] ?? "")));
+  return at === -1 ? words : words.slice(0, at);
 }
-export const hasFirstName = (words: string[]) => words.length >= 2 && words.some((w) => FIRST_NAMES.has(w));
+
+/** What can be shown of a business we don't know, or null if nothing says it's one. `words` turns text into the words that count. */
+export function businessIn(text: string, words: (text: string) => string[]): string[] | null {
+  if (/\b(ALQUILER|RENTA)\b/.test(text)) return null; // The landlord is usually in the text too.
+  const joined = text.replace(/\bS L U\b/g, "SLU").replace(/\bS L L\b/g, "SLL").replace(/\bS L\b/g, "SL").replace(/\bS A U\b/g, "SAU").replace(/\bS A\b/g, "SA");
+  const legal = LEGAL_FORM.exec(joined.replace(/( [^ ]*\d[^ ]*)+$/, ""));
+  if (legal) {
+    const name = beforePeople(words(legal[1] ?? legal[4]));
+    return name.length > 0 ? name : null; // "Juan García SL" is someone too.
+  }
+  const said = words(text).filter((w) => BUSINESS.has(w));
+  return said.length > 0 ? said : null;
+}
 
 /** Belonging to a union, a party or a church says something about someone. It's left for them to name. */
 export const PRIVATE = /\b(SINDICATO|SINDICAL|CCOO|UGT|CSIF|USO|CGT|CNT|ELA|LAB|SATSE|PARTIDO|AFILIAD[OA]S?|MILITANTE|PARROQUIA|IGLESIA|DIOCESIS|ARZOBISPADO|MEZQUITA|SINAGOGA|CARITAS|COFRADIA|HERMANDAD)\b/;

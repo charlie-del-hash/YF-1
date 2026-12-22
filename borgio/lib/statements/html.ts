@@ -46,9 +46,10 @@ export function parseTables(html: string): string[][][] {
 export function readHtml(html: string): Read {
   const tables = parseTables(html);
   try {
-    return movementsFrom(tables);
+    const read = movementsFrom(tables);
+    if (read.movements.length + read.skipped > 0) return read;
   } catch (e) {
     if (!(e instanceof StatementError) || e.reason === "too_big") throw e;
-    return movementsFrom([tables.flat()]);
   }
+  return movementsFrom([tables.flat()]);
 }

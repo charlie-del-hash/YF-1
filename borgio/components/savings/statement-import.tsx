@@ -23,6 +23,11 @@ import { MAX_FILE_BYTES, type ReadError } from "@/lib/statements/types";
 const ACCEPT = ".csv,.txt,.tsv,.xlsx,.xls,.n43,.q43,.c43,.aeb,.pdf,text/csv,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream";
 
 type Row = FoundBill & { on: boolean; text: string; money: string; wrong: boolean; open: boolean };
+/** The page is open, but a part of it can't be downloaded any more. */
+const offline = (): never => {
+  throw new Error("offline");
+};
+
 type Step =
   | { at: "choose"; error?: ReadError | "offline" }
   | { at: "reading" }
@@ -40,6 +45,7 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
   /** The field to go to, once it's on screen. */
   const [goTo, setGoTo] = useState<{ id: string } | null>(null);
   const choose = useRef<HTMLButtonElement>(null);
+  const [showKnown, setShowKnown] = useState(false);
   const started = useRef(false);
   const [saving, start] = useTransition();
   const eur = (c: number) => formatEUR(c, locale);
@@ -60,9 +66,7 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
     setFailed(null);
     setStep({ at: "reading" });
     try {
-      const [{ readStatement }, { findBills }] = await Promise.all([import("@/lib/statements/read"), import("@/lib/statements/recurring")]).catch(() => {
-        throw new Error("offline");
-      });
+      const [{ readStatement }, { findBills }] = await Promise.all([import("@/lib/statements/read"), import("@/lib/statements/recurring")]).catch(offline);
       const read = await readStatement(await bytes());
       if (!read.ok) return setStep({ at: "choose", error: read.error });
       const { bills, ...found } = findBills(read.movements, known);
@@ -80,7 +84,7 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
   }
   const openSample = () =>
     open(async () => {
-      const { luciaStatement } = await import("@/lib/demo/statement");
+      const { luciaStatement } = await import("@/lib/demo/statement").catch(offline);
       return new TextEncoder().encode(luciaStatement(todayMadrid()));
     });
 
@@ -166,6 +170,7 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
     const first = checked.find((r) => r.wrong);
     if (first) {
       setStep({ ...step, rows: checked } as Step);
+      if (first.already) setShowKnown(true);
       return setGoTo({ id: `bill-${first.id}-money` });
     }
     setFailed(null);
@@ -194,7 +199,7 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
               {" · "}
               {fmt(t.last, { date: formatDate(r.last, locale) })}
             </span>
-            {!r.sure && !r.already && <span className="block text-xs">{r.label === "transfer" ? t.hintTransfer : r.name === null ? t.hintUnknown : r.times === 1 ? t.hintOnce : t.hintMaybe}</span>}
+            {!r.sure && !r.already && <span className="block text-xs">{r.maybe !== null ? fmt(t.hintSame, { name: r.maybe }) : r.label === "transfer" ? t.hintTransfer : r.name === null ? t.hintUnknown : r.times === 1 ? t.hintOnce : t.hintMaybe}</span>}
           </label>
           <span className="shrink-0 text-right font-semibold tabular-nums">
             {eur(parseEuroInput(r.money) ?? r.amountCents)}
@@ -274,7 +279,7 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
         </Card>
       )}
       {already.length > 0 && (
-        <details className="group rounded-xl border bg-card px-4" data-testid="bills-already">
+        <details className="group rounded-xl border bg-card px-4" open={showKnown} onToggle={(e) => setShowKnown(e.currentTarget.open)} data-testid="bills-already">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
             <span>
               {t.alreadyTitle} <Badge variant="secondary">{already.length}</Badge>

@@ -130,6 +130,23 @@ describe("dates and amounts", () => {
     expect([r.movements.map((m) => m.description), r.skipped]).toEqual([["x", "y", "z"], 0]);
   });
 
+  it("two-figure years are read the same way all through the file", async () => {
+    expect(await dates("26-12-03", "26-12-10", "26-12-28")).toEqual(["2026-12-03", "2026-12-10", "2026-12-28"]);
+    expect(await dates("03-12-26", "10-12-26", "28-12-26")).toEqual(["2026-12-03", "2026-12-10", "2026-12-28"]);
+  });
+
+  it("the marks of charge and credit only count when no amount has a sign", async () => {
+    const r = await read(text("Fecha;Concepto;Tipo;Importe\n01/02/2026;Luz;Adeudo;-45,00\n02/02/2026;Devolución luz;Adeudo;45,00\n03/02/2026;Comisión;Ingreso;-1,00\n"));
+    expect(r.movements.map((m) => m.amountCents)).toEqual([-4_500, 4_500, -100]);
+    // A minus in the column of charges is still a charge.
+    expect((await read(text("Fecha;Concepto;Cargo;Abono\n01/02/2026;Luz;-45,00;\n02/02/2026;Agua;20,00;\n"))).movements.map((m) => m.amountCents)).toEqual([-4_500, -2_000]);
+  });
+
+  it("an amount with spaces around it, however many, and nothing longer", async () => {
+    expect(await amounts(`${" ".repeat(60)}-3,00${" ".repeat(60)}`)).toEqual([-300]);
+    expect((await read(csv(`01/02/2026;x;-${"1".repeat(60)}`, "02/02/2026;x;-1"))).movements).toHaveLength(1);
+  });
+
   it("counts the rows it doesn't understand, but not blank lines or the total", async () => {
     const r = await read(csv("01/02/2026;x;-1", ";;", "", "02/02/2026;x;n/a", "sin fecha;x;-3", ";Total;-1"));
     expect([r.movements.length, r.skipped]).toEqual([1, 2]);
@@ -169,6 +186,8 @@ describe("spreadsheets", () => {
   it("joins the sheets that have movements, but not a copy, and ignores the hidden ones", async () => {
     expect((await read(zip(two(head + line(1, "x"), head + line(2, "y"))))).movements.map((m) => m.description)).toEqual(["x", "y"]);
     expect((await read(zip(two(head + line(1, "x") + line(2, "y"), head + line(2, "y"))))).movements).toHaveLength(2);
+    // The second sheet has the first one's rows and more; two equal charges on a day are two.
+    expect((await read(zip(two(head + line(1, "x") + line(2, "y") + line(2, "y"), head + line(2, "y") + line(3, "z"))))).movements.map((m) => m.description)).toEqual(["x", "y", "y", "z"]);
     expect((await read(zip(two(head + line(1, "template"), head + line(2, "y"), 'state="hidden"')))).movements.map((m) => m.description)).toEqual(["y"]);
   });
 
@@ -233,6 +252,11 @@ describe("files it can't read", () => {
     const card = (...more: string[]) => csv("01/02/2026;NETFLIX.COM;12,99", "03/02/2026;MERCADONA;45,10", "05/02/2026;SPOTIFY;11,99", "09/02/2026;LIBRERIA;20,00", "11/02/2026;ZARA;39,95", ...more);
     expect(await error(card())).toBe("card_statement");
     expect(await error(card("28/02/2026;PAGO RECIBIDO GRACIAS;-129,98"))).toBe("card_statement");
+    // Someone who works for a company we know, or gets refunds, has an account.
+    const salary = ["01/02/2026;NOMINA MERCADONA;1.500,00", "01/03/2026;NOMINA MERCADONA;1.500,00", "01/04/2026;NOMINA MERCADONA;1.500,00", "02/04/2026;ALQUILER;-600,00"];
+    expect((await read(csv(...salary))).movements).toHaveLength(4);
+    expect((await read(csv("01/02/2026;ADESLAS REEMBOLSO;30,00", "01/03/2026;ADESLAS REEMBOLSO;40,00", "01/04/2026;ADESLAS;20,00", "02/04/2026;ALQUILER;-600,00", "02/05/2026;LUZ;-60,00"))).movements).toHaveLength(5);
+    expect((await read(csv("01/03/2026;MERCADONA;40,00", "01/04/2026;NETFLIX;12,00", "02/04/2026;SPOTIFY;12,00", "02/05/2026;ALQUILER;-600,00", "03/05/2026;LUZ;-60,00", "04/05/2026;BAR;-6,00"))).movements).toHaveLength(6);
     // An account with one refund is an account.
     expect((await read(csv("01/02/2026;NETFLIX.COM;-12,99", "03/02/2026;MERCADONA;45,10", "05/02/2026;NOMINA;1.500,00"))).movements).toHaveLength(3);
   });
@@ -240,6 +264,11 @@ describe("files it can't read", () => {
   it("an amount across two columns doesn't move the rest", async () => {
     const html = "<table><tr><td>Fecha</td><td>Concepto</td><td>Importe</td><td>Saldo</td></tr><tr><td>01/02/2026</td><td colspan=1>Luz</td><td>-5</td><td>99</td></tr><tr><td colspan='2'>02/02/2026</td><td>-6</td><td>88</td></tr></table>";
     expect((await read(text(html))).movements.map((m) => m.amountCents)).toEqual([-500, -600]);
+  });
+
+  it("headings in a table of their own, above the movements", async () => {
+    const html = "<table><tr><td>Fecha</td><td>Concepto</td><td>Importe</td></tr></table><table><tr><td>01/02/2026</td><td>Luz</td><td>-5</td></tr></table>";
+    expect((await read(text(html))).movements).toHaveLength(1);
   });
 
   it("says when the browser is too old to open an Excel", async () => {
