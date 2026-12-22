@@ -5,6 +5,8 @@ import { agentResultText } from "./agent-tasks";
 import { PLAN_WEEKS, type PlanItem, type PlanView } from "./state";
 import { planTaskText } from "./text";
 
+const NEWS = 3;
+
 export function planSummary(view: PlanView, m: Messages, locale: Locale): string {
   const t = m.planSummary;
   const agent = (i: PlanItem) => lookup(m, `agents.${i.agent}.name`);
@@ -13,7 +15,12 @@ export function planSummary(view: PlanView, m: Messages, locale: Locale): string
   const parts = [
     `${view.finished ? t.finished : fmt(t.week, { n: view.week, total: PLAN_WEEKS })} ${fmt(m.planView.progress, { done: view.done, total: view.total })}.`,
   ];
-  if (view.news.length) parts.push([t.news, ...view.news.map(found)].join("\n"));
+  if (view.news.length) {
+    // The latest ones: after a long pause there can be many, and the plan has them all.
+    const byDay = [...view.news].sort((a, b) => String(a.result?.on ?? "").localeCompare(String(b.result?.on ?? "")));
+    const older = view.news.length - NEWS;
+    parts.push([t.news, ...byDay.slice(-NEWS).map(found), ...(older > 0 ? [`• ${older === 1 ? t.newsMoreOne : fmt(t.newsMore, { count: older })}`] : [])].join("\n"));
+  }
   if (view.waiting.length) parts.push([t.waiting, ...view.waiting.map(found)].join("\n"));
 
   const [next, ...rest] = view.mine;

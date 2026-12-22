@@ -87,7 +87,7 @@ export function MissionResult({ kind, result, m, locale, brief = false }: { kind
           </ul>
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Stat label={m.mortgage.cashNeeded} value={eur(num(result, "cashNeededCents"))} />
-            <Stat label={m.mortgage.gap} value={eur(num(result, "cashGapCents"))} />
+            {num(result, "cashGapCents") > 0 && <Stat label={m.mortgage.gap} value={eur(num(result, "cashGapCents"))} />}
             <Stat label={m.mortgage.monthlyPayment} value={eur(num(result, "monthlyPaymentCents"))} />
             <Stat label={m.mortgage.dti} value={formatPercent(num(result, "debtToIncome"), locale)} />
           </dl>
@@ -107,7 +107,7 @@ export function MissionResult({ kind, result, m, locale, brief = false }: { kind
             </>
           )}
           <Stat label={m.mortgage.cashNeeded} value={eur(num(result, "cashNeededCents"))} />
-          <Stat label={m.mortgage.gap} value={eur(num(result, "cashGapCents"))} />
+          {num(result, "cashGapCents") > 0 && <Stat label={m.mortgage.gap} value={eur(num(result, "cashGapCents"))} />}
         </dl>
       );
     case "mortgage_readiness":
@@ -142,6 +142,9 @@ export function MissionResult({ kind, result, m, locale, brief = false }: { kind
     case "cut_spending":
       return (
         <div className="space-y-2">
+          {(result.declined === true || result.outdated === true) && (
+            <p className="text-sm text-muted-foreground">{result.outdated === true ? m.stepSummaries.noNewTodos : m.stepSummaries.notApplied}.</p>
+          )}
           <p className="text-sm font-medium">{fmt(m.stepSummaries.cuts, { count: arr(result, "actions").length, total: eur(num(result, "totalMonthlyCents")) })}</p>
           <ul className="space-y-1 text-sm">
             {arr(result, "actions").map((a, i) => {

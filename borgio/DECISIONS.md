@@ -272,6 +272,54 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D43. A cut counts once, and nobody is told to drop their insurance.**
+Approved cuts are added to the monthly surplus, which comes from the spending
+in the Passport. `lib/savings/approved-cuts.ts` works out how much, from the
+to-do each approved cut leaves:
+
+- A cut stops being added once it's done and the spending figure it lowers has
+  changed since, or is from a later day: by then it's in the figure. Closing
+  the to-do keeps the figure of that moment, so a change on the same day counts.
+- Approved in two searches while it was still to do, a bill counts once. A
+  further cut to a bill that had already gone down adds up.
+- There's one limit on variable spending at a time, and it isn't proposed again
+  while it's running.
+- With no spending figure the surplus takes it as 0 €, so a cut adds nothing.
+- An old proposal is checked again when it's approved: only what can still be
+  cut becomes a to-do, for what it saves with today's bills and never for more
+  than was approved. To-dos are created before the bills are marked, with ids
+  that don't change, so a step that fails half-way loses and repeats nothing.
+
+One case is still counted twice, because nothing in the data tells it apart:
+lowering the spending figure first, and marking the cut as done afterwards or
+never.
+
+Bills people can't simply cancel start as essential however they're added, and
+insurance is never proposed for dropping, whatever it's marked as.
+
+**D42. Each screen puts the question next to its data, and folds the rest.**
+Savings asks "¿Dónde puedo recortar?" above the bills and "¿Cuánto tardo en
+reunir mi fondo de emergencia?" under the goals, instead of in a card below both. It shows
+the bills that need the user, then the dearest that could go, five in all; the
+rest are one tap away. Connected apps is one list, and each agent's
+permissions are one line until opened (already open when one is off, since
+that may be what's holding up a mission). Nothing was removed.
+
+- *"Nothing" is an answer.* Someone with no bills and 0 € of variable spending
+  isn't asked again, by home or by the plan's Savings agent.
+- *A switch shows what's in force.* A permission's position comes from the
+  server, plus the change being saved right now. It can't stay in a position
+  that was never stored.
+- *Bills people can't just cancel start as essential.* Transport, insurance
+  and supplies added from the usual bills are never proposed for cancelling.
+- *Interested isn't connected.* The screen is called "Conectar apps", and each
+  switch says "Me interesa" in full.
+- *One request at the end of the plan.* When the final check is due it asks
+  for the savings figure, and the last savings check leaves it to it.
+- *No internal words on screen:* calculators by what they work out, no
+  "phase 2", "PSD2", "marketplace" or "Mission Control". The pricing page
+  keeps its text, because changing it is the owner's decision.
+
 **D41. Purchase costs follow the region, at its general rate.** A flat 10%
 was wrong almost everywhere: the transfer tax (ITP) on a resale home goes from
 3% in Ceuta to 10% and more in Cataluña. `lib/calculators/purchase-costs.ts`

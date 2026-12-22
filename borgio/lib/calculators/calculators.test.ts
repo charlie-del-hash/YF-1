@@ -4,7 +4,7 @@ import { affordability, assessPurchase, availableForPurchase } from "./affordabi
 import { DEFAULT_ASSUMPTIONS, withAssumptions } from "./assumptions";
 import { compareFixedVariable, effectiveTermYears, loanSummary, maxPrincipalForPayment, monthlyPayment, purchaseCash } from "./mortgage";
 import { coverageGaps, mortgageReadiness, ninetyDayPlan, requiredDocuments } from "./readiness";
-import { emergencyFundPlan, findSpendingCuts, investmentProjection, monthlyAmount, monthsToGoal, monthlySurplus } from "./savings";
+import { emergencyFundPlan, findSpendingCuts, investmentProjection, monthlyAmount, monthlySurplus, monthsToGoal } from "./savings";
 
 const A = DEFAULT_ASSUMPTIONS;
 const eur = (n: number) => Math.round(n * 100);

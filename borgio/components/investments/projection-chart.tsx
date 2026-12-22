@@ -108,7 +108,7 @@ export function ProjectionChart({ points }: { points: ProjectionPoint[] }) {
                   <span aria-hidden className="inline-block size-2 rounded-full" style={{ background: s.color }} />
                   {s.label(t)}
                 </dt>
-                <dd className="text-right font-medium tabular-nums">{formatEUR(p[s.key], locale)}</dd>
+                <dd className="text-right font-medium tabular-nums">{formatEUR(p[s.key], locale, { decimals: false })}</dd>
               </div>
             ))}
           </dl>
@@ -131,7 +131,7 @@ export function ProjectionChart({ points }: { points: ProjectionPoint[] }) {
                 <tr key={pt.year} className="border-t">
                   <th scope="row" className="py-1 pr-2 text-left font-medium">{fmt(t.year, { n: pt.year })}</th>
                   {SERIES.map((s) => (
-                    <td key={s.key} className="py-1 pr-2 text-right">{formatEUR(pt[s.key], locale)}</td>
+                    <td key={s.key} className="py-1 pr-2 text-right">{formatEUR(pt[s.key], locale, { decimals: false })}</td>
                   ))}
                 </tr>
               ))}

@@ -17,6 +17,7 @@ import { formatTime } from "@/lib/i18n/format";
 import { getI18n } from "@/lib/i18n/server";
 import { provisionalResult } from "@/lib/missions/preview";
 import type { Locale } from "@/lib/i18n/types";
+import { cn } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { m } = await getI18n();
@@ -116,7 +117,8 @@ export default async function ChatPage() {
   const [{ m, locale }, data] = await Promise.all([getI18n(), loadChat()]);
 
   return (
-    <div className="flex min-h-[calc(100dvh-3.5rem)] flex-col lg:min-h-dvh">
+    // As tall as what's left between the bars, so a short chat needs no scrolling. The margin undoes the shell's padding.
+    <div className={cn("-mb-8 flex flex-col", viewer.isDemo ? "min-h-[calc(100dvh-9.5rem)] lg:min-h-[calc(100dvh-2rem)]" : "min-h-[calc(100dvh-7.5rem)] lg:min-h-dvh")}>
       <RealtimeRefresh userId={viewer.id} />
       <ScrollToBottom token={data.messages.length} />
       <header className="sticky top-14 z-20 flex items-center gap-3 bg-chat-header px-4 py-2.5 text-white lg:top-0">

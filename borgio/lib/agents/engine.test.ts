@@ -36,6 +36,7 @@ function luciaData(overrides: Partial<EngineData> = {}): EngineData {
       monthlyContributionCents: g.monthly_contribution_cents,
     })),
     approvedCutsMonthlyCents: 0,
+    spendingCapped: false,
     ...overrides,
   };
 }
@@ -304,6 +305,103 @@ describe("savings missions", () => {
     expect(store.data.recurringCosts.some((c) => c.status === "cancelled")).toBe(false);
     expect(store.tasks.filter((t) => t.titleKey.startsWith("cuts."))).toHaveLength(5);
     expect(events(store)).toContain("effect.costs_marked");
+    // Each to-do knows which spending figure its bill is in, even if the bill is deleted later.
+    const essential = Object.fromEntries(store.tasks.filter((t) => t.titleKey.startsWith("cuts.")).map((t) => [t.params.name || "limit", t.params.essential]));
+    expect(essential).toEqual({ "Fibra + móvil": true, Gimnasio: false, "HBO Max": false, "Disney+": false, limit: false });
+  });
+
+  it("doesn't propose a second limit on variable spending, in the mission or in the 90-day plan", async () => {
+    const { store, deps } = setup({ spendingCapped: true });
+    const cuts = await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat");
+    await runUntilSettled(deps, USER, cuts.id);
+    const step = (await store.listSteps(USER, cuts.id)).find((s) => s.key === "cuts")!.output as { actions: { kind: string }[]; totalMonthlyCents: number };
+    expect(step.actions.map((x) => x.kind)).not.toContain("cap_discretionary");
+    // 32 + 24,90 + 10,99 + 9,99 + 5,99 + 5,99 + 4,16
+    expect(step.totalMonthlyCents).toBe(eur(94.02));
+
+    const plan = await startMission(deps, USER, "mortgage_ready_90", { priceCents: eur(230_000) }, "chat");
+    await runUntilSettled(deps, USER, plan.id);
+    const capacity = (await store.listSteps(USER, plan.id)).find((s) => s.key === "capacity")!.output!;
+    expect(capacity.potentialCutsMonthlyCents).toBe(eur(94.02));
+  });
+
+  it("an old proposal only creates to-dos for what can still be cut, for what it saves today", async () => {
+    const { store, deps } = setup();
+    const [first, second] = [
+      await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat"),
+      await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat"),
+    ];
+    for (const m of [first, second]) await runUntilSettled(deps, USER, m.id);
+    const approve = async (missionId: string) => {
+      const approval = [...store.approvals.values()].find((a) => a.missionId === missionId)!;
+      await decide(deps, USER, approval.id, "approved", "chat");
+      await runUntilSettled(deps, USER, missionId);
+      return (await store.getMission(USER, missionId))!.result as JsonObject;
+    };
+    expect(await approve(first.id)).toMatchObject({ applied: true });
+    store.data.spendingCapped = true;
+    // The user did it all, except that the phone only went down to 60 €.
+    for (const c of store.data.recurringCosts) {
+      if (c.name === "Fibra + móvil") Object.assign(c, { amountCents: eur(60), status: "active" });
+      else if (c.status === "to_cancel") c.status = "cancelled";
+    }
+    const todos = () => store.tasks.filter((t) => t.titleKey.startsWith("cuts."));
+    const before = todos().length;
+    expect(await approve(second.id)).toMatchObject({ applied: true });
+    expect(todos().slice(before).map((t) => [t.params.name, t.params.amount])).toEqual([["Fibra + móvil", eur(20)]]);
+    // The result and the chat speak of what became a to-do, not of the old proposal.
+    expect((await store.getMission(USER, second.id))!.result).toMatchObject({ totalMonthlyCents: eur(20), reachedTarget: false, actions: [{ costName: "Fibra + móvil" }] });
+    expect(store.chat.at(-1)!.body).toMatch(/20\s€ al mes de los 200\s€/);
+    expect(store.chat.at(-1)!.body).not.toMatch(/202,88/);
+  });
+
+  it("never turns a cut into a to-do for more than was approved", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat");
+    await runUntilSettled(deps, USER, m.id);
+    store.data.passport["expenses.discretionary_monthly"]!.value = eur(1_000);
+    await decide(deps, USER, [...store.approvals.keys()][0], "approved", "chat");
+    await runUntilSettled(deps, USER, m.id);
+    expect(store.tasks.find((t) => t.titleKey === "cuts.cap_discretionary")!.params.amount).toBe(eur(125));
+    expect((await store.getMission(USER, m.id))!.result).toMatchObject({ totalMonthlyCents: eur(202.88), reachedTarget: true });
+  });
+
+  it.each(["insertTasks", "setRecurringCostStatus"] as const)("loses no approved cut, and repeats none, when %s fails once", async (method) => {
+    let at = Date.parse("2026-12-19T12:00:00Z");
+    const now = () => new Date(at);
+    const store = new MemoryStore(USER, luciaData(), now);
+    const deps = { store, now };
+    const m = await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat");
+    await runUntilSettled(deps, USER, m.id);
+    const real = store[method].bind(store) as (...args: unknown[]) => Promise<void>;
+    let failed = false;
+    (store as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
+      if (!failed && (failed = true)) throw new Error("connection lost");
+      return real(...args);
+    };
+    await decide(deps, USER, [...store.approvals.keys()][0], "approved", "chat").catch(() => {});
+    await runUntilSettled(deps, USER, m.id).catch(() => {});
+    at += 60 * 60_000; // The daily run finds it half-way.
+    await runUntilSettled(deps, USER, m.id);
+    expect(failed).toBe(true);
+    expect((await store.getMission(USER, m.id))!.status).toBe("completed");
+    const cuts = store.tasks.filter((t) => t.titleKey.startsWith("cuts."));
+    expect(cuts).toHaveLength(5);
+    expect(cuts.reduce((sum, t) => sum + Number(t.params.amount), 0)).toBe(eur(202.88));
+    expect(store.data.recurringCosts.filter((c) => c.status === "to_cancel")).toHaveLength(4);
+  });
+
+  it("approving a proposal with nothing left to cut says so, and creates nothing", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat");
+    await runUntilSettled(deps, USER, m.id);
+    store.data.recurringCosts = [];
+    store.data.spendingCapped = true;
+    await decide(deps, USER, [...store.approvals.keys()][0], "approved", "chat");
+    await runUntilSettled(deps, USER, m.id);
+    expect((await store.getMission(USER, m.id))!.result).toMatchObject({ applied: false, outdated: true, declined: false });
+    expect(store.tasks.filter((t) => t.titleKey.startsWith("cuts."))).toEqual([]);
+    expect(store.chat.at(-1)!.body).toContain("no creo tareas nuevas");
   });
 
   it("€10,000 emergency fund: deposit first, then the fund, saved as a goal on approval", async () => {

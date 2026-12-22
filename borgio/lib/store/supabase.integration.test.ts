@@ -78,11 +78,28 @@ describe.skipIf(!enabled)("SupabaseEngineStore (local stack)", () => {
     const { data: approval } = await admin.from("approvals").select("id").eq("mission_id", m.id).single();
     await decide({ store }, userId, approval!.id, "approved", "chat");
     await runUntilSettled({ store }, userId, m.id);
-    expect((await store.loadData(userId)).approvedCutsMonthlyCents).toBe(1_100);
+    // They haven't said what they spend, so the surplus takes it as 0 €: there's nothing to lower.
+    expect((await store.loadData(userId)).approvedCutsMonthlyCents).toBe(0);
+    const { data: passport } = await admin.from("financial_passports").select("fields").eq("user_id", userId).single();
+    const spending = async (value: number, day: string) => {
+      const fields = { ...(passport!.fields as object), "expenses.discretionary_monthly": { value, source: "manual", as_of: day, confidence: "self_reported" } };
+      expect((await admin.from("financial_passports").update({ fields }).eq("user_id", userId)).error).toBeNull();
+      return (await store.loadData(userId)).approvedCutsMonthlyCents;
+    };
+    expect(await spending(50_000, "2026-01-15")).toBe(1_100);
 
     const { data: todo } = await admin.from("agent_tasks").select("id, params").eq("mission_id", m.id).like("title_key", "cuts.%").single();
-    expect(todo!.params).toMatchObject({ name: "Dos", costId: expect.any(String) });
-    await admin.from("agent_tasks").update({ status: "done", params: { ...(todo!.params as object), dropped: true } }).eq("id", todo!.id);
+    expect(todo!.params).toMatchObject({ name: "Dos", costId: expect.any(String), essential: false });
+    const close = async (extra: object) => expect((await admin.from("agent_tasks").update({ status: "done", params: { ...(todo!.params as object), ...extra } }).eq("id", todo!.id)).error).toBeNull();
+    // Done today, for less than planned, with a figure from before: what was saved is still on top.
+    await close({ saved: 700, spendingWas: 50_000 });
+    expect(await spending(50_000, "2026-01-15")).toBe(700);
+    // With a figure changed since, or a newer one, it's already in it.
+    expect(await spending(49_300, "2026-01-15")).toBe(0);
+    expect(await spending(50_000, "2099-01-15")).toBe(0);
+    await spending(50_000, "2026-01-15");
+
+    await close({ dropped: true });
     expect((await store.loadData(userId)).approvedCutsMonthlyCents).toBe(0);
   });
 
@@ -90,6 +107,9 @@ describe.skipIf(!enabled)("SupabaseEngineStore (local stack)", () => {
     const store = new SupabaseEngineStore(userId);
     const m = await startMission({ store }, userId, "document_collection", {}, "mission_control");
     await store.insertTasks(userId, m.id, [{ agent: "documents", titleKey: "plan.trackDocs", params: { week: 1, owner: "agent" } }]);
+    // The same step run again creates nothing new.
+    await store.insertTasks(userId, m.id, [{ agent: "documents", titleKey: "plan.trackDocs", params: { week: 1, owner: "agent" } }]);
+    expect(await store.listPlanTasks(userId, m.id)).toHaveLength(1);
     const [task] = await store.listPlanTasks(userId, m.id);
     const write = (by: string) => store.updatePlanTask(userId, task, { status: "done", params: { ...task.params, by } });
     const written = (await Promise.all([write("a"), write("b")])).filter(Boolean);

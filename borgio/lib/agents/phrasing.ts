@@ -113,7 +113,7 @@ export function phraseResult(kind: MissionKind, r: JsonObject, locale: Locale): 
       const count = String(arr(r, "actions").length);
       if (arr(r, "actions").length === 0) return { text: t.cutsNone, facts: [] };
       const head = r.reachedTarget === true ? fmt(t.cuts, { total, count }) : fmt(t.cutsShort, { total, target });
-      return join([head, r.applied === true ? t.cutsApplied : r.declined === true ? t.rejected : ""], [total, target, count]);
+      return join([head, r.applied === true ? t.cutsApplied : r.declined === true ? t.rejected : r.outdated === true ? t.cutsOutdated : ""], [total, target, count]);
     }
     case "emergency_fund": {
       if (num(r, "remainingCents") === 0) return { text: t.emergencyDone, facts: [] };

@@ -9,6 +9,7 @@ import { MemoryStore } from "@/lib/store/memory";
 import { agentResultText } from "./agent-tasks";
 import { planToday, postCheckin, runPlanTasks } from "./runner";
 import { addDays } from "./state";
+import { planSummary } from "./summary";
 
 const USER = "11111111-1111-4111-8111-111111111111";
 const START = "2026-12-22";
@@ -25,6 +26,7 @@ function data(over: Partial<EngineData> = {}): EngineData {
     recurringCosts: LUCIA_RECURRING_COSTS.map((c, i) => ({ id: `cost-${i}`, name: c.name, category: c.category, amountCents: c.amount_cents, frequency: c.frequency, essential: c.essential, status: "active" as const })),
     goals: LUCIA_GOALS.map((g, i) => ({ id: `goal-${i}`, kind: g.kind, name: g.name_es, targetCents: g.target_cents, savedCents: g.saved_cents, monthlyContributionCents: g.monthly_contribution_cents })),
     approvedCutsMonthlyCents: 0,
+    spendingCapped: false,
     ...over,
   };
 }
@@ -184,6 +186,73 @@ describe("the agents' part of the plan", () => {
     await p.run();
     expect(p.result("runCutSpending")).toMatchObject({ outcome: "cuts_exist" });
     expect([...p.store.missions.values()].filter((m) => m.kind === "cut_spending")).toHaveLength(1);
+  });
+
+  it("at the end, asks for the savings figure once, and skipping it doesn't bring up another request", async () => {
+    const p = await withPlan();
+    p.day(84); // Week 13, with the figure from day 0.
+    await p.run();
+    const waiting = p.store.tasks.filter((t) => t.status === "waiting" && (t.params.result as { need?: string }).need === "savings");
+    expect(waiting.map((t) => t.titleKey)).toEqual(["plan.finalCheck"]);
+
+    // Skipped by the user: nobody asks again.
+    const final = p.task("finalCheck");
+    Object.assign(final, { status: "done", params: { ...final.params, skipped: true } });
+    p.day(86);
+    expect((await p.run()).changed).toBe(0);
+    expect((await planToday(p.deps, USER, p.store.data))!.view.waiting).toEqual([]);
+  });
+
+  it("keeps the savings check when the final check isn't allowed to run", async () => {
+    const p = await withPlan();
+    p.store.data.permissions = { mortgage: { read_passport: false } };
+    p.day(84);
+    await p.run();
+    expect(p.result("finalCheck")).toMatchObject({ need: "permission" });
+    const waiting = p.store.tasks.filter((t) => t.titleKey === "plan.checkSavings" && t.status === "waiting");
+    expect(waiting).toHaveLength(1);
+    p.save(62_400);
+    await p.run();
+    expect(waiting[0].status).toBe("done");
+    expect((waiting[0].params.result as JsonObject).outcome).toBe("savings_ok");
+  });
+
+  it("after a long pause, the check-in has the latest three results and says there are more", async () => {
+    const p = await withPlan();
+    p.day(75);
+    p.save(62_400);
+    await p.run();
+    const { view } = (await planToday(p.deps, USER, p.store.data))!;
+    expect(view.news.length).toBeGreaterThan(3);
+    await postCheckin(p.deps, USER);
+    // The folded ones are the oldest, whatever week they belonged to.
+    const checked = view.news.find((i) => i.key === "checkSavings")!;
+    checked.result = { ...checked.result!, on: "2020-01-01" };
+    expect(planSummary(view, getMessages("es"), "es")).not.toContain("Llevas ");
+    const news = p.checkins()[0].body.split("\n\n").find((x) => x.startsWith("Esto han hecho"))!;
+    expect(news.match(/^• /gm)).toHaveLength(4);
+    expect(news).toMatch(new RegExp(`• Y (un resultado|${view.news.length - 3} resultados) más, en tu plan\\.$`));
+  });
+
+  it("asks for spending nobody has given, instead of taking it as 0 €", async () => {
+    const p = await withPlan();
+    p.store.data.recurringCosts = [];
+    delete p.store.data.passport["expenses.discretionary_monthly"];
+    p.day(30);
+    await p.run();
+    expect(p.task("runCutSpending").status).toBe("waiting");
+    expect(p.result("runCutSpending")).toMatchObject({ need: "costs" });
+  });
+
+  it("takes 0 € of spending as an answer, instead of waiting for bills that don't exist", async () => {
+    const p = await withPlan();
+    p.store.data.recurringCosts = [];
+    p.store.data.passport["expenses.discretionary_monthly"]!.value = 0;
+    p.day(30);
+    await p.run();
+    expect(p.task("runCutSpending").status).toBe("done");
+    expect(p.result("runCutSpending")).toMatchObject({ outcome: "cuts_none" });
+    expect(agentResultText(p.result("runCutSpending")!, getMessages("es"), "es")).toMatch(/no tienes gastos/i);
   });
 
   it("ends with a check that says what the calculator says", async () => {

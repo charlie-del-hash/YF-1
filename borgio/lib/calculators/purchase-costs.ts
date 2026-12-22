@@ -40,7 +40,7 @@ const scale = (mode: TransferTax["mode"], bands: [number, number][], law: string
 /** When each source was up to date: the date of the Ministry's report, and the day the other pages were read. */
 export const TAX_AS_OF: Record<TransferTax["source"], string> = { hacienda: "2026-09-23", aeat: "2026-12-22", euskadi: "2026-12-22", navarra: "2026-12-22" };
 
-/** Madrid has announced 4% for buyers under 40 (main home, up to 450.000 €) from 2027: a reduced rate, so it isn't applied. */
+/** Not applied, because they're reductions. In Madrid: 10% off the tax for a main home up to 250.000 € and, announced for 2027, 4% for buyers under 40. */
 export const TRANSFER_TAX: Record<Region, TransferTax> = {
   andalucia: flat(0.07, "art. 41 Ley 5/2021"),
   aragon: scale("slices", [[400_000, 0.08], [450_000, 0.085], [500_000, 0.09], [750_000, 0.095], [REST, 0.1]], "art. 121-1 D.Leg. 1/2005"),

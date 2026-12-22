@@ -3,6 +3,7 @@
  * including the atomic transitions, so engine tests exercise the real rules.
  */
 import { randomUUID } from "node:crypto";
+import { taskId } from "./ids";
 import type { EngineStore, MissionPatch, NewStep, PlanTaskRecord, StepPatch } from "../agents/store";
 import type {
   AgentId,
@@ -148,7 +149,7 @@ export class MemoryStore implements EngineStore {
 
   async insertTasks(userId: string, missionId: string, tasks: { agent: AgentId; titleKey: string; params?: JsonObject }[]) {
     this.own(userId);
-    for (const t of tasks) this.tasks.push({ id: randomUUID(), agent: t.agent, missionId, stepId: null, titleKey: t.titleKey, params: t.params ?? {}, status: "queued", updatedAt: this.stamp() });
+    for (const [i, t] of tasks.entries()) if (!this.tasks.some((x) => x.id === taskId(missionId, t, i))) this.tasks.push({ id: taskId(missionId, t, i), agent: t.agent, missionId, stepId: null, titleKey: t.titleKey, params: t.params ?? {}, status: "queued", updatedAt: this.stamp() });
   }
 
   async listPlanTasks(userId: string, missionId: string) {

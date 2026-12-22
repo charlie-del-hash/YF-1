@@ -53,9 +53,17 @@ describe("nextStep", () => {
   });
 
   it("asks for spending data before looking for cuts in nothing", () => {
-    expect(nextStep(base({ plan: "active", canUpload: false, hasSpendingData: false })).kind).toBe("add_costs");
+    const passport = without("expenses.discretionary_monthly");
+    expect(nextStep(base({ plan: "active", canUpload: false, hasSpendingData: false, passport })).kind).toBe("add_costs");
     // Even after a review that found nothing, because there was nothing to look at.
-    expect(nextStep(base({ plan: "active", canUpload: false, hasSpendingData: false, cutsReviewed: true })).kind).toBe("add_costs");
+    expect(nextStep(base({ plan: "active", canUpload: false, hasSpendingData: false, cutsReviewed: true, passport })).kind).toBe("add_costs");
+  });
+
+  it("takes \"nothing\" for an answer: no bills and 0 € on leisure isn't asked about again", () => {
+    const nothing = passport();
+    nothing["expenses.discretionary_monthly"]!.value = 0;
+    expect(nextStep(base({ plan: "active", canUpload: false, hasSpendingData: false, passport: nothing })).kind).toBe("all_set");
+    expect(nextStep(base({ plan: "active", canUpload: false, hasSpendingData: false, passport: without("expenses.discretionary_monthly") })).kind).toBe("add_costs");
   });
 
   it("asks for data only when a calculation can't run without it", () => {

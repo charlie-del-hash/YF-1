@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireViewer } from "@/lib/auth";
-import { closeBillTodos, isAboutBill } from "@/features/savings/todos";
+import { closeBillTodos, isAboutBill, spendingNow } from "@/features/savings/todos";
 import { SupabaseEngineStore } from "@/lib/store/supabase";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -48,7 +48,7 @@ export async function deleteRecurringCost(id: string): Promise<SavingsResult> {
   const viewer = await requireViewer("/app/savings");
   if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "invalid" };
   const supabase = await createClient();
-  const { data: gone, error } = await supabase.from("recurring_costs").delete().eq("id", id).eq("user_id", viewer.id).select("id, name").maybeSingle();
+  const { data: gone, error } = await supabase.from("recurring_costs").delete().eq("id", id).eq("user_id", viewer.id).select("id, name, essential").maybeSingle();
   if (error) return { ok: false, error: "failed" };
   if (gone && !(await closeBillTodos(viewer.id, gone, { dropped: true })).ok) return { ok: false, error: "failed" };
   refresh();
@@ -69,7 +69,7 @@ export async function confirmCancelled(id: string): Promise<SavingsResult> {
     .eq("id", id)
     .eq("user_id", viewer.id)
     .neq("status", "cancelled")
-    .select("id, name, amount_cents, frequency")
+    .select("id, name, amount_cents, frequency, essential")
     .maybeSingle();
   if (error) return { ok: false, error: "failed" };
   if (!cost) return { ok: false, error: "invalid" };
@@ -106,7 +106,7 @@ export async function confirmChanged(input: { id: string; newAmountCents: number
     .eq("user_id", viewer.id)
     .eq("status", "to_cancel")
     .eq("amount_cents", before.amount_cents)
-    .select("id, name, frequency")
+    .select("id, name, frequency, essential")
     .maybeSingle();
   if (error) return { ok: false, error: "failed" };
   if (!cost) return { ok: false, error: "invalid" };
@@ -154,9 +154,10 @@ async function closeTodo(id: string, outcome: "done" | "dropped"): Promise<Savin
       if (billErr) return { ok: false, error: "failed" };
     }
   }
+  const kept = outcome === "dropped" ? { dropped: true } : await spendingNow(viewer.id, false);
   const { data: closed, error } = await admin
     .from("agent_tasks")
-    .update({ status: "done", params: outcome === "dropped" ? { ...params, dropped: true } : params })
+    .update({ status: "done", params: { ...params, ...kept } })
     .eq("id", id)
     .eq("user_id", viewer.id)
     .neq("status", "done")

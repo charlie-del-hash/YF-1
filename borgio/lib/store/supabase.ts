@@ -5,7 +5,6 @@ import "server-only";
  * user id the caller verified with requireViewer(). Never construct this with
  * an id that came from the request body.
  */
-import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EngineStore, MissionPatch, NewStep, PlanTaskRecord, StepPatch } from "@/lib/agents/store";
 import type {
@@ -29,10 +28,13 @@ import type {
   TaskStatus,
 } from "@/lib/agents/types";
 import type { RecurringCostInput } from "@/lib/calculators/savings";
+import { todayMadrid } from "@/lib/i18n/format";
 import { isLocale } from "@/lib/i18n/types";
 import type { DocType } from "@/lib/passport/fields";
 import { parsePassportFields } from "@/lib/passport/schema";
+import { approvedCuts } from "@/lib/savings/approved-cuts";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { idFrom, taskId } from "./ids";
 import type { Database } from "@/lib/supabase/database.types";
 
 type Admin = SupabaseClient<Database>;
@@ -116,12 +118,6 @@ const toPlanTask = (r: { id: string; title_key: string; agent: string; status: s
   updatedAt: r.updated_at,
 });
 
-/** The same key always gives the same id (a version 8 UUID). */
-function idFrom(key: string): string {
-  const h = createHash("sha256").update(key).digest("hex");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
-
 export class SupabaseEngineStore implements EngineStore {
   constructor(
     private readonly scopedUserId: string,
@@ -134,31 +130,33 @@ export class SupabaseEngineStore implements EngineStore {
 
   async loadData(userId: string): Promise<EngineData> {
     this.own(userId);
-    const [profile, passport, docs, costs, goals, cuts, dropped] = await Promise.all([
+    const [profile, passport, docs, costs, goals, todos] = await Promise.all([
       this.db.from("profiles").select("locale, is_demo, agents_paused, agent_permissions").eq("id", userId).single(),
       this.db.from("financial_passports").select("fields").eq("user_id", userId).maybeSingle(),
       this.db.from("documents").select("doc_type").eq("user_id", userId),
       this.db.from("recurring_costs").select("*").eq("user_id", userId),
       this.db.from("savings_goals").select("*").eq("user_id", userId),
-      this.db.from("missions").select("result").eq("user_id", userId).eq("kind", "cut_spending").eq("status", "completed"),
-      this.db.from("agent_tasks").select("params").eq("user_id", userId).like("title_key", "cuts.%").contains("params", { dropped: true }),
+      this.db.from("agent_tasks").select("title_key, status, params, created_at, updated_at").eq("user_id", userId).like("title_key", "cuts.%"),
     ]);
     const p = check(profile);
-    // Cuts the user approved and later decided not to make aren't money to plan with.
-    const droppedCuts = (check(dropped) ?? []).reduce((sum, t) => {
-      const amount = (t.params as JsonObject | null)?.amount;
-      return typeof amount === "number" ? sum + amount : sum;
-    }, 0);
-    const approvedCuts = (check(cuts) ?? []).reduce((sum, m) => {
-      const r = m.result as JsonObject | null;
-      return r?.applied === true && typeof r.totalMonthlyCents === "number" ? sum + r.totalMonthlyCents : sum;
-    }, 0);
+    const fields = parsePassportFields(maybe(passport)?.fields ?? {});
+    // Every approved cut leaves a to-do that says what became of it.
+    const cuts = approvedCuts({
+      todos: (check(todos) ?? []).map((t) => ({
+        titleKey: t.title_key,
+        params: (t.params ?? {}) as JsonObject,
+        createdAt: t.created_at,
+        done: t.status === "done" ? { at: t.updated_at, day: todayMadrid(new Date(t.updated_at)) } : null,
+      })),
+      bills: check(costs) ?? [],
+      passport: fields,
+    });
     return {
       locale: isLocale(p.locale) ? p.locale : "es",
       isDemo: p.is_demo,
       paused: p.agents_paused,
       permissions: (p.agent_permissions ?? {}) as AgentPermissions,
-      passport: parsePassportFields(maybe(passport)?.fields ?? {}),
+      passport: fields,
       documentTypes: [...new Set((check(docs) ?? []).map((d) => d.doc_type as DocType))],
       recurringCosts: (check(costs) ?? []).map(
         (c): RecurringCostInput => ({
@@ -181,7 +179,8 @@ export class SupabaseEngineStore implements EngineStore {
           monthlyContributionCents: g.monthly_contribution_cents,
         }),
       ),
-      approvedCutsMonthlyCents: Math.max(0, approvedCuts - droppedCuts),
+      approvedCutsMonthlyCents: cuts.monthlyCents,
+      spendingCapped: cuts.spendingCapped,
     };
   }
 
@@ -302,7 +301,10 @@ export class SupabaseEngineStore implements EngineStore {
     maybe(
       await this.db
         .from("agent_tasks")
-        .insert(tasks.map((t) => ({ user_id: userId, agent: t.agent, mission_id: missionId, title_key: t.titleKey, params: t.params ?? {}, status: "queued" }))),
+        .upsert(
+          tasks.map((t, i) => ({ id: taskId(missionId, t, i), user_id: userId, agent: t.agent, mission_id: missionId, title_key: t.titleKey, params: t.params ?? {}, status: "queued" })),
+          { onConflict: "id", ignoreDuplicates: true },
+        ),
     );
   }
 

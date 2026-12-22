@@ -76,8 +76,8 @@ export const AGENT_TASKS: Partial<Record<string, AgentTask>> = {
     capability: "propose_actions",
     run: (p, ctx) => {
       if (ctx.cutsStarted) return done("cuts_exist");
-      const hasSpending = ctx.data.recurringCosts.length > 0 || (numberField(ctx.data.passport, "expenses.discretionary_monthly") ?? 0) > 0;
-      if (!hasSpending) return waiting("costs");
+      const variable = numberField(ctx.data.passport, "expenses.discretionary_monthly");
+      if (ctx.data.recurringCosts.length === 0 && !variable) return variable === 0 ? done("cuts_none") : waiting("costs");
       return { ...done("cuts_started"), startCuts: { targetMonthlyCents: optNum(p, "amount") ?? 20_000 } };
     },
   },

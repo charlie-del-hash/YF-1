@@ -163,9 +163,9 @@ export function MortgageSimulator({ initial }: { initial: SimulatorInitial }) {
       : r.reasons.includes("no_income")
         ? t.noIncome
         : r.reasons.includes("dti_over_stretch") || r.reasons.includes("dti_over_cap")
-          ? fmt(t.debtShare, { pct: pct(r.debtToIncome, 0) })
+          ? fmt(t.debtShare, { pct: pct(r.debtToIncome) })
           : r.reasons.includes("stress_over_stretch")
-            ? fmt(t.debtShareStress, { pct: pct(r.stress.debtToIncome, 0) })
+            ? fmt(t.debtShareStress, { pct: pct(r.stress.debtToIncome) })
             : null;
   const regionsByName = REGIONS.map((id) => ({ id, name: lookup(m, `options.${id}`) })).sort((x, y) => x.name.localeCompare(y.name, locale));
 

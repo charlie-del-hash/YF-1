@@ -22,6 +22,7 @@ function data(overrides: Partial<EngineData> = {}): EngineData {
     recurringCosts: [],
     goals: [],
     approvedCutsMonthlyCents: 0,
+    spendingCapped: false,
     ...overrides,
   };
 }

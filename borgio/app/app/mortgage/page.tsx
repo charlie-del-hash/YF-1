@@ -18,6 +18,7 @@ import { assumptionsFor, DEFAULT_ASSUMPTIONS } from "@/lib/calculators/assumptio
 import { effectiveTermYears } from "@/lib/calculators/mortgage";
 import { lookup } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
+import { missionNote } from "@/lib/missions/present";
 import { numberField } from "@/lib/passport/fields";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -95,9 +96,9 @@ export default async function MortgagePage() {
                 <MissionResult kind="mortgage_ready_90" result={mission.result} m={m} locale={locale} />
               </>
             ) : (
-              <p className="text-sm text-muted-foreground">{missionActive ? m.mortgage.planPending : m.missionUi.noMissions}</p>
+              <p className="text-sm text-muted-foreground" data-testid="mission-note">{missionNote(mission.status, viewer.agentsPaused, m)}</p>
             )}
-            {mission.status === "completed" && (
+            {!missionActive && (
               <StartMissionButton kind="mortgage_ready_90" label={m.mortgage.missionStart} variant="outline" size="sm" goTo />
             )}
           </CardContent>

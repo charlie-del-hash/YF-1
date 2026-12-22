@@ -38,10 +38,10 @@ live only in Vercel's environment settings.
 
 All run in this environment on the final commit:
 
-- `pnpm test`: **143 unit tests** pass: calculators (reference payments checked independently to 50 digits), the engine (approvals, rejection, pause, permissions, concurrent ticks), intents and the Coordinator's direct answers, the LLM number guard, the money parser, i18n parity, the webhook signature check.
-- `pnpm test:integration`: **3** tests run real missions through the Supabase store; parallel approvals resolve exactly once.
+- `pnpm test`: **343 unit tests** pass: calculators (reference payments checked independently to 50 digits), the engine (approvals, rejection, pause, permissions, concurrent ticks), intents and the Coordinator's direct answers, the LLM number guard, the money parser, i18n parity, the webhook signature check.
+- `pnpm test:integration`: **5** tests run real missions through the Supabase store; parallel approvals resolve exactly once, and an approved cut counts for what it saves.
 - `pnpm test:sql`: the RLS suite passes as user A, user B, an admin, anon and a demo visitor. It checks reads, writes, column grants, the provenance trigger, the append-only audit log, the function privileges and the storage folder rule.
-- `pnpm test:e2e`: **16 Playwright tests** pass against a production build and the local stack. They cover:
+- `pnpm test:e2e`: **38 Playwright tests** pass against a production build and the local stack. They cover:
   - a link built like Supabase's default email, opened in another browser (it says so), then twice in the browser that asked (signed in both times);
   - a magic-link sign-up through the local inbox, onboarding, the Passport score, upload, verification and the PDF;
   - "¿Puedo comprar una casa de 220.000 €?", answered with €59,400 needed, €1,500 short and €732.56/month;
@@ -169,7 +169,7 @@ Vercel's Hobby plan is for personal, non-commercial projects. Move to Pro before
 ## Known limitations
 
 - The mortgage assumptions (80% LTV, 35%/40% ratios, Euribor 2.25%, fixed rate 2.9%) are labelled defaults and must be checked with a broker before launch.
-- Purchase taxes are each region's general rate for resale homes as of September 2026 (`lib/calculators/purchase-costs.ts`, D41). Regions change them, usually every January: in December 2026 the press reported a lower rate for some main homes in Navarre from 2027, and the Comunidad de Madrid has announced 4% for buyers under 40 (not confirmed in the BOCM yet). Reduced rates and new homes aren't covered.
+- Purchase taxes are each region's general rate for resale homes as of September 2026 (`lib/calculators/purchase-costs.ts`, D41). Regions change them, usually every January: in December 2026 the press reported a lower rate for some main homes in Navarre from 2027, and the Comunidad de Madrid has announced 4% for buyers under 40 (not confirmed in the BOCM yet). Madrid also already takes 10% off the tax for a main home up to €250,000 (art. 30 bis): with it, a buyer like Lucía would be €180 short, not €1,500. Reduced rates and new homes aren't covered.
 - Rate limits are counted in Postgres and hold across server instances (D35). If that call fails (for example before migration `20261221000005` is applied), they fall back to counting per instance.
 - Until SMTP is set up, only members of the Supabase organisation receive sign-in emails, a few per hour. Anyone else can try the demo, but can't sign up.
 - Without `ANTHROPIC_API_KEY` the chat understands a fixed set of questions (`lib/agents/coordinator/intents.ts`, tested with everyday phrasings). Anything else gets the help message and suggested questions.

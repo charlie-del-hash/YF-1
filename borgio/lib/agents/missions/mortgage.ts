@@ -293,6 +293,7 @@ export const mortgageReady90: MissionDef = {
         const cuts = findSpendingCuts(ctx.data.recurringCosts, {
           targetMonthlyCents: shortfall,
           discretionaryMonthlyCents: num(ctx.outputs.gather, "discretionaryCents"),
+          alreadyCapped: ctx.data.spendingCapped,
         });
         return {
           output: asJson({
