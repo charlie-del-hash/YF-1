@@ -49,11 +49,12 @@ function Stat({ label, value, hint, testId }: { label: string; value: string; hi
  */
 export default async function MissionControlPage() {
   const viewer = await requireOnboardedViewer("/app");
-  const [{ m, locale }, passport, documents, missions, approvals, tasks, audit, outcomes, costs] = await Promise.all([
+  const [{ m, locale }, passport, documents, active, recent, approvals, tasks, audit, outcomes, costs] = await Promise.all([
     getI18n(),
     getPassport(viewer.id),
     getDocuments(),
-    listMissions({ limit: 12 }),
+    listMissions({ statuses: ["running", "waiting_approval", "blocked"], limit: 20 }),
+    listMissions({ statuses: ["completed", "failed"], limit: 3 }),
     pendingApprovals(),
     listTodos(),
     listAudit({ limit: 5 }),
@@ -62,9 +63,7 @@ export default async function MissionControlPage() {
   ]);
   const value = await valueMetrics(passport);
   const mc = m.missionControl;
-  const active = missions.filter((x) => ["running", "waiting_approval", "blocked"].includes(x.status));
-  const recent = missions.filter((x) => x.status === "completed" || x.status === "failed").slice(0, 3);
-  const missionById = new Map(missions.map((x) => [x.id, x]));
+  const missionById = new Map(active.map((x) => [x.id, x]));
   const inStatus = (status: string) => active.filter((x) => x.status === status).map((x) => ({ id: x.id, kind: x.kind }));
   const openTodos = tasks.filter((t) => t.status !== "done").length;
 
@@ -179,12 +178,12 @@ export default async function MissionControlPage() {
               </CardHeader>
               <CardContent>
                 <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                  <Stat
+                  {value.foundMonthlyCents > 0 && <Stat
                     testId="value-found"
                     label={mc.valueFound}
                     value={`${formatEUR(value.foundMonthlyCents, locale)}${m.common.perMonth}`}
                     hint={fmt(mc.valueFoundHint, { approved: formatEUR(value.approvedMonthlyCents, locale), confirmed: formatEUR(value.confirmedMonthlyCents, locale) })}
-                  />
+                  />}
                   <Stat testId="value-steps" label={mc.valueTasks} value={String(value.stepsCompleted)} hint={fmt(mc.valueTasksHint, { missions: value.missionsCompleted })} />
                   <Stat testId="value-hours" label={mc.valueHours} value={formatNumber(value.hoursSaved, locale, 1)} hint={mc.valueHoursHint} />
                   <Stat testId="value-passport" label={mc.valueVerified} value={`${value.passportScore}%`} hint={fmt(mc.valueVerifiedHint, { verified: value.passportVerified })} />

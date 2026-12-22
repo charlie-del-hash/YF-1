@@ -10,6 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { listMissions, listTodos } from "@/features/missions/queries";
 import { getGoals } from "@/features/passport/queries";
 import { getRecurringCosts } from "@/features/savings/queries";
+import { isAboutBill } from "@/features/savings/todos";
 import { requireOnboardedViewer } from "@/lib/auth";
 import { monthlyAmount, monthsToGoal } from "@/lib/calculators/savings";
 import { fmt, lookup } from "@/lib/i18n";
@@ -32,9 +33,8 @@ export default async function SavingsPage() {
     listTodos(),
   ]);
   /** Bills to renegotiate or switch, rather than cancel. */
-  const toChange = new Set(
-    todos.filter((t) => t.status !== "done" && ["cuts.switch_gym", "cuts.renegotiate_telecom"].includes(t.titleKey)).map((t) => String(t.params.name)),
-  );
+  const changes = todos.filter((t) => t.status !== "done" && ["cuts.switch_gym", "cuts.renegotiate_telecom"].includes(t.titleKey));
+  const toChange = (bill: { id: string; name: string }) => changes.some((t) => isAboutBill(t.params, bill));
   const eur = (c: number) => formatEUR(c, locale);
   const active = costs.filter((c) => c.status !== "cancelled");
   const total = active.reduce((s, c) => s + monthlyAmount(c), 0);
@@ -65,7 +65,7 @@ export default async function SavingsPage() {
                       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         <span>{lookup(m, `costCategories.${c.category}`)}</span>
                         {c.essential && <Badge variant="outline">{m.savings.essential}</Badge>}
-                        {c.status === "to_cancel" && <Badge variant="warning">{toChange.has(c.name) ? m.savings.toChange : m.savings.toCancel}</Badge>}
+                        {c.status === "to_cancel" && <Badge variant="warning">{toChange(c) ? m.savings.toChange : m.savings.toCancel}</Badge>}
                         {c.status === "cancelled" && <Badge variant="success">{m.savings.cancelled}</Badge>}
                       </div>
                     </div>
@@ -75,7 +75,7 @@ export default async function SavingsPage() {
                     </p>
                     <div className={cn("flex items-center gap-1", c.status === "to_cancel" && "w-full justify-between sm:w-auto")}>
                       {c.status === "to_cancel" &&
-                        (toChange.has(c.name) ? (
+                        (toChange(c) ? (
                           <ConfirmChangedDialog id={c.id} name={c.name} currentCents={c.amountCents} perYear={c.frequency === "yearly"} />
                         ) : (
                           <ConfirmCancelledButton id={c.id} />

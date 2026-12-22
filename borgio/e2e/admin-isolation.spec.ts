@@ -11,7 +11,7 @@ const service = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, proces
  */
 test("an admin's own screens and data export show only the admin's data", async ({ page, browser }) => {
   // Someone else's data: a demo visitor, in a browser of their own.
-  const visitor = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": "10.251.0.7" } });
+  const visitor = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": `10.251.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` } });
   const visitorPage = await visitor.newPage();
   await startDemo(visitorPage);
   await visitor.close();

@@ -117,5 +117,6 @@ export function stepSummary(step: StepRecord, m: Messages, locale: Locale): stri
 
 /** Savings mission "plan" step shares a key with the mortgage plan; disambiguate by shape. */
 export function savingsPlanSummary(o: JsonObject, m: Messages, locale: Locale): string {
+  if (num(o, "monthlyCents") === 0) return m.stepSummaries.emergencyNoMargin;
   return fmt(m.stepSummaries.emergency, { monthly: formatEUR(num(o, "monthlyCents"), locale), months: String(num(o, "monthsToGoal")) });
 }

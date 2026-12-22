@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { addGoal, addRecurringCost, addToGoal, completeTodo, confirmCancelled, confirmChanged, deleteRecurringCost } from "@/features/savings/actions";
+import { addGoal, addRecurringCost, addToGoal, completeTodo, confirmCancelled, confirmChanged, deleteRecurringCost, dropTodo } from "@/features/savings/actions";
 import { fmt } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
 import { formatEUR } from "@/lib/i18n/format";
@@ -75,7 +75,7 @@ export function ConfirmChangedDialog({ id, name, currentCents, perYear }: { id: 
           }}
         >
           <div className="grid gap-1.5">
-            <Label htmlFor={inputId}>{fmt(m.savings.changedLabel, { unit })}</Label>
+            <Label htmlFor={inputId}>{perYear ? m.savings.changedLabelYear : m.savings.changedLabelMonth}</Label>
             <Input id={inputId} name="amount" inputMode="decimal" required autoFocus aria-invalid={error} />
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{m.savings.changedError}</p>}
@@ -89,17 +89,23 @@ export function ConfirmChangedDialog({ id, name, currentCents, perYear }: { id: 
   );
 }
 
-export function CompleteTodoButton({ id }: { id: string }) {
+/** "Done" only for to-dos without a bill (the rest are finished on the bill), and "drop it" for all. */
+export function TodoButtons({ id, canFinishHere }: { id: string; canFinishHere: boolean }) {
   const { m } = useI18n();
   const { pending, error, run } = useAction();
   return (
-    <span className="block">
-      <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => completeTodo(id))} data-testid="todo-done">
-        <CheckCircle2 />
-        {m.missionControl.markDone}
+    <div className="flex flex-wrap items-center gap-2 pl-8">
+      {canFinishHere && (
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => completeTodo(id))} data-testid="todo-done">
+          <CheckCircle2 />
+          {m.missionControl.markDone}
+        </Button>
+      )}
+      <Button size="sm" variant="ghost" className="text-muted-foreground" disabled={pending} onClick={() => run(() => dropTodo(id))} data-testid="todo-drop">
+        {m.missionControl.dropTodo}
       </Button>
-      {error && <span role="alert" className="block text-xs text-destructive">{m.common.errorGeneric}</span>}
-    </span>
+      {error && <p role="alert" className="text-xs text-destructive">{m.common.errorGeneric}</p>}
+    </div>
   );
 }
 

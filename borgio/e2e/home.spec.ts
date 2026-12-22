@@ -78,6 +78,18 @@ test("with to-dos left, home never says there is nothing pending", async ({ page
   await page.getByTestId("approve").click({ timeout: 30_000 });
   await expect(page.getByTestId("next-step")).toHaveAttribute("data-step-kind", "todos", { timeout: 20_000 });
   await expect(page.getByTestId("next-step")).toContainText("Tienes 5 tareas por hacer");
+
+  // Dropping a to-do puts its bill back to normal and counts nothing as saved.
+  await page.getByTestId("task-board").locator("li").filter({ hasText: "HBO Max" }).getByTestId("todo-drop").click();
+  await expect(page.getByTestId("next-step")).toContainText("Tienes 4 tareas por hacer");
+  await page.goto("/app/savings");
+  await expect(page.locator('[data-cost="HBO Max"]')).toHaveAttribute("data-status", "active");
+  // Deleting a bill closes its to-do too, so home never gets stuck on it.
+  await page.locator('[data-cost="Disney+"]').getByRole("button", { name: /Eliminar|Borrar/ }).click();
+  await expect(page.locator('[data-cost="Disney+"]')).toHaveCount(0);
+  await page.goto("/app");
+  await expect(page.getByTestId("next-step")).toContainText("Tienes 3 tareas por hacer");
+  await expect(page.getByTestId("value-found")).toContainText(/0\s€ confirmado por ti/);
 });
 
 test("paused agents can be resumed from the top of home", async ({ page }) => {

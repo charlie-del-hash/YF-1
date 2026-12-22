@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireViewer } from "@/lib/auth";
+import { closeBillTodos, isAboutBill } from "@/features/savings/todos";
 import { SupabaseEngineStore } from "@/lib/store/supabase";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -42,12 +43,14 @@ export async function addRecurringCost(input: z.input<typeof costSchema>): Promi
   return { ok: true };
 }
 
+/** Deleting a bill also closes its to-do: there is nothing left to do. */
 export async function deleteRecurringCost(id: string): Promise<SavingsResult> {
   const viewer = await requireViewer("/app/savings");
   if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "invalid" };
   const supabase = await createClient();
-  const { error } = await supabase.from("recurring_costs").delete().eq("id", id).eq("user_id", viewer.id);
+  const { data: gone, error } = await supabase.from("recurring_costs").delete().eq("id", id).eq("user_id", viewer.id).select("id, name").maybeSingle();
   if (error) return { ok: false, error: "failed" };
+  if (gone && !(await closeBillTodos(viewer.id, gone, { dropped: true })).ok) return { ok: false, error: "failed" };
   refresh();
   return { ok: true };
 }
@@ -60,20 +63,17 @@ export async function confirmCancelled(id: string): Promise<SavingsResult> {
   const viewer = await requireViewer("/app/savings");
   if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "invalid" };
   const supabase = await createClient();
-  const { data: cost } = await supabase.from("recurring_costs").select("id, name, amount_cents, frequency, status").eq("id", id).eq("user_id", viewer.id).maybeSingle();
-  if (!cost || cost.status === "cancelled") return { ok: false, error: "invalid" };
-  const { error } = await supabase.from("recurring_costs").update({ status: "cancelled" }).eq("id", id).eq("user_id", viewer.id);
-  if (error) return { ok: false, error: "failed" };
-
-  // Agent tasks are written only by the server (D3); close the to-do for this bill.
-  const admin = createAdminClient();
-  await admin
-    .from("agent_tasks")
-    .update({ status: "done" })
+  const { data: cost, error } = await supabase
+    .from("recurring_costs")
+    .update({ status: "cancelled" })
+    .eq("id", id)
     .eq("user_id", viewer.id)
-    .like("title_key", "cuts.%")
-    .eq("params->>name", cost.name)
-    .neq("status", "done");
+    .neq("status", "cancelled")
+    .select("id, name, amount_cents, frequency")
+    .maybeSingle();
+  if (error) return { ok: false, error: "failed" };
+  if (!cost) return { ok: false, error: "invalid" };
+  const closed = await closeBillTodos(viewer.id, cost);
   const monthly = cost.frequency === "yearly" ? Math.round(cost.amount_cents / 12) : cost.amount_cents;
   await new SupabaseEngineStore(viewer.id).audit(viewer.id, {
     actor: "user",
@@ -83,7 +83,7 @@ export async function confirmCancelled(id: string): Promise<SavingsResult> {
     details: { name: cost.name, amountCents: monthly },
   });
   refresh();
-  return { ok: true };
+  return closed.ok ? { ok: true } : { ok: false, error: "failed" };
 }
 
 /**
@@ -96,33 +96,24 @@ export async function confirmChanged(input: { id: string; newAmountCents: number
   const p = z.object({ id: z.string().uuid(), newAmountCents: cents }).safeParse(input);
   if (!p.success) return { ok: false, error: "invalid" };
   const supabase = await createClient();
-  const { data: cost } = await supabase.from("recurring_costs").select("id, name, amount_cents, frequency, status").eq("id", p.data.id).eq("user_id", viewer.id).maybeSingle();
-  if (!cost || cost.status !== "to_cancel" || p.data.newAmountCents >= cost.amount_cents) return { ok: false, error: "invalid" };
-  const { error } = await supabase
+  const { data: before } = await supabase.from("recurring_costs").select("amount_cents").eq("id", p.data.id).eq("user_id", viewer.id).eq("status", "to_cancel").maybeSingle();
+  if (!before || p.data.newAmountCents >= before.amount_cents) return { ok: false, error: "invalid" };
+  // Only the request that changes the row goes on, so a double tap counts once.
+  const { data: cost, error } = await supabase
     .from("recurring_costs")
     .update({ amount_cents: p.data.newAmountCents, status: "active" })
-    .eq("id", cost.id)
+    .eq("id", p.data.id)
     .eq("user_id", viewer.id)
-    .eq("status", "to_cancel");
+    .eq("status", "to_cancel")
+    .eq("amount_cents", before.amount_cents)
+    .select("id, name, frequency")
+    .maybeSingle();
   if (error) return { ok: false, error: "failed" };
+  if (!cost) return { ok: false, error: "invalid" };
 
-  const saved = cost.amount_cents - p.data.newAmountCents;
+  const saved = before.amount_cents - p.data.newAmountCents;
   const monthly = cost.frequency === "yearly" ? Math.round(saved / 12) : saved;
-  const admin = createAdminClient();
-  const { data: todos } = await admin
-    .from("agent_tasks")
-    .select("id, params")
-    .eq("user_id", viewer.id)
-    .like("title_key", "cuts.%")
-    .eq("params->>name", cost.name)
-    .neq("status", "done");
-  for (const t of todos ?? []) {
-    await admin
-      .from("agent_tasks")
-      .update({ status: "done", params: { ...(t.params as Record<string, string | number>), saved: monthly } })
-      .eq("id", t.id)
-      .eq("user_id", viewer.id);
-  }
+  const closed = await closeBillTodos(viewer.id, cost, { savedMonthlyCents: monthly });
   await new SupabaseEngineStore(viewer.id).audit(viewer.id, {
     actor: "user",
     event: "cost.changed",
@@ -131,26 +122,49 @@ export async function confirmChanged(input: { id: string; newAmountCents: number
     details: { name: cost.name, amountCents: monthly },
   });
   refresh();
-  return { ok: true };
+  return closed.ok ? { ok: true } : { ok: false, error: "failed" };
 }
 
 /** Closes a to-do that has no bill behind it, such as a cap on variable spending. */
 export async function completeTodo(id: string): Promise<SavingsResult> {
+  return closeTodo(id, "done");
+}
+
+/** The user won't do it after all. Its bill, if any, goes back to normal, and nothing counts as saved. */
+export async function dropTodo(id: string): Promise<SavingsResult> {
+  return closeTodo(id, "dropped");
+}
+
+async function closeTodo(id: string, outcome: "done" | "dropped"): Promise<SavingsResult> {
   const viewer = await requireViewer("/app");
   if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "invalid" };
   const admin = createAdminClient();
-  const { data, error } = await admin
+  const { data: todo } = await admin.from("agent_tasks").select("title_key, params").eq("id", id).eq("user_id", viewer.id).like("title_key", "cuts.%").neq("status", "done").maybeSingle();
+  // To-dos about a bill are finished on the bill, where the amount is known.
+  if (!todo || (outcome === "done" && todo.title_key !== "cuts.cap_discretionary")) return { ok: false, error: "invalid" };
+  const params = (todo.params ?? {}) as Record<string, string | number | boolean>;
+
+  if (outcome === "dropped") {
+    const supabase = await createClient();
+    const { data: bills, error } = await supabase.from("recurring_costs").select("id, name").eq("user_id", viewer.id).eq("status", "to_cancel");
+    if (error) return { ok: false, error: "failed" };
+    const bill = (bills ?? []).find((b) => isAboutBill(params, b));
+    if (bill) {
+      const { error: billErr } = await supabase.from("recurring_costs").update({ status: "active" }).eq("id", bill.id).eq("user_id", viewer.id).eq("status", "to_cancel");
+      if (billErr) return { ok: false, error: "failed" };
+    }
+  }
+  const { data: closed, error } = await admin
     .from("agent_tasks")
-    .update({ status: "done" })
+    .update({ status: "done", params: outcome === "dropped" ? { ...params, dropped: true } : params })
     .eq("id", id)
     .eq("user_id", viewer.id)
-    .in("title_key", ["cuts.cap_discretionary"])
     .neq("status", "done")
-    .select("title_key, params")
+    .select("id")
     .maybeSingle();
   if (error) return { ok: false, error: "failed" };
-  if (!data) return { ok: false, error: "invalid" };
-  await new SupabaseEngineStore(viewer.id).audit(viewer.id, { actor: "user", event: "todo.done", details: { task: data.title_key } });
+  if (!closed) return { ok: false, error: "invalid" };
+  await new SupabaseEngineStore(viewer.id).audit(viewer.id, { actor: "user", event: outcome === "dropped" ? "todo.dropped" : "todo.done", details: { task: todo.title_key } });
   refresh();
   return { ok: true };
 }

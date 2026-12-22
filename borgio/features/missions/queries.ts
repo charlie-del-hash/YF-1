@@ -6,10 +6,11 @@ import { ownData } from "@/lib/auth";
 export type MissionWithSteps = MissionRecord & { steps: StepRecord[]; approvals: ApprovalRecord[] };
 
 /** Reads go through the user's own client (RLS) and filter by owner too (D30). */
-export async function listMissions(opts: { limit?: number; kinds?: string[] } = {}): Promise<MissionWithSteps[]> {
+export async function listMissions(opts: { limit?: number; kinds?: string[]; statuses?: string[] } = {}): Promise<MissionWithSteps[]> {
   const { supabase, userId } = await ownData();
   let q = supabase.from("missions").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(opts.limit ?? 20);
   if (opts.kinds?.length) q = q.in("kind", opts.kinds);
+  if (opts.statuses?.length) q = q.in("status", opts.statuses);
   const { data: missions } = await q;
   if (!missions?.length) return [];
   const ids = missions.map((m) => m.id);

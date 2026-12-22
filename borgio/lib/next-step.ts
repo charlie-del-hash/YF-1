@@ -72,6 +72,7 @@ function unpausedStep(i: NextStepInput): NextStep {
     if (docs.length > 0) return { kind: "upload_document", doc: docs[0], missing: docs.length };
   }
   if (i.openTodos > 0) return { kind: "todos", count: i.openTodos };
-  if (!i.cutsReviewed) return { kind: i.hasSpendingData ? "cut_spending" : "add_costs" };
+  if (!i.hasSpendingData) return { kind: "add_costs" };
+  if (!i.cutsReviewed) return { kind: "cut_spending" };
   return { kind: "all_set" };
 }

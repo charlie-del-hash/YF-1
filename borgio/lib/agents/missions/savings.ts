@@ -85,7 +85,7 @@ export const cutSpending: MissionDef = {
             tasks: actions.map((a) => ({
               agent: "savings" as const,
               titleKey: `cuts.${str(a, "kind")}`,
-              params: asJson({ name: str(a, "costName") ?? "", amount: num(a, "monthlySavingCents") }),
+              params: asJson({ name: str(a, "costName") ?? "", amount: num(a, "monthlySavingCents"), ...(str(a, "costId") && { costId: str(a, "costId") }) }),
             })),
           },
         ];
@@ -147,7 +147,8 @@ export const emergencyFund: MissionDef = {
       kind: "approval",
       capability: "propose_actions",
       run: (ctx): StepOutcome => {
-        if (num(ctx.outputs.plan, "remainingCents") === 0) return { output: { skipped: true } };
+        // Nothing left to save, or nothing to save with: there's no plan to commit to.
+        if (num(ctx.outputs.plan, "remainingCents") === 0 || num(ctx.outputs.plan, "monthlyCents") === 0) return { output: { skipped: true } };
         return {
           output: {},
           approval: {

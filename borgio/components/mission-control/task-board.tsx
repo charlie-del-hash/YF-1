@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AgentAvatar } from "@/components/agents/agent-avatar";
-import { CompleteTodoButton } from "@/components/savings/savings-forms";
+import { TodoButtons } from "@/components/savings/savings-forms";
 import type { TaskRow } from "@/features/missions/queries";
 import { AGENTS, type AgentId } from "@/lib/agents/types";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
@@ -28,19 +28,17 @@ const COLUMNS: { status: TaskRow["status"]; label: (m: Messages) => string }[] =
 
 /** Spending cuts are carried out, and confirmed, on the Savings screen: those cards lead there. */
 function TaskBody({ task, children }: { task: TaskRow; children: React.ReactNode }) {
-  const row = "flex gap-2 p-2";
-  if (task.titleKey === "cuts.cap_discretionary") {
-    return (
-      <div className="space-y-2 p-2">
+  const open = task.status !== "done";
+  const hasBill = task.titleKey !== "cuts.cap_discretionary";
+  return (
+    <div className="space-y-1 p-2">
+      {open && hasBill ? (
+        <Link href="/app/savings" className="flex gap-2 rounded-md hover:bg-muted">{children}</Link>
+      ) : (
         <div className="flex gap-2">{children}</div>
-        {task.status !== "done" && <CompleteTodoButton id={task.id} />}
-      </div>
-    );
-  }
-  return task.titleKey.startsWith("cuts.") ? (
-    <Link href="/app/savings" className={`${row} rounded-md hover:bg-muted`}>{children}</Link>
-  ) : (
-    <div className={row}>{children}</div>
+      )}
+      {open && <TodoButtons id={task.id} canFinishHere={!hasBill} />}
+    </div>
   );
 }
 

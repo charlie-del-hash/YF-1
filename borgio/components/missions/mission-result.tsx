@@ -165,7 +165,7 @@ export function MissionResult({ kind, result, m, locale, brief = false }: { kind
           <Stat label={m.savings.target} value={eur(num(result, "targetCents"))} />
           <Stat label={m.savings.saved} value={eur(num(result, "savedCents"))} />
           <Stat label={m.savings.monthly} value={eur(num(result, "monthlyCents"))} />
-          <Stat label={m.savings.monthsLeft} value={String(num(result, "monthsToGoal"))} />
+          <Stat label={m.savings.monthsLeft} value={optNum(result, "monthsToGoal") === null ? "—" : String(num(result, "monthsToGoal"))} />
         </dl>
       );
     case "document_collection":

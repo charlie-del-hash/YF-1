@@ -50,6 +50,8 @@ describe("nextStep", () => {
 
   it("asks for spending data before looking for cuts in nothing", () => {
     expect(nextStep(base({ plan: "active", canUpload: false, hasSpendingData: false })).kind).toBe("add_costs");
+    // Even after a review that found nothing, because there was nothing to look at.
+    expect(nextStep(base({ plan: "active", canUpload: false, hasSpendingData: false, cutsReviewed: true })).kind).toBe("add_costs");
   });
 
   it("asks for data only when a calculation can't run without it", () => {
