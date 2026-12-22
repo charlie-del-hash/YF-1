@@ -21,7 +21,7 @@ test("public pages have no serious accessibility violations", async ({ page }) =
 test("app screens have no serious accessibility violations", async ({ page }) => {
   await startDemo(page);
   const found: string[] = [];
-  for (const path of ["/app", "/app/chat", "/app/passport", "/app/mortgage", "/app/savings", "/app/investments", "/app/insurance", "/app/connected-apps", "/app/settings"]) {
+  for (const path of ["/app", "/app/chat", "/app/passport", "/app/mortgage", "/app/savings", "/app/savings/import", "/app/investments", "/app/insurance", "/app/connected-apps", "/app/settings"]) {
     found.push(...(await scan(page, path)));
   }
   expect(found).toEqual([]);

@@ -272,6 +272,50 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D44. A bank statement is read on the user's device, and only confirmed bills are saved.**
+"Buscar en mi extracto" (Savings) reads the file in the browser, shows the
+bills it found, and saves the ones the user ticks. The file, its transactions
+and any message about it never go to the server, the error log or the AI, and
+nothing is kept on the device. An end-to-end test checks that between choosing
+the file and saving there isn't a single request that could carry it, and that
+saving sends the ticked bills and nothing else. So demo visitors can use it
+too: D27's ban is about storing real files.
+
+- *Any bank, not a list of banks.* `lib/statements/` recognises a file by its
+  first bytes and finds the table by its headings (date, description, amount).
+  It reads CSV, `.xlsx`, web pages saved as `.xls`, and Norma 43. The old
+  binary `.xls` and PDFs get an explanation of what to download instead.
+- *No new dependency.* An `.xlsx` is a zip of XML: the browser unpacks it
+  (`DecompressionStream`) and a small scanner reads it. The npm version of
+  SheetJS has unfixed vulnerabilities, and the main alternative had 20 releases
+  in 60 days. What a file unpacks to is limited while it's unpacked, whatever
+  size it claims, so a zip bomb stops early.
+- *Plain rules, no AI* (`recurring.ts`). A bill comes from one company at a
+  steady pace: every one, two, three, six or twelve months. What we don't know
+  must charge the same three times; a company we do know, twice. Shops people
+  buy from now and then (Renfe, PayPal) need more than that. Bills that have
+  stopped are left out, and so is the credit card's monthly total.
+- *A proposal, never a fact.* Transfers, things seen once and anything unclear
+  come unticked. Each bill already on the list hides only one, the closest in
+  money, so another service at the same price still shows up. If the list has a
+  bill of the same kind for other money, it asks whether it's the same one. Nothing is marked as verified: a
+  file can be edited.
+- *People have no name here.* A list of first names is never complete, so
+  nothing is shown that isn't known to be a company's: a company on our list,
+  the words before "SL" or "SA", or just the word that says what it is
+  ("Garaje", "Colegio"), without what comes around it. Anything else is shown as
+  what it is ("Transferencia que se repite"), unticked, for the user to name. So
+  are unions, parties and churches, which say something about someone. What can
+  still get through is someone whose first name isn't on our list, in two
+  places: a shop paid by card (unticked), and the registered name of an "SL".
+- *Not every file is an account.* A card's own statement, where purchases are
+  positive, is recognised and explained instead of being read as income.
+
+`test/statements/` has the same made-up six months in every format, made by
+`scripts/make-statement-fixtures.py` with openpyxl and LibreOffice. No real
+statement has been tried yet: the column names come from what other people have
+published about their banks.
+
 **D43. A cut counts once, and nobody is told to drop their insurance.**
 Approved cuts are added to the monthly surplus, which comes from the spending
 in the Passport. `lib/savings/approved-cuts.ts` works out how much, from the

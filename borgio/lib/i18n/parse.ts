@@ -3,7 +3,7 @@
  * "€220,000", "220k", "220 mil". Returns integer cents, or null.
  */
 
-function normaliseNumber(raw: string): number | null {
+export function normaliseNumber(raw: string): number | null {
   let s = raw.trim().replace(/\s/g, "");
   if (!s) return null;
   const lastComma = s.lastIndexOf(",");

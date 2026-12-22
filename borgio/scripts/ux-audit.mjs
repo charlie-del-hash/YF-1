@@ -29,6 +29,7 @@ const SCREENS = [
   ["passport", "/app/passport", ["[data-testid=passport-missing]", "[data-testid=documents-panel]"]],
   ["mortgage", "/app/mortgage", ["[data-testid=verdict]", "[data-testid=affordability-result]"]],
   ["savings", "/app/savings", ["[data-testid=start-cut_spending]", "[data-testid=quick-costs]"]],
+  ["import", "/app/savings/import", ["[data-testid=choose-statement]"]],
   ["more", "/app/more", ["main a"]],
   ["settings", "/app/settings", ["h1"]],
   ["insurance", "/app/insurance", ["h1"]],

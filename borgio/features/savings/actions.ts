@@ -4,13 +4,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireViewer } from "@/lib/auth";
 import { closeBillTodos, isAboutBill, spendingNow } from "@/features/savings/todos";
+import { COST_CATEGORIES } from "@/lib/savings/usual-bills";
 import { SupabaseEngineStore } from "@/lib/store/supabase";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type SavingsResult = { ok: true } | { ok: false; error: "invalid" | "failed" };
 
-const CATEGORIES = ["streaming", "music", "software", "gym", "telecom", "utilities", "insurance", "transport", "delivery", "shopping", "loan", "other"] as const;
 const cents = z.number().int().positive().max(1_000_000_000);
 
 function refresh() {
@@ -19,7 +19,7 @@ function refresh() {
 
 const costSchema = z.object({
   name: z.string().trim().min(1).max(80),
-  category: z.enum(CATEGORIES),
+  category: z.enum(COST_CATEGORIES),
   amountCents: cents,
   frequency: z.enum(["monthly", "yearly"]),
   essential: z.boolean(),
@@ -39,6 +39,22 @@ export async function addRecurringCost(input: z.input<typeof costSchema>): Promi
     essential: p.data.essential,
   });
   if (error) return { ok: false, error: "failed" };
+  refresh();
+  return { ok: true };
+}
+
+/** The bills someone confirmed from their statement (D44), all or none. The file itself never gets here. */
+export async function addRecurringCosts(input: z.input<typeof costSchema>[]): Promise<SavingsResult> {
+  const viewer = await requireViewer("/app/savings/import");
+  const p = z.array(costSchema).min(1).max(50).safeParse(input);
+  if (!p.success) return { ok: false, error: "invalid" };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("recurring_costs")
+    .insert(p.data.map((c) => ({ user_id: viewer.id, name: c.name, category: c.category, amount_cents: c.amountCents, frequency: c.frequency, essential: c.essential })));
+  if (error) return { ok: false, error: "failed" };
+  // They're saved by now: saying otherwise because the log failed would have them added twice.
+  await new SupabaseEngineStore(viewer.id).audit(viewer.id, { actor: "user", event: "costs.imported", details: { count: p.data.length } }).catch((e: unknown) => console.error("[audit] costs.imported", e instanceof Error ? e.message : ""));
   refresh();
   return { ok: true };
 }

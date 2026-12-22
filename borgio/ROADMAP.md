@@ -15,12 +15,20 @@ this file says what's next, so work can resume from here.
 | 6 | Second UX round: savings, connected apps, Passport rows, permissions, chat height, plain words (D42) | done, #27 |
 | 7 | Approved cuts counted once, safer proposals (D43) | done, #28 to #30 |
 
+**Bank statement import**, approved on 2026-12-22. The file is read on the
+user's device and only what they confirm is saved (D44).
+
+| # | Increment | Status |
+|---|---|---|
+| 8 | Find the bills in a statement, check them, save them | done, #32 |
+| 9 | Suggest monthly spending and income from the same file | |
+| 10 | Fix what the first real files show; old `.xls` if someone needs it | only if something comes up |
+
 **Each increment:** tests first, build, all checks, an independent review, PR,
 CI, merge, then a check on production. **Stop and ask** for anything that needs
 a schema change, a secret, or a pricing or legal decision.
 
-**Later, not in this run:** bank statement import (CSV/Excel), reading payslips
-and statements, SMTP and a domain, Turnstile, the legal pages' operator
+**Later, not in this run:** reading payslips and PDF statements, SMTP and a domain, Turnstile, the legal pages' operator
 details, the account-deletion test in production.
 
 **Known, not fixed yet:** someone who lowers their spending in the Passport
