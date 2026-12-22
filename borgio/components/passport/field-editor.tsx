@@ -13,12 +13,21 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-/** After adding a field its row moves to its section, and the button that had focus is gone: follow it there. */
-function focusMovedField(field: PassportFieldKey, tries = 40) {
-  const button = document.querySelector<HTMLElement>(`[data-testid="edit-${field}"][data-filled="true"]`);
-  if (button) button.focus();
-  else if (tries > 0) window.setTimeout(() => focusMovedField(field, tries - 1), 50);
+/**
+ * After adding a field its row moves, and the button that had focus is gone.
+ * In the list of what a mortgage still needs, go on to the next one;
+ * otherwise follow the field to its section.
+ */
+function focusAfterAdding(field: PassportFieldKey, fromMissing: boolean, tries = 40) {
+  const moved = document.querySelector<HTMLElement>(`[data-testid="edit-${field}"][data-filled="true"]`);
+  if (!moved) {
+    if (tries > 0) window.setTimeout(() => focusAfterAdding(field, fromMissing, tries - 1), 50);
+    return;
+  }
+  const next = fromMissing ? document.querySelector<HTMLElement>(`${MISSING} [data-filled="false"]`) : null;
+  (next ?? moved).focus();
 }
+const MISSING = '[data-testid="passport-missing"]';
 
 export function FieldEditor({ field, current, display, describedBy }: { field: PassportFieldKey; current?: FieldValue; display: string; describedBy?: string }) {
   const { m } = useI18n();
@@ -43,9 +52,10 @@ export function FieldEditor({ field, current, display, describedBy }: { field: P
       try {
         const r = await updatePassportField({ key: field, value });
         if (!r.ok) return setError(true);
+        const fromMissing = document.querySelector(`${MISSING} [data-testid="edit-${field}"]`) !== null;
         setOpen(false);
         router.refresh();
-        if (current === undefined) focusMovedField(field);
+        if (current === undefined) focusAfterAdding(field, fromMissing);
       } catch {
         setError(true);
       }

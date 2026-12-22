@@ -2,6 +2,7 @@ import type { JsonObject } from "@/lib/agents/types";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/types";
 import { formatEUR } from "@/lib/i18n/format";
+import { planTaskText } from "@/lib/plan/text";
 
 export type AuditRow = {
   id: number;
@@ -31,6 +32,7 @@ export function auditLine(row: AuditRow, m: Messages, locale: Locale, missionKin
   if (typeof d.field === "string") vars.field = lookup(m, `fields.${d.field}`);
   if (typeof d.doc === "string") vars.doc = lookup(m, `docTypes.${d.doc}`);
   if (typeof d.name === "string") vars.name = d.name;
+  if (typeof d.task === "string" && d.task.startsWith("plan.")) vars.task = planTaskText(d.task.slice(5), d, m, locale);
   if (typeof d.amountCents === "number") vars.amount = formatEUR(d.amountCents, locale);
   return fmt(template, vars);
 }

@@ -5,17 +5,7 @@ import type { JsonObject, MissionKind } from "@/lib/agents/types";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
 import { formatEUR, formatPercent } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/types";
-
-export function planTaskText(task: JsonObject, m: Messages, locale: Locale): string {
-  const params = (task.params as JsonObject | undefined) ?? {};
-  const vars: Record<string, string | number> = {};
-  for (const [k, v] of Object.entries(params)) {
-    if (k === "amount" || k === "price") vars[k] = formatEUR(Number(v), locale);
-    else if (k === "doc") vars[k] = lookup(m, `docTypes.${String(v)}`);
-    else vars[k] = typeof v === "number" ? v : String(v);
-  }
-  return fmt(lookup(m, `plan.${str(task, "key")}`), vars);
-}
+import { outOfReachText, planTaskText } from "@/lib/plan/text";
 
 export function PlanWeeks({ plan, m, locale }: { plan: JsonObject; m: Messages; locale: Locale }) {
   return (
@@ -31,9 +21,9 @@ export function PlanWeeks({ plan, m, locale }: { plan: JsonObject; m: Messages; 
                 return (
                   <li key={i} className="flex items-start gap-2 text-sm">
                     <Badge variant={str(task, "owner") === "you" ? "outline" : "secondary"} className="mt-0.5">
-                      {str(task, "owner") === "you" ? m.plan.owner_you : m.plan.owner_agent}
+                      {str(task, "owner") === "you" ? m.plan.owner_you : str(task, "agent") ? lookup(m, `agents.${str(task, "agent")}.name`) : m.plan.owner_agent}
                     </Badge>
-                    <span>{planTaskText(task, m, locale)}</span>
+                    <span>{planTaskText(str(task, "key") ?? "", (task.params as JsonObject | undefined) ?? {}, m, locale)}</span>
                   </li>
                 );
               })}
@@ -108,7 +98,14 @@ export function MissionResult({ kind, result, m, locale, brief = false }: { kind
       return (
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Stat label={fmt(m.mortgage.deposit, { pct: "20 %" })} value={eur(num(result, "depositCents"))} />
-          <Stat label={m.mortgage.purchaseCosts} value={eur(num(result, "costsCents"))} />
+          {optNum(result, "taxCents") === null ? (
+            <Stat label={m.mortgage.purchaseCosts} value={eur(num(result, "costsCents"))} />
+          ) : (
+            <>
+              <Stat label={m.mortgage.tax} value={eur(num(result, "taxCents"))} />
+              <Stat label={m.mortgage.otherCosts} value={eur(num(result, "otherCostsCents"))} />
+            </>
+          )}
           <Stat label={m.mortgage.cashNeeded} value={eur(num(result, "cashNeededCents"))} />
           <Stat label={m.mortgage.gap} value={eur(num(result, "cashGapCents"))} />
         </dl>
@@ -116,6 +113,7 @@ export function MissionResult({ kind, result, m, locale, brief = false }: { kind
     case "mortgage_readiness":
     case "mortgage_ready_90": {
       const plan = (result.plan as JsonObject | null) ?? null;
+      const short = plan && outOfReachText(plan, m);
       return (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -130,11 +128,13 @@ export function MissionResult({ kind, result, m, locale, brief = false }: { kind
                   <Badge variant={str(gap, "severity") === "blocker" ? "destructive" : "warning"}>
                     {lookup(m, `gapKinds.${str(gap, "kind")}`)}
                     {optNum(gap, "amountCents") ? ` · ${eur(num(gap, "amountCents"))}` : ""}
+                    {optNum(gap, "months") ? ` · ${num(gap, "months") === 1 ? m.missionUi.monthsLeftOne : fmt(m.missionUi.monthsLeft, { months: num(gap, "months") })}` : ""}
                   </Badge>
                 </li>
               );
             })}
           </ul>
+          {short && <p className="text-sm">{short.text}</p>}
           {plan && !brief && <PlanWeeks plan={plan} m={m} locale={locale} />}
         </div>
       );

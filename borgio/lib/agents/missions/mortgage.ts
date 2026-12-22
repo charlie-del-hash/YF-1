@@ -3,11 +3,12 @@
  * "Am I ready for a mortgage?" and the flagship "Mortgage-ready in 90 days".
  */
 import { affordability, assessPurchase } from "../../calculators/affordability";
-import { purchaseCash } from "../../calculators/mortgage";
+import { purchaseCash, type PurchaseCash } from "../../calculators/mortgage";
 import { mortgageReadiness, ninetyDayPlan, requiredDocuments, type Readiness } from "../../calculators/readiness";
 import { findSpendingCuts } from "../../calculators/savings";
 import { numberField, stringField } from "../../passport/fields";
-import type { Evidence, JsonObject, MissionDef, StepContext, StepDef, StepOutcome } from "../types";
+import { todayMadrid } from "../../i18n/format";
+import type { AgentId, Evidence, JsonObject, MissionDef, StepContext, StepDef, StepOutcome } from "../types";
 import { arr, asJson, emergencyReserve, gatherFinancials, needsData, num, optNum, str } from "./shared";
 
 const gatherStep: StepDef = {
@@ -15,11 +16,23 @@ const gatherStep: StepDef = {
   agent: "passport",
   kind: "gather",
   capability: "read_passport",
-  run: (ctx): StepOutcome => gatherFinancials(ctx),
+  run: (ctx): StepOutcome => gatherFinancials(ctx, undefined, ["personal.region"]),
 };
 
-const assumptionEvidence = (ctx: StepContext, keys: (keyof StepContext["assumptions"])[]): Evidence[] =>
+type RateKey = Exclude<keyof StepContext["assumptions"], "region">;
+const assumptionEvidence = (ctx: StepContext, keys: RateKey[]): Evidence[] =>
   keys.map((k) => ({ kind: "assumption", key: k, value: ctx.assumptions[k] }));
+
+/** What the cash is made of: the region's tax and the other fees, or a flat share when the region isn't known. */
+function cashEvidence(ctx: StepContext, cash: Pick<PurchaseCash, "taxCents" | "otherCostsCents"> | null): Evidence[] {
+  const { region } = ctx.assumptions;
+  if (!cash || !region || cash.taxCents === null || cash.otherCostsCents === null) return assumptionEvidence(ctx, ["maxLtv", "purchaseCostsRate"]);
+  return [
+    ...assumptionEvidence(ctx, ["maxLtv"]),
+    { kind: "purchase_tax", region, amountCents: cash.taxCents },
+    { kind: "other_costs", amountCents: cash.otherCostsCents },
+  ];
+}
 
 function targetPrice(ctx: StepContext): number | null {
   const fromInput = optNum(ctx.inputs, "priceCents");
@@ -87,7 +100,7 @@ export const homeAffordability: MissionDef = {
         const gap = Math.max(0, cash.cashNeededCents - num(ctx.outputs.gather, "availableCents"));
         return {
           output: asJson({ ...cash, cashGapCents: gap }),
-          evidence: [{ kind: "calculator", name: "purchaseCash" }, ...assumptionEvidence(ctx, ["maxLtv", "purchaseCostsRate"])],
+          evidence: [{ kind: "calculator", name: "purchaseCash" }, ...cashEvidence(ctx, cash)],
         };
       },
     },
@@ -141,6 +154,9 @@ export const homeAffordability: MissionDef = {
       priceCents: num(ctx.outputs.cash, "priceCents"),
       depositCents: num(ctx.outputs.cash, "depositCents"),
       costsCents: num(ctx.outputs.cash, "costsCents"),
+      taxCents: optNum(ctx.outputs.cash, "taxCents"),
+      otherCostsCents: optNum(ctx.outputs.cash, "otherCostsCents"),
+      region: ctx.assumptions.region,
       cashNeededCents: num(ctx.outputs.cash, "cashNeededCents"),
       cashGapCents: num(ctx.outputs.cash, "cashGapCents"),
       availableSavingsCents: num(ctx.outputs.gather, "availableCents"),
@@ -170,11 +186,12 @@ export const depositNeeded: MissionDef = {
         return {
           output: asJson({
             ...cash,
+            region: ctx.assumptions.region,
             availableSavingsCents: available,
             cashGapCents: gap,
             monthsToClose: gap === 0 ? 0 : surplus > 0 ? Math.ceil(gap / surplus) : null,
           }),
-          evidence: [{ kind: "calculator", name: "purchaseCash" }, ...assumptionEvidence(ctx, ["maxLtv", "purchaseCostsRate"])],
+          evidence: [{ kind: "calculator", name: "purchaseCash" }, ...cashEvidence(ctx, cash)],
         };
       },
     },
@@ -219,6 +236,15 @@ export const mortgageReadinessMission: MissionDef = {
   },
 };
 
+function buildPlan(ctx: StepContext): JsonObject {
+  return asJson(
+    ninetyDayPlan(readinessFor(ctx, targetPrice(ctx)), {
+      cutsMonthlyCents: ctx.data.approvedCutsMonthlyCents,
+      potentialCutsMonthlyCents: num(ctx.outputs.capacity, "potentialCutsMonthlyCents"),
+    }),
+  );
+}
+
 export const mortgageReady90: MissionDef = {
   kind: "mortgage_ready_90",
   steps: [
@@ -250,7 +276,7 @@ export const mortgageReady90: MissionDef = {
             stressDebtToIncome: r.assessment?.stress.debtToIncome ?? null,
             monthlyPaymentCents: r.assessment?.monthlyPaymentCents ?? null,
           }),
-          evidence: [{ kind: "calculator", name: "mortgageReadiness" }, ...assumptionEvidence(ctx, ["maxLtv", "purchaseCostsRate", "fixedRate"])],
+          evidence: [{ kind: "calculator", name: "mortgageReadiness" }, ...cashEvidence(ctx, r.assessment), ...assumptionEvidence(ctx, ["fixedRate"])],
         };
       },
     },
@@ -285,9 +311,7 @@ export const mortgageReady90: MissionDef = {
       kind: "plan",
       capability: "read_passport",
       run: (ctx): StepOutcome => {
-        const r = readinessFor(ctx, targetPrice(ctx));
-        const plan = ninetyDayPlan(r, { cutsMonthlyCents: ctx.data.approvedCutsMonthlyCents });
-        return { output: asJson(plan), evidence: [{ kind: "calculator", name: "ninetyDayPlan" }] };
+        return { output: buildPlan(ctx), evidence: [{ kind: "calculator", name: "ninetyDayPlan" }] };
       },
     },
     {
@@ -314,18 +338,31 @@ export const mortgageReady90: MissionDef = {
       capability: null,
       run: (ctx): StepOutcome => {
         if (str(ctx.outputs.activate, "decision") !== "approved") return { output: { activated: false } };
-        const tasks = arr(ctx.outputs.plan, "weeks").flatMap((w) => {
+        // Everyone's tasks, the user's included: the plan view follows them all (D39).
+        // A plan prepared before 2026-12-22 could ask for more than the user earns: work it out again.
+        const rebuilt = "monthlyTransferCents" in (ctx.outputs.plan ?? {}) ? null : buildPlan(ctx);
+        const plan = rebuilt ?? ctx.outputs.plan;
+        const tasks = arr(plan, "weeks").flatMap((w) => {
           const week = w as JsonObject;
           return arr(week, "tasks")
             .map((t) => t as JsonObject)
-            .filter((t) => str(t, "owner") === "agent")
             .map((t) => ({
-              agent: (str(t, "agent") ?? "mortgage") as "mortgage",
+              agent: (str(t, "agent") ?? "coordinator") as AgentId,
               titleKey: `plan.${str(t, "key")}`,
-              params: { ...((t.params as JsonObject | undefined) ?? {}), week: num(week, "week") },
+              params: { ...((t.params as JsonObject | undefined) ?? {}), week: num(week, "week"), owner: str(t, "owner") === "you" ? "you" : "agent" },
             }));
-        });
-        return { output: { activated: true, tasks: tasks.length }, effects: [{ type: "create_tasks", tasks }] };
+        }).map((t, order) => ({ ...t, params: { ...t.params, order } }));
+        return {
+          output: {
+            activated: true,
+            tasks: tasks.length,
+            ...(rebuilt && { plan: rebuilt }),
+            startedOn: todayMadrid(ctx.now),
+            // What later savings checks compare against.
+            startingSavingsCents: num(ctx.outputs.gather, "liquidCents"),
+          },
+          effects: [{ type: "create_tasks", tasks }],
+        };
       },
     },
   ],
@@ -336,8 +373,10 @@ export const mortgageReady90: MissionDef = {
       status: "ok",
       ...ctx.outputs.assess,
       ...ctx.outputs.capacity,
-      plan: ctx.outputs.plan ?? null,
+      plan: ctx.outputs.tasks?.plan ?? ctx.outputs.plan ?? null,
       activated: ctx.outputs.tasks?.activated === true,
+      startedOn: str(ctx.outputs.tasks, "startedOn"),
+      startingSavingsCents: optNum(ctx.outputs.tasks, "startingSavingsCents"),
       missingDocs: arr(ctx.outputs.docs, "missing"),
     });
   },

@@ -34,8 +34,12 @@ export function evidenceLine(e: Evidence, m: Messages, locale: Locale): string {
       return fmt(m.evidence.calculator, { name: e.name });
     case "assumption": {
       const isAge = e.key === "maxAgeAtEnd" || e.key === "defaultTermYears";
-      return fmt(m.evidence.assumption, { key: e.key, value: isAge ? String(e.value) : formatPercent(e.value, locale, 2) });
+      return fmt(m.evidence.assumption, { name: lookup(m, `evidence.assumptions.${e.key}`), value: isAge ? String(e.value) : formatPercent(e.value, locale, 2) });
     }
+    case "purchase_tax":
+      return fmt(m.evidence.purchaseTax, { region: lookup(m, `options.${e.region}`), amount: formatEUR(e.amountCents, locale) });
+    case "other_costs":
+      return fmt(m.evidence.otherCosts, { amount: formatEUR(e.amountCents, locale) });
     case "document":
       return fmt(e.present ? m.evidence.documentPresent : m.evidence.documentMissing, { doc: lookup(m, `docTypes.${e.docType}`) });
     case "recurring_cost":
@@ -81,6 +85,7 @@ export function stepSummary(step: StepRecord, m: Messages, locale: Locale): stri
       if (!("weeks" in o)) return savingsPlanSummary(o, m, locale);
       const weeks = arr(o, "weeks").length;
       const monthly = num(o, "monthlySavingNeededCents");
+      if (o.reachable === false) return fmt(s.planNoGap, { weeks });
       return monthly > 0 ? fmt(s.plan, { weeks, monthly: eur(monthly) }) : fmt(s.planNoGap, { weeks });
     }
     case "route":

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { luciaPassportAsOf } from "@/lib/demo/lucia";
 import { nextStep, type NextStepInput } from "./next-step";
+import type { PlanItem } from "./plan/state";
 
 const passport = () => luciaPassportAsOf(new Date("2026-12-19T12:00:00Z"));
 const base = (over: Partial<NextStepInput> = {}): NextStepInput => ({
@@ -14,6 +15,9 @@ const base = (over: Partial<NextStepInput> = {}): NextStepInput => ({
   openTodos: 0,
   hasSpendingData: true,
   plan: "none",
+  planTasks: [],
+  waitingTasks: [],
+  skippedDocs: [],
   cutsReviewed: false,
   ...over,
 });
@@ -73,6 +77,14 @@ describe("nextStep", () => {
     expect(nextStep(base({ plan: "declined" })).kind).toBe("upload_document");
   });
 
+  it("puts this week's plan task before documents and cuts, and says how many follow", () => {
+    const task = (key: string): PlanItem => ({ id: key, key, titleKey: `plan.${key}`, agent: "passport", owner: "you", week: 1, params: {}, state: "now", byData: false, tickable: true, result: null, waiting: false });
+    const step = nextStep(base({ plan: "active", planTasks: [task("confirmPassport"), task("requestCirbe")] }));
+    expect(step).toMatchObject({ kind: "plan_task", task: { key: "confirmPassport" }, more: 1 });
+    // Agents don't do these, so a pause doesn't hide them.
+    expect(nextStep(base({ plan: "active", paused: true, planTasks: [task("requestCirbe")] })).kind).toBe("plan_task");
+  });
+
   it("asks for the first missing document, and never asks demo visitors", () => {
     expect(nextStep(base({ plan: "active", documentTypes: ["id_document"] }))).toEqual({ kind: "upload_document", doc: "payslip", missing: 4 });
     expect(nextStep(base({ plan: "active", canUpload: false })).kind).toBe("cut_spending");
@@ -83,5 +95,33 @@ describe("nextStep", () => {
     p["goals.home_intent"] = { ...p["goals.home_intent"]!, value: "none" };
     expect(nextStep(base({ passport: p })).kind).toBe("cut_spending");
     expect(nextStep(base({ passport: p, cutsReviewed: true })).kind).toBe("all_set");
+  });
+
+  it("doesn't chase plan tasks once someone no longer wants to buy", () => {
+    const p = passport();
+    p["goals.home_intent"] = { ...p["goals.home_intent"]!, value: "none" };
+    const task = { id: "t", key: "requestCirbe", state: "late" } as PlanItem;
+    expect(nextStep(base({ plan: "active", planTasks: [task] })).kind).toBe("plan_task");
+    expect(nextStep(base({ plan: "active", planTasks: [task], passport: p })).kind).toBe("cut_spending");
+  });
+
+  it("closes a finished plan and offers a new one, until the user turns it down", () => {
+    expect(nextStep(base({ plan: "finished" }))).toEqual({ kind: "plan_finished" });
+    expect(nextStep(base({ plan: "finished", paused: true }))).toEqual({ kind: "resume" });
+    expect(nextStep(base({ plan: "declined", canUpload: false })).kind).toBe("cut_spending");
+  });
+
+  it("doesn't bring back on home an upload the user skipped in the plan", () => {
+    const all = { plan: "active" as const, documentTypes: ["payslip" as const, "tax_return" as const, "work_history" as const] };
+    expect(nextStep(base(all))).toEqual({ kind: "upload_document", doc: "id_document", missing: 2 });
+    expect(nextStep(base({ ...all, skippedDocs: ["id_document"] }))).toEqual({ kind: "upload_document", doc: "bank_statement", missing: 1 });
+    expect(nextStep(base({ ...all, skippedDocs: ["id_document", "bank_statement"] })).kind).toBe("cut_spending");
+  });
+
+  it("asks for what an agent needs once the user's own tasks are done", () => {
+    const waiting = { id: "w", key: "checkSavings", state: "now", waiting: true, result: { outcome: "need_savings", need: "savings" } } as unknown as PlanItem;
+    const mine = { id: "t", key: "requestCirbe", state: "now" } as PlanItem;
+    expect(nextStep(base({ plan: "active", planTasks: [mine], waitingTasks: [waiting] })).kind).toBe("plan_task");
+    expect(nextStep(base({ plan: "active", waitingTasks: [waiting] }))).toEqual({ kind: "agent_waiting", task: waiting, need: "savings" });
   });
 });

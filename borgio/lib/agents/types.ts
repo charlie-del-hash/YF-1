@@ -57,6 +57,9 @@ export type Evidence =
   | { kind: "missing_field"; field: PassportFieldKey }
   | { kind: "calculator"; name: string }
   | { kind: "assumption"; key: keyof MortgageAssumptions | string; value: number }
+  /** Purchase costs for the region: the transfer tax, and our estimate for the other fees. */
+  | { kind: "purchase_tax"; region: string; amountCents: number }
+  | { kind: "other_costs"; amountCents: number }
   | { kind: "document"; docType: DocType; present: boolean }
   | { kind: "recurring_cost"; name: string; amountCents: number; frequency: "monthly" | "yearly" };
 
@@ -117,7 +120,9 @@ export type ChatCard =
   | { type: "mission"; missionId: string; kind: MissionKind }
   | { type: "approval"; approvalId: string; missionId: string; action: ApprovalAction }
   | { type: "documents"; missing: DocType[] }
-  | { type: "suggestions"; prompts: string[] };
+  | { type: "suggestions"; prompts: string[] }
+  /** A button to one of the app's own screens. */
+  | { type: "open"; screen: "home" | "plan" };
 
 export type GoalRecord = {
   id: string;

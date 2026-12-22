@@ -8,6 +8,8 @@ export const LLM_INTENTS = [
   "emergency_fund",
   "documents",
   "approvals",
+  "next_step",
+  "progress",
   "greeting",
   "unknown",
 ] as const;

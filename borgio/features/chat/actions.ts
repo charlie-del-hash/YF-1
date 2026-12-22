@@ -9,6 +9,7 @@ import { classifyWithLlm, llmConfigured } from "@/lib/llm/anthropic";
 import { logServerError } from "@/lib/ops";
 import { rateLimit } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
+import { loadStatus } from "@/features/home/queries";
 import { pendingApprovals } from "@/features/missions/queries";
 
 export type ChatResult = { ok: true } | { ok: false; error: "invalid" | "rate_limited" | "failed" };
@@ -30,6 +31,10 @@ export async function sendChatMessage(raw: string): Promise<ChatResult> {
       source: "chat",
       classifyWithLlm: llmConfigured() ? classifyWithLlm : undefined,
       pendingApprovals: async () => (await pendingApprovals()).map((a) => ({ id: a.id, missionId: a.missionId, action: a.action })),
+      status: async () => {
+        const s = await loadStatus();
+        return { step: s.step, targetPriceCents: s.targetPriceCents, plan: s.plan?.view ?? null };
+      },
     });
   } catch (err) {
     await logServerError("action", "/app/chat", err);

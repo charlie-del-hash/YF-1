@@ -51,7 +51,7 @@ const CORE_FIELDS: PassportFieldKey[] = [
  * each with its provenance as evidence. Stops the mission when the essentials
  * are missing, rather than guessing.
  */
-export function gatherFinancials(ctx: StepContext, required: PassportFieldKey[] = CORE_FIELDS): StepOutcome {
+export function gatherFinancials(ctx: StepContext, required: PassportFieldKey[] = CORE_FIELDS, also: PassportFieldKey[] = []): StepOutcome {
   const d = ctx.data;
   const fields: PassportFieldKey[] = [
     ...new Set<PassportFieldKey>([
@@ -62,6 +62,7 @@ export function gatherFinancials(ctx: StepContext, required: PassportFieldKey[] 
       "expenses.essential_monthly",
       "expenses.discretionary_monthly",
       "personal.age",
+      ...also,
     ]),
   ];
   const evidence = fields.map((f) => fieldEvidence(d, f));

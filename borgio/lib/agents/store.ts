@@ -29,6 +29,9 @@ export type NewStep = { idx: number; key: string; agent: AgentId; kind: StepKind
 export type MissionPatch = Partial<Pick<MissionRecord, "status" | "result" | "completedAt">>;
 export type StepPatch = Partial<Pick<StepRecord, "status" | "output" | "evidence" | "startedAt" | "finishedAt">>;
 
+/** A task from an approved plan (`plan.*`), the user's or an agent's. */
+export type PlanTaskRecord = { id: string; titleKey: string; agent: AgentId; status: TaskStatus; params: JsonObject; updatedAt: string };
+
 export interface EngineStore {
   loadData(userId: string): Promise<EngineData>;
 
@@ -57,8 +60,14 @@ export interface EngineStore {
   upsertStepTask(userId: string, step: StepRecord, status: TaskStatus, titleKey: string): Promise<void>;
   insertTasks(userId: string, missionId: string, tasks: { agent: AgentId; titleKey: string; params?: JsonObject }[]): Promise<void>;
 
+  listPlanTasks(userId: string, missionId: string): Promise<PlanTaskRecord[]>;
+  /** Writes only if nobody has changed the task since it was read. Returns it as written, or null. */
+  updatePlanTask(userId: string, seen: PlanTaskRecord, patch: { status: TaskStatus; params: JsonObject }): Promise<PlanTaskRecord | null>;
+
   audit(userId: string, entry: AuditEntry): Promise<void>;
   postChat(userId: string, msg: { agent: AgentId; body: string; card: ChatCard | null; missionId: string | null }): Promise<void>;
+  /** Posts a message that must appear only once, whoever tries again. False if it was already there. */
+  postChatOnce(userId: string, key: string, msg: { agent: AgentId; body: string; card: ChatCard | null; missionId: string | null }): Promise<boolean>;
 
   setRecurringCostStatus(userId: string, costIds: string[], status: "to_cancel"): Promise<void>;
   upsertGoal(userId: string, goal: Omit<GoalRecord, "id" | "savedCents">): Promise<void>;

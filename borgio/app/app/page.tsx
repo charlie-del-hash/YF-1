@@ -12,18 +12,19 @@ import { StartMissionButton } from "@/components/missions/start-mission-button";
 import { PageContainer } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { latestOutcomes, listAudit, listMissions, listTodos, pendingApprovals } from "@/features/missions/queries";
+import { listAudit, listMissions } from "@/features/missions/queries";
 import { valueMetrics } from "@/features/missions/value";
-import { getDocuments, getPassport } from "@/features/passport/queries";
-import { getRecurringCosts } from "@/features/savings/queries";
+import { loadStatus } from "@/features/home/queries";
+import { TaskUndo } from "@/components/plan/next-task";
+import { PlanRunner } from "@/components/plan/plan-runner";
 import { MissionResult } from "@/components/missions/mission-result";
+import { Progress } from "@/components/ui/progress";
+import { PLAN_WEEKS, planPercent } from "@/lib/plan/state";
 import { requireOnboardedViewer } from "@/lib/auth";
 import { fmt, lookup } from "@/lib/i18n";
 import { formatDate, formatEUR, formatNumber } from "@/lib/i18n/format";
 import { getI18n } from "@/lib/i18n/server";
 import { provisionalResult } from "@/lib/missions/preview";
-import { nextStep } from "@/lib/next-step";
-import { numberField } from "@/lib/passport/fields";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { m } = await getI18n();
@@ -49,37 +50,12 @@ function Stat({ label, value, hint, testId }: { label: string; value: string; hi
  */
 export default async function MissionControlPage() {
   const viewer = await requireOnboardedViewer("/app");
-  const [{ m, locale }, passport, documents, active, recent, approvals, tasks, audit, outcomes, costs] = await Promise.all([
-    getI18n(),
-    getPassport(viewer.id),
-    getDocuments(),
-    listMissions({ statuses: ["running", "waiting_approval", "blocked"], limit: 20 }),
-    listMissions({ statuses: ["completed", "failed"], limit: 3 }),
-    pendingApprovals(),
-    listTodos(),
-    listAudit({ limit: 5 }),
-    latestOutcomes(),
-    getRecurringCosts(),
-  ]);
-  const value = await valueMetrics(passport);
+  const [{ m, locale }, status, recent, audit] = await Promise.all([getI18n(), loadStatus(), listMissions({ statuses: ["completed", "failed"], limit: 3 }), listAudit({ limit: 5 })]);
+  const { step, active, approvals, todos, plan, runningPlan, targetPriceCents } = status;
+  const value = await valueMetrics(status.passport);
   const mc = m.missionControl;
   const missionById = new Map(active.map((x) => [x.id, x]));
-  const inStatus = (status: string) => active.filter((x) => x.status === status).map((x) => ({ id: x.id, kind: x.kind }));
-  const openTodos = tasks.filter((t) => t.status !== "done").length;
-
-  const step = nextStep({
-    passport,
-    documentTypes: documents.map((d) => d.docType),
-    canUpload: !viewer.isAnonymous,
-    paused: viewer.agentsPaused,
-    pendingApprovals: approvals.length,
-    working: inStatus("running"),
-    blocked: inStatus("blocked"),
-    openTodos,
-    hasSpendingData: costs.length > 0 || (numberField(passport, "expenses.discretionary_monthly") ?? 0) > 0,
-    ...outcomes,
-  });
-  const targetPrice = numberField(passport, "goals.target_home_price");
+  const openTodos = todos.filter((t) => t.status !== "done").length;
   const others = [
     { kind: "mortgage_ready_90", label: m.missionKinds.mortgage_ready_90 },
     { kind: "mortgage_readiness", label: m.missionKinds.mortgage_readiness },
@@ -87,13 +63,15 @@ export default async function MissionControlPage() {
     { kind: "emergency_fund", label: mc.startEmergency, inputs: { targetCents: 1_000_000 } },
     { kind: "document_collection", label: mc.startDocuments },
   ] as const;
-  const proposed = step.kind === "start_plan" ? "mortgage_ready_90" : step.kind === "cut_spending" ? "cut_spending" : null;
-  const busyKinds = new Set<string>(active.map((x) => x.kind));
+  const proposed = step.kind === "start_plan" || step.kind === "plan_finished" ? "mortgage_ready_90" : step.kind === "cut_spending" ? "cut_spending" : null;
+  // A running plan is followed, not started again.
+  const busyKinds = new Set<string>([...active.map((x) => x.kind), ...(runningPlan ? ["mortgage_ready_90"] : [])]);
   const hasValue = value.foundMonthlyCents > 0 || value.missionsCompleted > 0;
 
   return (
     <PageContainer>
       <RealtimeRefresh userId={viewer.id} />
+      <PlanRunner due={plan?.view.agentsDue ?? false} paused={viewer.agentsPaused} />
       <h1 className="text-2xl font-semibold tracking-tight">
         {viewer.displayName ? fmt(mc.greeting, { name: viewer.displayName.split(" ")[0] }) : mc.greetingAnon}
       </h1>
@@ -138,7 +116,9 @@ export default async function MissionControlPage() {
               </ul>
             </section>
           ) : (
-            <NextStepCard step={step} targetPriceCents={targetPrice} m={m} locale={locale} />
+            <TaskUndo>
+              <NextStepCard step={step} targetPriceCents={targetPriceCents} m={m} locale={locale} />
+            </TaskUndo>
           )}
           </div>
 
@@ -150,6 +130,17 @@ export default async function MissionControlPage() {
             <MessageCircle aria-hidden className="size-5 text-primary" />
             {mc.askPlaceholder}
           </Link>
+
+          {runningPlan && (
+            <Link href="/app/mortgage" className="block space-y-2 rounded-xl border bg-card p-4 shadow-sm hover:border-primary/40" data-testid="plan-status">
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold">{m.mortgage.planTitle}</span>
+                <span className="text-sm text-muted-foreground">{fmt(m.planView.weekShort, { n: runningPlan.week, total: PLAN_WEEKS })}</span>
+              </span>
+              <Progress value={planPercent(runningPlan)} aria-hidden />
+              <span className="block text-sm text-muted-foreground">{fmt(m.planView.progress, { done: runningPlan.done, total: runningPlan.total })}</span>
+            </Link>
+          )}
 
           {active.length > 0 && (
             <section aria-labelledby="missions-title" className="space-y-2">
@@ -195,7 +186,7 @@ export default async function MissionControlPage() {
           {openTodos > 0 && (
             <section aria-labelledby="board-title" className="space-y-2">
               <h2 id="board-title" className="text-lg font-semibold">{mc.boardTitle}</h2>
-              <TaskBoard tasks={tasks} m={m} locale={locale} />
+              <TaskBoard tasks={todos} m={m} locale={locale} />
             </section>
           )}
         </div>

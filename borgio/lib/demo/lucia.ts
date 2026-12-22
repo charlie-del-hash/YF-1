@@ -7,9 +7,11 @@
  * into the rows of each anonymous demo visitor. Engine tests use it directly.
  *
  * The numbers are chosen so the story works: a €220,000 home in Madrid needs
- * €66,000 in cash (20% deposit + ~10% costs). Lucía has €64,500 put aside for
- * it, so she is €1,500 short. Her normal surplus (€360/month) does not close
- * that in 90 days; after the "Cut €200/month" mission it does.
+ * €59,400 in cash (20% deposit, Madrid's 6% transfer tax and €2,200 of other
+ * costs). Lucía has €57,900 put aside for it, so she is €1,500 short. Her
+ * normal surplus (€360/month) does not close that in 90 days; after the "Cut
+ * €200/month" mission it does. She is 41, so that no reduced rate for young
+ * buyers would change the figure.
  */
 
 import type { PassportFieldKey, PassportFieldRecord } from "../passport/fields";
@@ -18,10 +20,10 @@ const e = (euros: number) => Math.round(euros * 100);
 
 type TemplateField = Omit<PassportFieldRecord, "as_of"> & { as_of_days_ago: number };
 
-export const DEMO_TEMPLATE_VERSION = 1;
+export const DEMO_TEMPLATE_VERSION = 2;
 
 export const LUCIA_PASSPORT: Partial<Record<PassportFieldKey, TemplateField>> = {
-  "personal.age": { value: 34, source: "demo", confidence: "self_reported", as_of_days_ago: 40 },
+  "personal.age": { value: 41, source: "demo", confidence: "self_reported", as_of_days_ago: 40 },
   "personal.region": { value: "madrid", source: "demo", confidence: "self_reported", as_of_days_ago: 40 },
   "personal.household_size": { value: 1, source: "demo", confidence: "self_reported", as_of_days_ago: 40 },
   "personal.dependents": { value: 0, source: "demo", confidence: "self_reported", as_of_days_ago: 40 },
@@ -39,7 +41,7 @@ export const LUCIA_PASSPORT: Partial<Record<PassportFieldKey, TemplateField>> = 
   "expenses.discretionary_monthly": { value: e(620), source: "demo", confidence: "self_reported", as_of_days_ago: 30 },
   "expenses.current_rent": { value: e(950), source: "demo", confidence: "self_reported", as_of_days_ago: 30 },
 
-  "accounts.liquid_savings": { value: e(67500), source: "demo", confidence: "bank_verified", as_of_days_ago: 3 },
+  "accounts.liquid_savings": { value: e(60900), source: "demo", confidence: "bank_verified", as_of_days_ago: 3 },
   "accounts.bank_count": { value: 2, source: "demo", confidence: "self_reported", as_of_days_ago: 40 },
 
   "debts.monthly_payments": { value: e(180), source: "demo", confidence: "self_reported", as_of_days_ago: 30 },
@@ -113,8 +115,8 @@ export const LUCIA_GOALS: TemplateGoal[] = [
     kind: "home_deposit",
     name_es: "Entrada y gastos de la casa",
     name_en: "Home deposit and costs",
-    target_cents: e(66000),
-    saved_cents: e(64500),
+    target_cents: e(59400),
+    saved_cents: e(57900),
     monthly_contribution_cents: e(360),
   },
   {

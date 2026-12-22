@@ -4,7 +4,7 @@
  * monthly income — the "ratio de endeudamiento" Spanish lenders look at.
  */
 import type { MortgageAssumptions } from "./assumptions";
-import { loanSummary, maxPrincipalForPayment, monthlyPayment, purchaseCash, type PurchaseCash } from "./mortgage";
+import { loanSummary, maxPriceForCash, maxPrincipalForPayment, monthlyPayment, purchaseCash, type PurchaseCash } from "./mortgage";
 
 export type AffordabilityInput = {
   netMonthlyIncomeCents: number;
@@ -30,8 +30,7 @@ export function affordability(i: AffordabilityInput): Affordability {
   const maxPayment = Math.max(0, Math.floor(i.netMonthlyIncomeCents * a.maxPaymentToIncome) - i.monthlyDebtCents);
   const maxLoan = maxPrincipalForPayment(maxPayment, i.annualRate, i.termYears);
   const byIncome = Math.floor(maxLoan / a.maxLtv);
-  const cashShare = 1 - a.maxLtv + a.purchaseCostsRate;
-  const bySavings = cashShare > 0 ? Math.floor(Math.max(0, i.availableSavingsCents) / cashShare) : 0;
+  const bySavings = maxPriceForCash(i.availableSavingsCents, a);
   return {
     maxMonthlyPaymentCents: maxPayment,
     maxLoanCents: maxLoan,

@@ -92,6 +92,15 @@ function Card({ msg, data, m, locale, paused }: { msg: ChatMessage; data: Awaite
       </div>
     ) : null;
   }
+  if (card.type === "open") {
+    return (
+      <Button asChild size="sm" variant="outline" className="mt-2">
+        <Link href={card.screen === "plan" ? "/app/mortgage" : "/app"} data-testid={`chat-open-${card.screen}`}>
+          {card.screen === "plan" ? m.chat.openPlan : m.chat.openHome}
+        </Link>
+      </Button>
+    );
+  }
   return null;
 }
 

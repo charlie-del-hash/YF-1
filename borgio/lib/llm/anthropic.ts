@@ -74,7 +74,7 @@ const IntentSchema = z.object({
 });
 
 const CLASSIFY_SYSTEM = `Classify a message sent to Borgio, a Spanish personal-finance assistant, into one intent:
-home_affordability (can I buy/afford a home of some price), deposit_needed (how much deposit/down payment), mortgage_readiness (am I ready for a mortgage), mortgage_ready_90 (start the 90-day mortgage plan), cut_spending (cut or reduce monthly spending), emergency_fund (build an emergency fund), documents (documents to upload or missing), approvals (what is waiting for my approval), greeting, unknown.
+home_affordability (can I buy/afford a home of some price), deposit_needed (how much deposit/down payment), mortgage_readiness (am I ready for a mortgage), mortgage_ready_90 (start the 90-day mortgage plan), cut_spending (cut or reduce monthly spending), emergency_fund (build an emergency fund), documents (documents to upload or missing), approvals (what is waiting for my approval), next_step (what should I do now, what is next), progress (how am I doing, how is my plan going), greeting, unknown.
 amount_eur: the euro amount the user wrote, as a plain number (220.000 € -> 220000), or null if they wrote none. Never infer an amount.`;
 
 /** Fallback classifier for messages the rules didn't match. Null on any failure. */

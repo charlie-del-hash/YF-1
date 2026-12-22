@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { LUCIA_GOALS, LUCIA_RECURRING_COSTS, luciaPassportAsOf } from "@/lib/demo/lucia";
 import { MemoryStore } from "@/lib/store/memory";
+import { getMessages } from "@/lib/i18n";
+import { todayMadrid } from "@/lib/i18n/format";
+import { evidenceLine } from "@/lib/missions/present";
 import { decide, runUntilSettled, startMission, tick, tickAll } from "./engine";
 import type { EngineData, JsonObject } from "./types";
 
@@ -64,7 +67,11 @@ describe("home_affordability: Can I buy a €220,000 home?", () => {
       status: "ok",
       verdict: "not_yet",
       priceCents: eur(220_000),
-      cashNeededCents: eur(66_000),
+      // 44.000 € of deposit, 13.200 € of tax (Madrid, 6%) and 2.200 € of other costs.
+      cashNeededCents: eur(59_400),
+      taxCents: eur(13_200),
+      otherCostsCents: eur(2_200),
+      region: "madrid",
       cashGapCents: eur(1_500),
       monthlyPaymentCents: eur(732.56),
     });
@@ -90,6 +97,40 @@ describe("home_affordability: Can I buy a €220,000 home?", () => {
     expect(store.chat[1].body).toMatch(/732,56\s€/);
     // Every step left a finished task on the board.
     expect(store.tasks.filter((t) => t.missionId === m.id).every((t) => t.status === "done")).toBe(true);
+  });
+
+  it("counts the taxes of the region in the Passport, and a flat 10% when there's none", async () => {
+    const ask = async (region: string | null) => {
+      const passport = luciaPassportAsOf(new Date("2026-12-19T12:00:00Z"));
+      if (region) passport["personal.region"]!.value = region;
+      else delete passport["personal.region"];
+      const { store, deps } = setup({ passport });
+      const m = await startMission(deps, USER, "deposit_needed", { priceCents: eur(220_000) }, "chat");
+      await runUntilSettled(deps, USER, m.id);
+      return { result: (await store.getMission(USER, m.id))!.result as JsonObject, said: store.chat.at(-1)!.body, steps: await store.listSteps(USER, m.id) };
+    };
+    const cataluna = await ask("cataluna");
+    expect(cataluna.result).toMatchObject({ depositCents: eur(44_000), taxCents: eur(22_000), otherCostsCents: eur(2_200), costsCents: eur(24_200), cashNeededCents: eur(68_200) });
+    expect(cataluna.said).toMatch(/a su tipo general \(Cataluña\): 22\.000\s€/);
+    const lines = cataluna.steps.find((s) => s.key === "cash")!.evidence.map((e) => evidenceLine(e, getMessages("es"), "es"));
+    expect(lines).toContainEqual(expect.stringMatching(/^Impuesto de compra \(ITP\), tipo general \(Cataluña\): 22\.000\s€$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^Supuesto: parte del precio que financia el banco, 80/));
+    // The answer to "can I buy it?" says so too, with or without the money for it.
+    const can = async (savings: number, region: string | null) => {
+      const passport = luciaPassportAsOf(new Date("2026-12-19T12:00:00Z"));
+      passport["accounts.liquid_savings"]!.value = eur(savings);
+      if (!region) delete passport["personal.region"];
+      const { store, deps } = setup({ passport });
+      const m = await startMission(deps, USER, "home_affordability", { priceCents: eur(150_000) }, "chat");
+      await runUntilSettled(deps, USER, m.id);
+      return store.chat.at(-1)!.body;
+    };
+    expect(await can(20_000, "madrid")).toMatch(/^Todavía no\..*tipo general \(Comunidad de Madrid\): 9\.?000\s€.*tipo reducido/);
+    expect(await can(90_000, "madrid")).toMatch(/^Sí.*tipo general \(Comunidad de Madrid\)/);
+    expect(await can(90_000, null)).toMatch(/^Sí.*añade la tuya en el Pasaporte/);
+    const unknown = await ask(null);
+    expect(unknown.result).toMatchObject({ taxCents: null, costsCents: eur(22_000), cashNeededCents: eur(66_000) });
+    expect(unknown.said).toMatch(/cuento un 10\s?% del precio.*añade la tuya en el Pasaporte/);
   });
 
   it("stops after the Passport read when essentials are missing, and says so", async () => {
@@ -129,9 +170,31 @@ describe("mortgage_ready_90: the flagship mission", () => {
     const result = (await store.getMission(USER, m.id))!.result!;
     expect(result.activated).toBe(true);
     expect(result.potentialCutsMonthlyCents).toBeGreaterThanOrEqual(eur(140));
-    expect(store.tasks.filter((t) => t.stepId === null).length).toBeGreaterThan(3);
+    // Everyone's tasks are there, with their owner, week and order, and the day the plan started.
+    const tasks = store.tasks.filter((t) => t.stepId === null);
+    expect(tasks.map((t) => t.params.order)).toEqual(tasks.map((_, i) => i));
+    expect(tasks.every((t) => ["you", "agent"].includes(String(t.params.owner)) && Number(t.params.week) >= 1 && Number(t.params.week) <= 13)).toBe(true);
+    expect(tasks.find((t) => t.titleKey === "plan.requestCirbe")!.params).toMatchObject({ owner: "you", week: 2 });
+    expect(tasks.find((t) => t.titleKey === "plan.automateSaving")!.params).toMatchObject({ amount: eur(360) });
+    expect(tasks.find((t) => t.titleKey === "plan.finalCheck")!.params).toMatchObject({ owner: "agent", week: 13 });
+    expect(result.startedOn).toBe(todayMadrid(deps.now()));
+    expect(result.startingSavingsCents).toBe(eur(60_900));
     const decision = store.auditLog.find((a) => a.event === "approval.approved")!;
     expect(decision).toMatchObject({ actor: "user", entityId: approval.id });
+  });
+
+  it("works a plan out again if it was prepared when plans could ask for more than people earn", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "mortgage_ready_90", {}, "chat");
+    await runUntilSettled(deps, USER, m.id);
+    const step = (await store.listSteps(USER, m.id)).find((s) => s.key === "plan")!;
+    const { monthlyTransferCents: _new, ...old } = step.output!;
+    const weeks = JSON.parse(JSON.stringify(old.weeks).replace(/"amount":36000/, '"amount":1534000'));
+    await store.updateStep(USER, step.id, { output: { ...old, weeks } });
+    await decide(deps, USER, [...store.approvals.keys()][0], "approved", "chat");
+    await runUntilSettled(deps, USER, m.id);
+    expect(store.tasks.find((t) => t.titleKey === "plan.automateSaving")!.params.amount).toBe(eur(360));
+    expect(JSON.stringify((await store.getMission(USER, m.id))!.result!.plan)).not.toContain("1534000");
   });
 
   it("does nothing on rejection, and a decision can't be made twice", async () => {

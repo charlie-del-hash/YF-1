@@ -5,6 +5,8 @@
 import type { MissionKind } from "./agents/types";
 import { ASSESSMENT_FIELDS, requiredDocuments } from "./calculators/readiness";
 import { stringField, type DocType, type PassportFieldKey, type PassportFields } from "./passport/fields";
+import type { Need } from "./plan/agent-tasks";
+import type { PlanItem } from "./plan/state";
 
 export type NextStep =
   | { kind: "approve"; count: number }
@@ -13,6 +15,9 @@ export type NextStep =
   | { kind: "complete_data"; fields: PassportFieldKey[] }
   | { kind: "wait"; mission: MissionKind; missionId: string }
   | { kind: "start_plan" }
+  | { kind: "plan_task"; task: PlanItem; more: number }
+  | { kind: "agent_waiting"; task: PlanItem; need: Need }
+  | { kind: "plan_finished" }
   | { kind: "upload_document"; doc: DocType; missing: number }
   | { kind: "todos"; count: number }
   | { kind: "add_costs" }
@@ -34,8 +39,14 @@ export type NextStepInput = {
   openTodos: number;
   /** Bills or variable spending the Savings agent could look at. */
   hasSpendingData: boolean;
-  /** The latest 90-day plan: none yet, approved, or turned down. */
-  plan: "none" | "active" | "declined";
+  /** The latest 90-day plan: none yet, approved, past its 13 weeks, or turned down. */
+  plan: "none" | "active" | "finished" | "declined";
+  /** The user's own plan tasks for now, late ones first. */
+  planTasks: PlanItem[];
+  /** Agents' plan tasks that need something from the user. */
+  waitingTasks: PlanItem[];
+  /** Uploads they skipped in the plan: not asked for again. */
+  skippedDocs: DocType[];
   /** Whether a "cut spending" mission has already finished. */
   cutsReviewed: boolean;
 };
@@ -52,7 +63,7 @@ export function nextStep(i: NextStepInput): NextStep {
   return i.paused && NEEDS_AGENTS.has(step.kind) ? { kind: "resume" } : step;
 }
 
-const NEEDS_AGENTS = new Set<NextStep["kind"]>(["wait", "blocked", "start_plan", "cut_spending"]);
+const NEEDS_AGENTS = new Set<NextStep["kind"]>(["wait", "blocked", "start_plan", "plan_finished", "cut_spending"]);
 
 function unpausedStep(i: NextStepInput): NextStep {
   const [stuck] = i.blocked;
@@ -67,8 +78,16 @@ function unpausedStep(i: NextStepInput): NextStep {
   const wantsHome = stringField(i.passport, "goals.home_intent") !== "none";
   if (wantsHome && i.plan === "none") return { kind: "start_plan" };
 
+  if (wantsHome && i.plan === "finished") return { kind: "plan_finished" };
+
+  const [task] = i.planTasks;
+  if (wantsHome && task) return { kind: "plan_task", task, more: i.planTasks.length - 1 };
+
+  const [waiting] = i.waitingTasks;
+  if (wantsHome && waiting?.result?.need) return { kind: "agent_waiting", task: waiting, need: waiting.result.need as Need };
+
   if (wantsHome && i.canUpload) {
-    const docs = requiredDocuments(stringField(i.passport, "employment.status")).filter((d) => !i.documentTypes.includes(d));
+    const docs = requiredDocuments(stringField(i.passport, "employment.status")).filter((d) => !i.documentTypes.includes(d) && !i.skippedDocs.includes(d));
     if (docs.length > 0) return { kind: "upload_document", doc: docs[0], missing: docs.length };
   }
   if (i.openTodos > 0) return { kind: "todos", count: i.openTodos };

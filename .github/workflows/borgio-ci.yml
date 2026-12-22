@@ -57,6 +57,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Seed file is up to date with lib/demo/lucia.ts
         run: pnpm db:seed:gen && git diff --exit-code supabase/seed.sql
+      # 54321-54329 are in the range Linux uses for outgoing connections, so one could take them first.
+      - name: Keep Supabase's ports free
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - name: Start local Supabase (applies migrations + seed)
         run: pnpm exec supabase start
       - name: RLS, column-privilege and function-privilege tests

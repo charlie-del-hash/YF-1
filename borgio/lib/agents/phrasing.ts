@@ -3,8 +3,9 @@
  * the calculators produced, formatted here. `facts` lists those formatted
  * values so an LLM rephrasing can be checked against them (lib/llm/guard.ts).
  */
-import { fmt, getMessages, lookup, type Locale } from "../i18n";
+import { fmt, getMessages, lookup, type Locale, type Messages } from "../i18n";
 import { formatEUR, formatPercent } from "../i18n/format";
+import { outOfReachText } from "../plan/text";
 import type { ApprovalAction, JsonObject, MissionKind } from "./types";
 import { arr, num, optNum, str } from "./missions/shared";
 
@@ -25,6 +26,19 @@ export function phraseStarted(kind: MissionKind, inputs: JsonObject, locale: Loc
   if (kind === "emergency_fund") facts.push((vars.amount = formatEUR(amount ?? 1_000_000, locale)));
   if (kind === "home_affordability" && !price) vars.price = "—";
   return { text: fmt(m.agentChat.started[kind], vars), facts };
+}
+
+/** Which taxes the cash figure counts, and that they can be lower. */
+function costsBasis(r: JsonObject, m: Messages, locale: Locale): Phrased {
+  const t = m.agentChat;
+  const region = str(r, "region");
+  const tax = optNum(r, "taxCents");
+  if (region && tax !== null) {
+    const amount = formatEUR(tax, locale);
+    return { text: fmt(t.costsTax, { region: lookup(m, `options.${region}`), tax: amount }), facts: [amount] };
+  }
+  const share = formatPercent(num(r, "costsCents") / Math.max(1, num(r, "priceCents")), locale);
+  return { text: fmt(t.costsNoRegion, { pct: share }), facts: [share] };
 }
 
 export function phraseApproval(action: ApprovalAction, locale: Locale): Phrased {
@@ -58,9 +72,11 @@ export function phraseResult(kind: MissionKind, r: JsonObject, locale: Locale): 
       const facts = Object.values(v);
       const verdict = str(r, "verdict");
       const reasons = arr(r, "reasons");
-      if (verdict === "ready") return { text: fmt(t.affordReady, v), facts };
-      if (verdict === "stretch") return { text: fmt(t.affordStretch, v), facts };
-      if (reasons.includes("cash_gap")) return { text: fmt(t.affordNotYetCash, v), facts };
+      const costs = costsBasis(r, m, locale);
+      const withCosts = (text: string) => join([text, costs.text], [...facts, ...costs.facts]);
+      if (verdict === "ready") return withCosts(fmt(t.affordReady, v));
+      if (verdict === "stretch") return withCosts(fmt(t.affordStretch, v));
+      if (reasons.includes("cash_gap")) return withCosts(fmt(t.affordNotYetCash, v));
       return { text: fmt(t.affordNotYetDti, v), facts };
     }
     case "deposit_needed": {
@@ -72,7 +88,8 @@ export function phraseResult(kind: MissionKind, r: JsonObject, locale: Locale): 
         available: eur(num(r, "availableSavingsCents")),
         gap: eur(num(r, "cashGapCents")),
       };
-      return join([fmt(t.deposit, v), num(r, "cashGapCents") > 0 ? fmt(t.depositGap, v) : ""], Object.values(v));
+      const costs = costsBasis(r, m, locale);
+      return join([fmt(t.deposit, v), num(r, "cashGapCents") > 0 ? fmt(t.depositGap, v) : "", costs.text], [...Object.values(v), ...costs.facts]);
     }
     case "mortgage_readiness": {
       const gaps = arr(r, "gaps").map((g) => lookup(m, `gapKinds.${str(g as JsonObject, "kind")}`));
@@ -85,9 +102,10 @@ export function phraseResult(kind: MissionKind, r: JsonObject, locale: Locale): 
       const plan = (r.plan as JsonObject | null) ?? {};
       const weeks = String(arr(plan, "weeks").length);
       const monthly = num(plan, "monthlySavingNeededCents");
-      const head = monthly > 0 ? fmt(t.plan90, { weeks, monthly: eur(monthly) }) : fmt(t.plan90NoGap, { weeks });
+      const short = outOfReachText(plan, m);
+      const head = short ? `${fmt(t.plan90NoGap, { weeks })} ${short.text}` : monthly > 0 ? fmt(t.plan90, { weeks, monthly: eur(monthly) }) : fmt(t.plan90NoGap, { weeks });
       const tail = r.activated === true ? t.planActivated : t.planNotActivated;
-      return join([head, tail], [weeks, eur(monthly)]);
+      return join([head, tail], [weeks, ...(short ? (short.fact ? [short.fact] : []) : [eur(monthly)])]);
     }
     case "cut_spending": {
       const total = eur(num(r, "totalMonthlyCents"));

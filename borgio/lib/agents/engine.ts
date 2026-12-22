@@ -3,10 +3,10 @@
  * mission with all its steps visible up front, then advances it ONE step per
  * tick. Before every step it checks the pause-all switch and the agent's
  * permission; approval steps stop the mission until the user decides. Every
- * action is written to the audit log. There is no scheduler in v1: ticks come
- * from the screen the user has open (DECISIONS.md D6-engine).
+ * action is written to the audit log. Ticks come from the screen the user has
+ * open, and once a day from the cron (DECISIONS.md D9, D40).
  */
-import { DEFAULT_ASSUMPTIONS, type MortgageAssumptions } from "../calculators/assumptions";
+import { assumptionsFor, DEFAULT_ASSUMPTIONS, type MortgageAssumptions } from "../calculators/assumptions";
 import { getMessages } from "../i18n";
 import type { Locale } from "../i18n/types";
 import { missionDef } from "./missions";
@@ -54,7 +54,7 @@ function deps0(d: EngineDeps) {
 function buildContext(mission: MissionRecord, steps: StepRecord[], data: EngineData, assumptions: MortgageAssumptions, now: Date): StepContext {
   const outputs: Record<string, JsonObject> = {};
   for (const s of steps) if (s.output) outputs[s.key] = s.output;
-  return { data, inputs: mission.inputs, outputs, assumptions, now };
+  return { data, inputs: mission.inputs, outputs, assumptions: assumptionsFor(data.passport, assumptions), now };
 }
 
 /** Starts a mission: every step is created pending so the whole plan is visible from the start. */

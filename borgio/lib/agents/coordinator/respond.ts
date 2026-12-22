@@ -14,9 +14,16 @@ import { formatEUR, formatPercent } from "../../i18n/format";
 import { numberField, stringField } from "../../passport/fields";
 import { startMission, tick, type EngineDeps } from "../engine";
 import type { JsonObject, MissionKind, MissionSource } from "../types";
+import type { NextStep } from "../../next-step";
+import { nextStepText } from "../../next-step-text";
+import type { PlanView } from "../../plan/state";
+import { planSummary } from "../../plan/summary";
 import { classifyIntent, SUGGESTED_PROMPTS, type Intent } from "./intents";
 
 export type LlmClassifier = (text: string) => Promise<{ intent: (typeof LLM_INTENTS)[number]; amount_eur: number | null } | null>;
+
+/** Where the user stands: the same next step home shows, and the latest plan, running or finished. */
+export type UserStatus = { step: NextStep; targetPriceCents?: number; plan: PlanView | null };
 
 export type RespondResult = { kind: Intent["kind"]; missionId?: string };
 
@@ -65,7 +72,7 @@ export async function respond(
   deps: EngineDeps,
   userId: string,
   text: string,
-  opts: { source: Extract<MissionSource, "chat" | "whatsapp">; classifyWithLlm?: LlmClassifier; pendingApprovals?: () => Promise<{ id: string; missionId: string | null; action: string }[]> },
+  opts: { source: Extract<MissionSource, "chat" | "whatsapp">; classifyWithLlm?: LlmClassifier; pendingApprovals?: () => Promise<{ id: string; missionId: string | null; action: string }[]>; status?: () => Promise<UserStatus> },
 ): Promise<RespondResult> {
   let intent = classifyIntent(text);
   if (intent.kind === "unknown" && opts.classifyWithLlm) intent = fromLlm(await opts.classifyWithLlm(text), text);
@@ -130,7 +137,24 @@ export async function respond(
     return { kind: "thanks" };
   }
 
-  if (intent.kind === "approvals") {
+  const status = intent.kind === "next_step" || intent.kind === "progress" ? await opts.status?.() : undefined;
+  if (status && intent.kind === "progress" && status.plan) {
+    await deps.store.postChat(userId, { agent: "coordinator", body: planSummary(status.plan, m, data.locale), card: { type: "open", screen: "plan" }, missionId: null });
+    return { kind: "progress" };
+  }
+  if (status && status.step.kind !== "approve") {
+    const { title, body } = nextStepText(status.step, m, data.locale, status.targetPriceCents);
+    await deps.store.postChat(userId, {
+      agent: "coordinator",
+      body: [intent.kind === "progress" ? m.planSummary.none : "", `${title}${/[.?!]$/.test(title) ? "" : "."} ${body}`].filter(Boolean).join("\n\n"),
+      card: status.step.kind === "all_set" ? null : { type: "open", screen: "home" },
+      missionId: null,
+    });
+    return { kind: intent.kind };
+  }
+
+  // The next thing to do is an approval: here it is, ready to decide.
+  if (intent.kind === "approvals" || status) {
     const pending = (await opts.pendingApprovals?.()) ?? [];
     if (!pending.length) {
       await deps.store.postChat(userId, { agent: "coordinator", body: m.missionControl.approvalsEmpty, card: null, missionId: null });
@@ -143,7 +167,7 @@ export async function respond(
         missionId: a.missionId,
       });
     }
-    return { kind: "approvals" };
+    return { kind: intent.kind };
   }
 
   await deps.store.postChat(userId, {
