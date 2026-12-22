@@ -38,7 +38,7 @@ live only in Vercel's environment settings.
 
 All run in this environment on the final commit:
 
-- `pnpm test`: **491 unit tests** pass: calculators (reference payments checked independently to 50 digits), the engine (approvals, rejection, pause, permissions, concurrent ticks), intents and the Coordinator's direct answers, the LLM number guard, the money parser, i18n parity, the webhook signature check.
+- `pnpm test`: **508 unit tests** pass: calculators (reference payments checked independently to 50 digits), the engine (approvals, rejection, pause, permissions, concurrent ticks), intents and the Coordinator's direct answers, the LLM number guard, the money parser, i18n parity, the webhook signature check.
 - `pnpm test:integration`: **7** tests run real missions through the Supabase store; parallel approvals resolve exactly once, and an approved cut counts for what it saves.
 - `pnpm test:sql`: the RLS suite passes as user A, user B, an admin, anon and a demo visitor. It checks reads, writes, column grants, the provenance trigger, the append-only audit log, the function privileges and the storage folder rule.
 - `pnpm test:e2e`: **45 Playwright tests** pass against a production build and the local stack. They cover:

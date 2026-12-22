@@ -211,6 +211,13 @@ export function StatementMonth({ month, current, debtsCents, said = {} }: { mont
                         {fmt(t.addOther, { amount: eur(income.otherCents) })}
                       </label>
                     )}
+                    {isIncome && income.single && (
+                      <p>
+                        {income.single.times === 1
+                          ? fmt(t.singleIncome, { amount: eur(income.single.cents), month: monthName(income.single.month) })
+                          : fmt(t.singleIncomes, { amount: eur(income.single.cents), count: income.single.times })}
+                      </p>
+                    )}
                     {how[f].length > 0 && !waiting(f) && (
                       <details className="group">
                         <summary className="flex min-h-8 w-fit cursor-pointer list-none items-center gap-1 text-primary [&::-webkit-details-marker]:hidden">

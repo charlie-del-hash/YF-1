@@ -97,6 +97,63 @@ describe("income", () => {
     expect(pay("2026-07-01", "2026-11-30", ...m([150_000, 190_000, 170_000, 200_000, 160_000]))).toMatchObject({ cents: 170_000, state: "steady" });
   });
 
+  it.each([
+    // What each month brought, what they're paid now, and whether it can be ticked.
+    [[2_000, 2_000, 2_000, 1_500, 1_500, 1_500], 1_500, "changed"],
+    [[1_500, 1_500, 1_500, 2_000, 2_000, 2_000], 2_000, "changed"],
+    [[2_000, 2_000, 2_000, 2_000, 2_000, 2_000, 1_500, 1_500, 1_500, 1_500, 1_500, 1_500], 1_500, "changed"],
+    [[1_800, 900, 1_800], 1_800, "steady"], // sick pay
+    [[1_800, 1_800, 1_800, 1_100, 1_800], 1_800, "steady"],
+    [[1_800, 1_100, 1_100, 1_800, 1_800], 1_800, "steady"],
+    [[1_500, 0, 1_500], 1_500, "steady"], // unpaid leave
+    [[1_800, 900], 900, "changed"], // two months can't settle it
+    [[900, 1_800], 1_800, "changed"],
+    [[1_800, 1_850], 1_825, "steady"],
+  ] as const)("%j is %d, %s", (euros, now, state) => {
+    const payments = euros.flatMap((e, i): [string, number][] => (e ? [[`2026-${String(i + 1).padStart(2, "0")}-28`, e * 100]] : []));
+    const end = new Date(Date.UTC(2026, euros.length, 0)).toISOString().slice(0, 10);
+    expect(pay("2026-01-01", end, ...payments)).toMatchObject({ cents: now * 100, state, extraIn: null, extraCents: 0 });
+  });
+
+  it("a corrected payslip counts once", () => {
+    const months = ["07", "08", "09", "10", "11"].map((m): [string, number] => [`2026-${m}-28`, 150_000]);
+    const fixed = pay("2026-07-01", "2026-11-30", ...months, ["2026-11-29", -150_000, "ANULACION NOMINA EMPRESA SL"], ["2026-11-30", 160_000]);
+    expect(fixed).toMatchObject({ cents: 150_000, state: "steady", extraIn: null });
+    const s = spending([...edges, ...months.map(([date, cents]): Movement => ({ date, description: "NOMINA EMPRESA SL", amountCents: cents })), ...on("ANULACION NOMINA EMPRESA SL", -150_000, "2026-08-29"), ...on("NOMINA EMPRESA SL", 150_000, "2026-08-30")]);
+    expect([s.income.cents, s.income.extraIn, s.unplaced]).toEqual([150_000, null, []]);
+  });
+
+  it("each payer has their own payday", () => {
+    const ana = (dates: string[]) => dates.map((d): [string, number, string] => [`2026-${d}`, 120_000, "NOMINA TALLERES NORTE SL"]);
+    const luis = (dates: string[]) => dates.map((d): [string, number, string] => [`2026-${d}`, 180_000, "NOMINA ACADEMIA SUR SL"]);
+    // One of the two is paid a day late the last month.
+    expect(pay("2026-09-01", "2026-12-02", ...ana(["09-25", "10-26", "11-25"]), ...luis(["09-30", "10-30", "12-01"]))).toMatchObject({ cents: 300_000, state: "steady" });
+    // One is paid on the 1st and started in September; the other, on the last day.
+    const others = ["08-31", "09-30", "10-30", "11-30"];
+    expect(pay("2026-08-01", "2026-11-30", ...luis(others), ...ana(["09-01", "10-01", "11-02"]))).toMatchObject({ cents: 300_000, state: "changed", since: "2026-09" });
+    const named = [["2026-09-01", "SEPTIEMBRE"], ["2026-10-01", "OCTUBRE"], ["2026-11-02", "NOVIEMBRE"]].map(([d, n]): [string, number, string] => [d, 120_000, `NOMINA ${n} TALLERES NORTE SL`]);
+    expect(pay("2026-08-01", "2026-11-30", ...luis(others), ...named)).toMatchObject({ cents: 300_000, state: "changed", since: "2026-09" });
+    // Half on the 15th and half on the 30th.
+    const half = (...dates: string[]) => dates.map((d): [string, number] => [`2026-${d}`, 75_000]);
+    expect(pay("2026-09-01", "2026-12-02", ...half("09-15", "09-30", "10-15", "10-30", "11-15", "12-01"))).toMatchObject({ cents: 150_000, state: "steady" });
+    // Someone paid on the 1st, with an extra in October, doesn't get two in November.
+    expect(pay("2026-09-01", "2026-12-02", ["2026-09-01", 150_000], ["2026-10-01", 150_000], ["2026-10-15", 150_000], ["2026-11-02", 150_000], ["2026-12-01", 150_000])).toMatchObject({ cents: 150_000, state: "steady", extraIn: "2026-10" });
+    // June's pay on 1 July isn't extra pay.
+    expect(pay("2026-07-01", "2026-10-31", ["2026-07-01", 150_000], ["2026-07-31", 150_000], ["2026-08-31", 150_000], ["2026-09-30", 150_000], ["2026-10-30", 150_000])).toMatchObject({ cents: 150_000, state: "steady", extraIn: null });
+  });
+
+  it("doesn't say pay has stopped or gone down when the file ends before payday", () => {
+    expect(pay("2026-08-01", "2026-11-29", ["2026-08-31", 150_000], ["2026-09-30", 150_000], ["2026-10-30", 150_000])).toMatchObject({ cents: 150_000, state: "steady" });
+    expect(pay("2026-09-01", "2026-11-29", ...["09-15", "09-30", "10-15", "10-30", "11-15"].map((d): [string, number] => [`2026-${d}`, 75_000]))).toMatchObject({ cents: 150_000, state: "steady" });
+    // But if the month is over, it has.
+    expect(pay("2026-08-01", "2026-11-30", ["2026-08-28", 150_000], ["2026-09-28", 150_000], ["2026-10-28", 150_000])).toMatchObject({ cents: null, state: "stopped", since: "2026-11" });
+  });
+
+  it("the month's name in the text doesn't make another payer", () => {
+    const names = ["JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE"];
+    expect(pay("2026-07-01", "2026-10-31", ...names.map((n, i): [string, number, string] => [["2026-07-31", "2026-08-31", "2026-10-01", "2026-10-30"][i], 150_000, `NOMINA ${n} EMPRESA SL`]))).toMatchObject({ cents: 150_000, state: "steady", extraIn: null });
+  });
+
   it("a first job isn't shared over the months before it", () => {
     expect(pay("2026-01-01", "2026-12-31", ...["08", "09", "10", "11", "12"].map((m): [string, number] => [`2026-${m}-28`, 200_000]))).toMatchObject({ cents: 200_000, state: "steady" });
   });
@@ -118,29 +175,58 @@ describe("money back", () => {
   it("takes off what was bought in that shop, even in another month", () => {
     const s = spending([...edges, ...on("COMPRA ZARA GRAN VIA", -9_000, "2026-08-20"), ...on("COMPRA ZARA GRAN VIA", -5_000, "2026-09-02"), ...on("DEVOLUCION COMPRA ZARA GRAN VIA", 9_000, "2026-09-10"), ...on("ABONO ZARA ONLINE", 2_000, "2026-10-10")]);
     expect(lines(s.variable)).toEqual({ shopping: 600 }); // (90 + 50 − 90 − 20) / 5
-    expect(s.income.otherCents).toBe(0);
+    expect([s.income.otherCents, s.income.single]).toEqual([0, null]);
     // Bought before the first whole month: neither spending nor income.
     const before = spending([{ date: "2026-06-29", description: "COMPRA ZARA", amountCents: -9_000 }, ...edges, ...on("DEVOLUCION COMPRA ZARA", 9_000, "2026-07-03"), ...each("COMPRA LIDL", -1_000)]);
-    expect([lines(before.variable), before.income.otherCents]).toEqual([{}, 0]);
+    expect([lines(before.variable), before.income.otherCents, before.income.single]).toEqual([{}, 0, null]);
   });
 
-  it("more than was spent isn't money back: it's other income, and the spending stays", () => {
+  it("more than was spent isn't money back: the spending stays, and what came once isn't offered as monthly income", () => {
     const of = (income: [string, number], ...m: Movement[]) => spending([...edges, ...m, ...on(income[0], income[1], "2026-09-15")]);
     const pay = of(["ABONO MERCADONA SA", 150_000], ...each("COMPRA MERCADONA", [-6_000, -5_500, -7_000, -6_200, -5_300]));
-    expect([lines(pay.essential).groceries, pay.income.otherCents]).toEqual([6_000, 30_000]);
+    expect([lines(pay.essential).groceries, pay.income.otherCents, pay.income.single]).toEqual([6_000, 0, { cents: 150_000, times: 1, month: "2026-09" }]);
     const phone = of(["TELEFONICA DE ESPANA", 250_000], ...each("RECIBO MOVISTAR", -6_500));
-    expect([lines(phone.essential).telecom, phone.income.otherCents]).toEqual([6_500, 50_000]);
+    expect([lines(phone.essential).telecom, phone.income.single?.cents]).toEqual([6_500, 250_000]);
     const claim = of(["MAPFRE INDEMNIZACION", 300_000], ...each("RECIBO MAPFRE", -4_000));
-    expect([lines(claim.essential).insurance, claim.income.otherCents]).toEqual([4_000, 60_000]);
+    expect([lines(claim.essential).insurance, claim.income.single?.cents]).toEqual([4_000, 300_000]);
     const council = of(["AYUNTAMIENTO DE MADRID", 200_000], ...on("RECIBO AYUNTAMIENTO DE MADRID IBI", -40_000, "2026-10-05"));
-    expect([lines(council.essential).taxes, council.income.otherCents]).toEqual([8_000, 40_000]);
+    expect([lines(council.essential).taxes, council.income.single?.cents]).toEqual([8_000, 200_000]);
     const sale = of(["WALLAPOP", 60_000], ...each("COMPRA WALLAPOP", [-3_000, -2_000, -4_000, -5_000, -1_000]), ...each("COMPRA ZARA", [-7_000, -6_000, -8_000, -9_000, -5_000], 14));
-    expect([lines(sale.variable).shopping, sale.income.otherCents]).toEqual([10_000, 12_000]);
+    expect([lines(sale.variable).shopping, sale.income.single?.cents]).toEqual([10_000, 60_000]);
+  });
+
+  it("what comes most months can be added; the rest is only mentioned", () => {
+    const s = spending([...edges, ...each("TRANSFERENCIA DE CLIENTE SL", 90_000), ...on("TRANSFERENCIA VENTA COCHE", 1_200_000, "2026-09-10"), ...on("BIZUM DE ANA", 2_000, "2026-08-03", "2026-10-04")]);
+    expect(s.income).toMatchObject({ otherCents: 90_000, single: { cents: 1_204_000, times: 3, month: null } });
+  });
+
+  it("one refund can give back several purchases, and a few cents more", () => {
+    const of = (...m: Movement[]) => {
+      const s = spending([...edges, ...m]);
+      return [lines(s.variable).shopping ?? lines(s.variable).leisure ?? 0, s.income.otherCents, s.income.single];
+    };
+    expect(of(...on("COMPRA ZARA", -5_000, "2026-08-10"), ...on("COMPRA ZARA", -6_000, "2026-08-11"), ...on("DEVOLUCION ZARA", 11_000, "2026-08-20"))).toEqual([0, 0, null]);
+    expect(of(...on("COMPRA RYANAIR", -30_000, "2026-08-10", "2026-08-11"), ...on("REEMBOLSO RYANAIR", 60_000, "2026-09-20"))).toEqual([0, 0, null]);
+    expect(of(...on("COMPRA IKEA", -9_900, "2026-08-10"), ...on("DEVOLUCION IKEA", 9_950, "2026-08-20"))).toEqual([0, 0, null]);
+    // Three instalments at once.
+    expect(of(...on("COMPRA IKEA", -5_000, "2026-08-10", "2026-09-10", "2026-10-10"), ...on("DEVOLUCION IKEA", 15_000, "2026-10-20"))).toEqual([0, 0, null]);
+    // More than they ever spent there: the rest came from somewhere else.
+    expect(of(...on("COMPRA IKEA", -5_000, "2026-08-10"), ...on("DEVOLUCION IKEA", 20_000, "2026-08-20"))).toEqual([0, 0, { cents: 15_000, times: 1, month: "2026-08" }]);
+    // The purchase it fits, and not a later one.
+    expect(of(...on("COMPRA ZARA", -5_000, "2026-08-10"), ...on("COMPRA ZARA", -9_000, "2026-08-11"), ...on("DEVOLUCION ZARA", 5_000, "2026-08-20"), ...on("COMPRA ZARA", -7_000, "2026-09-11"))).toEqual([3_200, 0, null]);
+  });
+
+  it("a transfer sent back without a name", () => {
+    const s = spending([...edges, ...on("TRANSFERENCIA A ANA RUIZ", -40_000, "2026-08-10"), ...on("DEVOLUCION TRANSFERENCIA", 40_000, "2026-08-12")]);
+    expect([s.unplaced, s.income.single]).toEqual([[], null]);
   });
 
   it("a bill sent back and paid again is one bill", () => {
     const s = spending([...edges, ...each("RECIBO ENDESA", [-5_000, -5_200, -4_900, -5_100, -5_300]), ...on("DEVOLUCION RECIBO ENDESA", 5_200, "2026-08-12")]);
     expect([lines(s.essential).utilities, s.income.otherCents]).toEqual([5_100, 0]);
+    // Paid again days later.
+    const again = spending([...edges, ...each("RECIBO MOVISTAR", -6_500), ...on("DEVOLUCION RECIBO MOVISTAR", 6_500, "2026-08-12"), ...on("RECIBO MOVISTAR", -6_500, "2026-08-20")]);
+    expect([lines(again.essential).telecom, again.income.single]).toEqual([6_500, null]);
   });
 });
 
@@ -285,7 +371,8 @@ describe("placing purchases", () => {
       const s = spending([...edges, ...each(text, [-1_100, -2_300, -1_700, -900, -3_100])]);
       return [...s.essential.filter((l) => l.label !== "groceries"), ...s.variable].map((l) => l.label).concat(s.unplaced.map((u) => u.key) as never[]);
     };
-    for (const text of ["COMPRA RESTAURANTE LA HACIENDA", "COMPRA CAFETERIA UNIVERSIDAD", "COMPRA BAR HOSPITAL", "COMPRA BAR OCASO", "COMPRA BAR METRO"]) expect(of(text), text).toEqual(["restaurants"]);
+    for (const text of ["COMPRA RESTAURANTE LA HACIENDA", "COMPRA CAFETERIA UNIVERSIDAD", "COMPRA BAR HOSPITAL", "COMPRA BAR OCASO", "COMPRA BAR METRO", "COMPRA RODILLA GRAN VIA"]) expect(of(text), text).toEqual(["restaurants"]);
+    expect(of("COMPRA CLINICA DE RODILLA")).toEqual(["health"]);
     expect(of("COMPRA HOTEL HACIENDA")).toEqual(["leisure"]);
     expect(of("COMPRA ZARA IBI")).toEqual(["shopping"]);
     expect(of("COMPRA PARKING AYUNTAMIENTO")).toEqual(["transport"]);

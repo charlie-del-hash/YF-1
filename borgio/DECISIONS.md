@@ -278,11 +278,14 @@ spending for the Passport. It uses whole months only, at least two. These
 figures go into the mortgage calculation, so when the statement doesn't settle
 something, the screen says so instead of picking a number.
 
-- *Pay is what's paid now, not an average* (`income.ts`). A payslip belongs to
-  its month even if it comes a day early or late. If pay has stopped there's no
-  figure; if it has changed, it's the new one, unticked, with the month it
-  changed. One month with more is extra pay, and the screen offers to add it
-  shared over 12 months, as the Passport asks. A whole year is averaged.
+- *Pay is what's paid now, not an average* (`income.ts`). Each payer has a usual
+  payday, so a payslip belongs to its month even if it comes a day early or
+  late. If pay has stopped there's no figure; if the last months are different
+  from all the earlier ones, it's the new one, unticked, with the month it
+  changed. A month of sick pay or unpaid leave isn't a change. One month with
+  more is extra pay, and the screen offers to add it shared over 12 months, as
+  the Passport asks. A whole year is averaged. Two months that differ can't
+  settle it, so nothing is ticked.
 - *Bills count for what they cost a month* (`spending.ts`), not for how many
   fell in those months, and as the user left them when saving: amount, type and
   whether they're essential. Bills that have stopped are named under "No
@@ -293,15 +296,18 @@ something, the screen says so instead of picking a number.
   is essential, variable or not to be counted, and until then there's no
   spending figure, not even a partial one. A zero is never offered: it would
   replace a real figure.
-- *Money back only cancels a purchase.* It has to be from the same shop, later,
-  and for no more than it cost. Anything else that comes in is "Otros ingresos",
-  which the user can add: it may be pay from a shop, or a friend.
+- *Money back only cancels what was bought.* It has to be from the same shop,
+  later, and for no more than was spent there. Other money that comes in most
+  months can be added as income; what came once (a car sold, a tax refund) is
+  only mentioned, never turned into a monthly figure.
 - *Nothing counts twice.* Loans are already in the Passport's debts, and the
   screen says so if the debts there are lower. Transfers between own accounts
   aren't spending. For the credit card's total, the question explains when not
   to count it.
 - *One set of rules.* `kinds.ts` says what each movement is, for the bills and
   for the month, so they can't disagree.
+- *Where it errs, it errs low.* A rise of less than 15% still gives the old pay,
+  and pay that swings a lot gives the middle month.
 - *Self-reported.* The figures go through `updatePassportField`, so they're
   "Declarado por ti". A verified income starts unticked, because changing it
   loses the verification.

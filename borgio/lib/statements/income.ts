@@ -4,7 +4,8 @@
  * month can have two payslips and the next none. When the last months tell a
  * different story, this says so instead of giving the old figure.
  */
-export type Pay = { date: string; cents: number };
+/** `payer` only tells one payer from another; it's never shown. A negative one undoes a payslip. */
+export type Pay = { date: string; cents: number; payer: string };
 export type Income = {
   /** What comes in a month, as far as the last months show. Null if pay has stopped, or there is none. */
   cents: number | null;
@@ -17,53 +18,86 @@ export type Income = {
   extraCents: number;
 };
 
-/** A payslip a month: two this close together belong to the same one. */
-const APART = 20;
-const day = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
+type Month = { month: string; cents: number };
+const dayOfMonth = (date: string) => Number(date.slice(8));
+const shift = (month: string, by: number) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1)).toISOString().slice(0, 7);
 const median = (n: number[]) => {
   const s = [...n].sort((a, b) => a - b);
   return s.length % 2 ? s[(s.length - 1) / 2] : Math.round((s[s.length / 2 - 1] + s[s.length / 2]) / 2);
 };
 
-/** Pay by month. Paid on the 1st and the 31st, October has two payslips and November none: the last one is November's. */
-function byMonth(pays: Pay[], months: string[]): number[] {
-  const sorted = [...pays].sort((a, b) => a.date.localeCompare(b.date));
-  const inMonth = months.map((m) => sorted.filter((p) => p.date.startsWith(m)));
-  const later = sorted.filter((p) => p.date.slice(0, 7) > months.at(-1)!);
-  const two = (l: Pay[] | undefined) => l !== undefined && l.length >= 2 && day(l.at(-1)!.date) - day(l[0].date) >= APART;
-  for (const [i, l] of inMonth.entries()) {
-    if (l.length > 0) continue;
-    if (two(inMonth[i - 1])) l.push(inMonth[i - 1].pop()!);
-    else if (two(inMonth[i + 1])) l.push(inMonth[i + 1].shift()!);
-    else if (i === inMonth.length - 1 && later.length > 0) l.push(later.shift()!); // It has come late, but it has come.
+/** Without the payslips that were undone. */
+function standing(pays: Pay[]): Pay[] {
+  const left: Pay[] = [];
+  for (const p of [...pays].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (p.cents > 0) left.push(p);
+    else {
+      const undone = left.findLastIndex((x) => x.payer === p.payer && x.cents === -p.cents);
+      if (undone !== -1) left.splice(undone, 1);
+    }
   }
-  return inMonth.map((l) => l.reduce((s, p) => s + p.cents, 0));
+  return left;
 }
 
-export function incomeFrom(pays: Pay[], months: string[]): Income {
+/**
+ * The month each payslip is for. Everyone has a usual payday: for someone paid
+ * at the end of the month, one on the 1st is the month before's; for someone
+ * paid on the 1st, one on the 31st is the next one's.
+ */
+function forMonths(pays: Pay[]): Map<string, Pay[]> {
+  const habit = (l: Pay[]) => {
+    const on = (from: number, to: number) => l.filter((p) => dayOfMonth(p.date) >= from && dayOfMonth(p.date) <= to).length;
+    return { atTheEnd: on(20, 31) > on(1, 5), atTheStart: on(1, 5) > on(28, 31) };
+  };
+  const everyone = habit(pays);
+  const months = new Map<string, Pay[]>();
+  for (const p of pays) {
+    const own = pays.filter((x) => x.payer === p.payer);
+    const { atTheEnd, atTheStart } = own.length > 1 ? habit(own) : everyone;
+    const day = dayOfMonth(p.date);
+    const month = shift(p.date.slice(0, 7), atTheEnd && day <= 5 ? -1 : atTheStart && day >= 28 ? 1 : 0);
+    months.set(month, [...(months.get(month) ?? []), p]);
+  }
+  return months;
+}
+
+/** `to` is the last day in the file: if the month isn't over, its payday may still be to come. */
+export function incomeFrom(pays: Pay[], months: string[], to: string): Income {
   const none: Income = { cents: null, state: "none", since: null, extraIn: null, extraCents: 0 };
-  const all = months.length > 0 ? byMonth(pays, months).map((cents, i) => ({ month: months[i], cents })) : [];
+  if (months.length === 0) return none;
+  const paidIn = forMonths(standing(pays));
+  const countIn = (month: string) => paidIn.get(month)?.length ?? 0;
+  const last = months.at(-1)!;
+  const over = to >= new Date(Date.parse(`${shift(last, 1)}-01T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const known = !over && months.length > 1 && countIn(last) < countIn(months.at(-2)!) ? months.slice(0, -1) : months;
+  const all = known.map((month): Month => ({ month, cents: (paidIn.get(month) ?? []).reduce((s, p) => s + p.cents, 0) }));
+
   // The months before the first payslip say nothing about this job.
   const start = all.findIndex((m) => m.cents > 0);
   if (start === -1) return none;
   const job = all.slice(start);
   const lastPaid = job.findLastIndex((m) => m.cents > 0);
-  if (lastPaid < job.length - 1) return { ...none, state: "stopped", since: job[lastPaid + 1].month };
+  // Late, but it has come.
+  const late = [...paidIn.keys()].some((m) => m > known.at(-1)!);
+  if (lastPaid < job.length - 1 && !late) return { ...none, state: "stopped", since: job[lastPaid + 1].month };
 
-  // One month with clearly more than the ones next to it is extra pay, or arrears. Two in a row are a rise.
-  const extra = job.filter((m, i) => {
-    const beside = [job[i - 1], job[i + 1]].filter(Boolean).map((x) => x.cents);
-    return beside.length > 0 && m.cents > 1.3 * Math.max(...beside);
-  });
-  const usual = job.filter((m) => !extra.includes(m));
-  const level = (l: typeof usual) => median(l.map((m) => m.cents));
-  const even = (l: typeof usual) => l.every((m) => Math.abs(m.cents - level(l)) <= 0.15 * level(l));
-  const from = usual.findIndex((_, i) => even(usual.slice(i)));
+  const paid = job.filter((m) => m.cents > 0);
+  const level = (l: Month[]) => median(l.map((m) => m.cents));
+  const near = (a: { cents: number } | undefined, b: { cents: number }) => a !== undefined && Math.abs(a.cents - b.cents) <= 0.15 * Math.max(a.cents, b.cents);
+  // Two different months can't say which one is usual.
+  if (paid.length === 2 && !near(paid[0], paid[1])) return { ...none, cents: paid[1].cents, state: "changed", since: paid[1].month };
+
+  // One month with clearly more than usual, and than the ones next to it, is extra pay or arrears. Two in a row are a rise.
+  const extra = paid.filter((m, i) => m.cents > 1.3 * level(paid) && !near(paid[i - 1], m) && !near(paid[i + 1], m));
+  const usual = paid.filter((m) => !extra.includes(m));
+  // What's paid now is what the last month looks like. If it was like that before too, nothing has changed.
+  const latest = usual.at(-1)!;
+  const from = usual.findLastIndex((m) => !near(m, latest)) + 1;
   const [before, now] = [usual.slice(0, from), usual.slice(from)];
-  const changed = before.length >= 2 && Math.abs(level(before) - level(now)) > 0.15 * Math.max(level(before), level(now));
+  const changed = before.length > 0 && !before.some((m) => near(m, latest));
 
   if (!changed && job.length >= 12) return { ...none, cents: Math.round(job.slice(-12).reduce((s, m) => s + m.cents, 0) / 12), state: "steady" };
-  const cents = level(changed ? now : usual);
+  const cents = changed ? level(now) : near({ cents: level(usual) }, latest) ? level(usual) : level(usual.filter((m) => near(m, latest)));
   const since = changed ? now[0].month : null;
   const recent = extra.filter((m) => since === null || m.month > since);
   return { cents, state: changed ? "changed" : "steady", since, extraIn: recent.at(-1)?.month ?? null, extraCents: Math.round(recent.reduce((s, m) => s + m.cents - cents, 0) / 12) };

@@ -34,8 +34,12 @@ export type Spending = {
   unplaced: Ask[];
   /** Not spending, no longer paid, or already in the Passport's debts. */
   leftOut: Line[];
-  /** `otherCents`: other money coming in, per month. It may be income, or a friend paying back. */
-  income: Income & { otherCents: number };
+  income: Income & {
+    /** Other money that comes in most months, per month. It may be income, or a flatmate paying their half. */
+    otherCents: number;
+    /** The rest: a car sold, a tax refund. In total, and when, if it was all in one month. Never offered as monthly income. */
+    single: { cents: number; times: number; month: string | null } | null;
+  };
   /** The whole months it's worked out from. None if there aren't two. */
   months: string[];
 };
@@ -126,15 +130,23 @@ function exampleOf(text: string, kind: Kind): string | null {
 
 /** Who it was paid to, for finding what a refund gives back. It stays here. */
 function payeeOf(text: string, kind: Kind): string {
-  if (kind === "transfer" || kind === "bizum") return `${kind}:${wordsOf(text).slice(0, 3).join(" ")}`;
+  if (kind === "transfer" || kind === "bizum") return `${kind}:${wordsOf(text).filter((w) => !/^(TRANSF\w*|TRANS|TRF|BIZUM|ENVIAD[AO]|EMITIDA|REALIZADA|RECIBID[AO])$/.test(w)).slice(0, 3).join(" ")}`;
   return companyIn(text, true)?.name ?? placeWord(text) ?? wordsOf(text)[0] ?? text;
 }
+
+const MONTH_NAMES = /^(ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|SETIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE|MES)$/;
+/** Tells one payer from another. It stays here. */
+const payerOf = (text: string) =>
+  wordsOf(withoutRefund(text))
+    .filter((w) => !PAY.test(w) && !MONTH_NAMES.test(w) && w !== "ABONO")
+    .slice(0, 2)
+    .join(" ");
 
 type Charge = { date: string; cents: number; kind: Kind; text: string; payee: string; place: Place; inMonths: boolean; billed: boolean };
 
 export function spendingIn(movements: Movement[], found: Found): MonthBase {
   const months = wholeMonths(found.from, found.to);
-  const out: MonthBase = { months, income: { ...incomeFrom([], []), otherCents: 0 }, essential: [], variable: [], unplaced: [], leftOut: [], bills: [] };
+  const out: MonthBase = { months, income: { ...incomeFrom([], [], ""), otherCents: 0, single: null }, essential: [], variable: [], unplaced: [], leftOut: [], bills: [] };
   if (months.length === 0) return out;
   const whole = new Set(months);
   const perMonth = (cents: number) => Math.round(cents / months.length);
@@ -142,32 +154,30 @@ export function spendingIn(movements: Movement[], found: Found): MonthBase {
   // Bills count for what they cost a month, not for how many happened to fall in these months.
   const billed = new Set([...found.stopped, ...found.bills].flatMap((b) => b.rows));
   const charges: Charge[] = [];
-  const credits: { date: string; cents: number; kind: Kind; payee: string; inMonths: boolean }[] = [];
+  const credits: { date: string; cents: number; kind: Kind; real: Kind; payee: string; inMonths: boolean }[] = [];
   const pays: Pay[] = [];
   for (const [row, m] of movements.entries()) {
     const type = upper(m.type ?? "");
     const said = ruleText(m);
     const kind = kindOf(said, type);
-    if (m.amountCents > 0 && !NOT_PAY.has(kind) && PAY.test(`${type} ${said}`)) {
-      pays.push({ date: m.date, cents: m.amountCents });
+    // A payslip, or one being undone.
+    if ((m.amountCents > 0 ? !NOT_PAY.has(kind) : kind === "refund") && PAY.test(`${type} ${said}`)) {
+      pays.push({ date: m.date, cents: m.amountCents, payer: payerOf(said) });
       continue;
     }
     // A refund goes back to where the money was spent, so it's read without that word.
     const text = withoutRefund(said);
     const real = kind === "refund" ? kindOf(text, withoutRefund(type)) : kind;
     const inMonths = whole.has(m.date.slice(0, 7));
-    if (m.amountCents > 0) credits.push({ date: m.date, cents: m.amountCents, kind, payee: payeeOf(text, real), inMonths });
+    if (m.amountCents > 0) credits.push({ date: m.date, cents: m.amountCents, kind, real, payee: payeeOf(text, real), inMonths });
     else charges.push({ date: m.date, cents: -m.amountCents, kind: real, text, payee: payeeOf(text, real), place: placeOf(text, real), inMonths, billed: billed.has(row) });
   }
 
-  let other = 0;
+  const income: { date: string; cents: number; payee: string }[] = [];
   for (const c of credits.sort((a, b) => a.date.localeCompare(b.date))) {
     if (NOT_INCOME.has(c.kind)) continue;
-    // Money back is for something bought there before, and never for more than it cost. Anything else is income of some kind.
-    const canBeRefund = c.kind !== "transfer" && c.kind !== "bizum" && c.kind !== "cash";
-    const bought = canBeRefund ? charges.filter((x) => x.payee === c.payee && x.date <= c.date && x.cents >= c.cents).sort((a, b) => b.date.localeCompare(a.date))[0] : undefined;
-    if (bought) bought.cents -= c.cents;
-    else if (c.inMonths) other += c.cents;
+    const rest = takeBack(c, charges);
+    if (rest > 0 && c.inMonths) income.push({ ...c, cents: rest });
   }
 
   const loose = charges.filter((c) => !c.billed && c.cents > 0);
@@ -195,8 +205,47 @@ export function spendingIn(movements: Movement[], found: Found): MonthBase {
   const gone = found.stopped.filter((s) => s.rows.some((row) => whole.has(movements[row].date.slice(0, 7)))).reduce((sum, s) => sum + s.monthlyCents, 0);
   if (gone > 0) out.leftOut.push({ label: "stopped", cents: gone });
   out.bills = found.bills.map((b) => ({ id: b.id, place: placeOfBill(b), cents: b.frequency === "yearly" ? Math.round(b.amountCents / 12) : b.amountCents, times: b.times, name: b.name }));
-  out.income = { ...incomeFrom(pays, months), otherCents: perMonth(other) };
+  // What comes from someone most months can be counted on. A car sold in September can't.
+  const monthsOf = (payee: string) => new Set(income.filter((x) => x.payee === payee).map((x) => x.date.slice(0, 7))).size;
+  const often = income.filter((x) => monthsOf(x.payee) >= months.length / 2 && monthsOf(x.payee) >= 2);
+  const once = income.filter((x) => !often.includes(x));
+  const when = new Set(once.map((x) => x.date.slice(0, 7)));
+  out.income = {
+    ...incomeFrom(pays, months, found.to),
+    otherCents: perMonth(often.reduce((sum, x) => sum + x.cents, 0)),
+    single: once.length > 0 ? { cents: once.reduce((sum, x) => sum + x.cents, 0), times: once.length, month: when.size === 1 ? [...when][0] : null } : null,
+  };
   return out;
+}
+
+/**
+ * Takes money back off what was bought, and gives what's left of it. It has to
+ * be from the same payee, bought before. If the bank says it's a refund it can
+ * cover several purchases; if not, only one that cost as much or more, because
+ * a shop can also be who pays someone.
+ */
+function takeBack(credit: { date: string; cents: number; kind: Kind; real: Kind; payee: string }, charges: Charge[]): number {
+  const refund = credit.kind === "refund";
+  if (!refund && ["transfer", "bizum", "cash"].includes(credit.kind)) return credit.cents;
+  // "Devolución transferencia", without saying whose: the one for that money.
+  const nameless = credit.payee === `${credit.real}:`;
+  const bought = charges.filter((x) => (nameless ? x.kind === credit.real && x.cents === credit.cents : x.payee === credit.payee) && x.date <= credit.date && x.cents > 0).sort((a, b) => b.date.localeCompare(a.date));
+  const exact = bought.find((x) => x.cents === credit.cents) ?? bought.find((x) => x.cents > credit.cents);
+  if (exact) {
+    // A bill sent back and paid again: the bill stays, and the second payment is the one too many.
+    const again = exact.billed ? charges.find((x) => !x.billed && x.payee === exact.payee && x.cents === credit.cents && Math.abs(dayOf(x.date) - dayOf(credit.date)) <= 45) : undefined;
+    (again ?? exact).cents -= credit.cents;
+    return 0;
+  }
+  if (!refund) return credit.cents;
+  let rest = credit.cents;
+  for (const x of bought) {
+    const back = Math.min(rest, x.cents);
+    x.cents -= back;
+    rest -= back;
+  }
+  // A few cents more are the exchange rate, or the postage.
+  return rest <= Math.max(100, 0.05 * credit.cents) ? 0 : rest;
 }
 
 /** Two transfers a month apart, for the same money and to the same person, still coming: too few to be a bill, but it may be the new rent. */

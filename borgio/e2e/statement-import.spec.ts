@@ -229,13 +229,16 @@ test("the month can be worked out without saving any bill, and pay that has stop
   await page.goto("/app/savings/import");
   const months = ["07", "08", "09", "10", "11"];
   const rows = months.flatMap((x, i) => [`05/${x}/2026;COMPRA MERCADONA;-${100 + i},00`, `08/${x}/2026;NETFLIX.COM;-12,99`, ...(i < 3 ? [`28/${x}/2026;NOMINA EMPRESA SL;1.800,00`] : [])]);
-  const csv = ["Fecha;Concepto;Importe", "01/07/2026;COMPRA LIDL;-1,00", ...rows, "30/11/2026;COMPRA LIDL;-1,00"].join("\n");
+  const csv = ["Fecha;Concepto;Importe", "01/07/2026;COMPRA LIDL;-1,00", ...rows, "15/09/2026;TRANSFERENCIA VENTA COCHE;12.000,00", "30/11/2026;COMPRA LIDL;-1,00"].join("\n");
   await page.getByTestId("statement-file").setInputFiles({ name: "movimientos.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(page.getByTestId("import-review")).toBeVisible();
   for (const box of await page.getByTestId("import-review").getByRole("checkbox", { checked: true }).all()) await box.uncheck();
   await page.getByTestId("to-month").click();
   const income = page.locator('[data-figure="employment.net_monthly_income"]');
   await expect(income).toContainText("Desde octubre de 2026 no vemos tu nómina");
+  // Money that came once isn't offered as income.
+  await expect(income).toContainText(/en septiembre de 2026 entraron 12\.000\s€\. No lo sumamos/);
+  await expect(income.getByRole("checkbox")).toHaveCount(1);
   await expect(income.getByRole("textbox")).toHaveValue("");
   await expect(income.getByRole("checkbox").first()).not.toBeChecked();
   // Nothing to ask, so the spending is ready: (510 + 2) / 5 and Netflix.
