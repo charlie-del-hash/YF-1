@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures";
 import { startDemo, watchConsole } from "./helpers";
 
 const PUBLIC = ["/", "/pricing", "/login", "/legal/privacy", "/legal/terms", "/legal/cookies", "/legal/disclaimer"];
-const APP = ["/app", "/app/chat", "/app/passport", "/app/mortgage", "/app/savings", "/app/connected-apps", "/app/investments", "/app/insurance", "/app/audit", "/app/settings", "/app/more"];
+const APP = ["/app", "/app/chat", "/app/passport", "/app/mortgage", "/app/savings", "/app/savings/import", "/app/connected-apps", "/app/investments", "/app/insurance", "/app/audit", "/app/settings", "/app/more"];
 
 test("every page renders a single h1 with no console errors, and no page scrolls sideways on a phone", async ({ page }) => {
   const errors = watchConsole(page);

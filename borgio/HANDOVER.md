@@ -31,17 +31,17 @@ live only in Vercel's environment settings.
 | Mortgage | Tested calculators (payment, affordability, debt ratio, +2-point stress test, fixed vs variable on an editable Euribor, total cost, deposit and purchase costs); live simulator; **Mortgage-ready in 90 days** with a week-by-week plan from the user's actual gaps |
 | Agent engine & Mission Control | Missions as visible steps with evidence; one step per tick; approval gates; per-agent permissions; a pause-all switch that really stops work; approvals inbox; live activity feed; task board; proof-of-value tracker; tamper-proof audit trail |
 | Chat | WhatsApp-style chat with the Coordinator; the required prompts in Spanish and English; mission and approval cards inline |
-| Savings & previews | Recurring costs, goals, "Cut €200/month", "€10,000 emergency fund"; honest previews for Connected Apps, Investing (education-only simulator) and Insurance/Marketplace |
+| Savings & previews | Recurring costs, typed in or found in a bank statement read on the device (D44), goals, "Cut €200/month", "€10,000 emergency fund"; honest previews for Connected Apps, Investing (education-only simulator) and Insurance/Marketplace |
 | Business & compliance | Pricing hypothesis page, rate-limited waitlist, role-gated admin, legal drafts, JSON export, account deletion that really deletes, Spanish-first UI with English |
 
 ## Evidence
 
 All run in this environment on the final commit:
 
-- `pnpm test`: **343 unit tests** pass: calculators (reference payments checked independently to 50 digits), the engine (approvals, rejection, pause, permissions, concurrent ticks), intents and the Coordinator's direct answers, the LLM number guard, the money parser, i18n parity, the webhook signature check.
-- `pnpm test:integration`: **5** tests run real missions through the Supabase store; parallel approvals resolve exactly once, and an approved cut counts for what it saves.
+- `pnpm test`: **512 unit tests** pass: calculators (reference payments checked independently to 50 digits), the engine (approvals, rejection, pause, permissions, concurrent ticks), intents and the Coordinator's direct answers, the LLM number guard, the money parser, i18n parity, the webhook signature check.
+- `pnpm test:integration`: **7** tests run real missions through the Supabase store; parallel approvals resolve exactly once, and an approved cut counts for what it saves.
 - `pnpm test:sql`: the RLS suite passes as user A, user B, an admin, anon and a demo visitor. It checks reads, writes, column grants, the provenance trigger, the append-only audit log, the function privileges and the storage folder rule.
-- `pnpm test:e2e`: **38 Playwright tests** pass against a production build and the local stack. They cover:
+- `pnpm test:e2e`: **45 Playwright tests** pass against a production build and the local stack. They cover:
   - a link built like Supabase's default email, opened in another browser (it says so), then twice in the browser that asked (signed in both times);
   - a magic-link sign-up through the local inbox, onboarding, the Passport score, upload, verification and the PDF;
   - "¿Puedo comprar una casa de 220.000 €?", answered with €59,400 needed, €1,500 short and €732.56/month;
@@ -176,6 +176,7 @@ Vercel's Hobby plan is for personal, non-commercial projects. Move to Pro before
 - Vercel's Hobby plan keeps runtime logs for 1 hour. Server errors and failed sign-in links are also kept for 30 days on `/admin` (D36).
 - Old demo visitors are deleted by the daily cron, and a few more whenever a demo starts (D32, D36). On Hobby the cron runs once a day, at a time within the hour.
 - Supabase pauses a free project after about a week with no activity. The daily cron queries the database, which should keep it active; if the project is ever paused, restore it in the Supabase dashboard.
+- The statement import (D44) has only been tried with made-up files. The first real one from each bank may need a new heading in `lib/statements/columns.ts` or a new company in `companies.ts`.
 - Google sign-in is wired but not tested end to end: it needs your Google Cloud client.
 - The legal pages are drafts with placeholders.
 

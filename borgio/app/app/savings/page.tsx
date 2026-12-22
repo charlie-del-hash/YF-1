@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FileSearch } from "lucide-react";
 import { MissionResult } from "@/components/missions/mission-result";
 import { StartMissionButton } from "@/components/missions/start-mission-button";
 import { PageContainer, PageHeader } from "@/components/page-header";
@@ -163,6 +163,15 @@ export default async function SavingsPage() {
                 )}
               </div>
             )}
+            <div className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2", costs.length === 0 ? "rounded-lg border border-primary/30 bg-accent/40 p-3" : "border-t pt-3")}>
+              <p className={costs.length === 0 ? "font-medium" : "text-sm text-muted-foreground"}>{costs.length === 0 ? t.importFirst : t.importMore}</p>
+              <Button asChild size="sm" variant={costs.length === 0 ? "default" : "outline"}>
+                <Link href="/app/savings/import" data-testid="import-statement">
+                  <FileSearch />
+                  {t.importCta}
+                </Link>
+              </Button>
+            </div>
             {few && (
               <>
                 <p className="text-sm">{costs.length === 0 ? t.recurringEmpty : t.recurringAnyElse}</p>
