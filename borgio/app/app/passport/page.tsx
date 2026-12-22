@@ -16,7 +16,8 @@ import { formatDate } from "@/lib/i18n/format";
 import { getI18n } from "@/lib/i18n/server";
 import { formatFieldValue } from "@/lib/missions/present";
 import { completeness } from "@/lib/passport/completeness";
-import { PASSPORT_FIELDS, PASSPORT_SECTIONS, fieldsInSection, stringField, type PassportFieldKey, type PassportSection } from "@/lib/passport/fields";
+import { PASSPORT_FIELDS, PASSPORT_SECTIONS, appliesTo, fieldsInSection, stringField, type PassportFieldKey, type PassportSection } from "@/lib/passport/fields";
+import { cn } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { m } = await getI18n();
@@ -31,11 +32,13 @@ export default async function PassportPage() {
   const viewer = await requireOnboardedViewer("/app/passport");
   const [{ m, locale }, fields, documents] = await Promise.all([getI18n(), getPassport(viewer.id), getDocuments()]);
   const c = completeness(fields);
+  // Someone who isn't buying has nothing missing for a mortgage.
+  const missing = stringField(fields, "goals.home_intent") === "none" ? [] : c.missingCritical;
   const required = requiredDocuments(stringField(fields, "employment.status"));
   const missingDocs = required.filter((t) => !documents.some((d) => d.docType === t));
   const filled = (section: PassportSection) => fieldsInSection(section).filter((k) => fields[k] !== undefined);
   // Fields listed at the top as missing aren't offered again below.
-  const empty = (section: PassportSection) => fieldsInSection(section).filter((k) => fields[k] === undefined && !c.missingCritical.includes(k));
+  const empty = (section: PassportSection) => fieldsInSection(section).filter((k) => fields[k] === undefined && !missing.includes(k) && appliesTo(k, fields));
   const started = PASSPORT_SECTIONS.filter((x) => filled(x).length > 0);
   const untouched = PASSPORT_SECTIONS.filter((x) => filled(x).length === 0 && empty(x).length > 0);
 
@@ -53,36 +56,28 @@ export default async function PassportPage() {
       <div className="flex items-center gap-4">
         <CompletenessRing score={c.score} label={m.passport.completeness} />
         <p className="text-sm text-muted-foreground">
-          {fmt(m.passport.filled, { filled: c.filled, total: c.total })}
+          <span className="font-medium text-foreground">{m.passport.completeness}</span>
           <br />
           {fmt(m.passport.verified, { pct: c.verifiedScore })}
         </p>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        {c.missingCritical.length > 0 && (
-          <Card className="gap-2 border-primary/30 bg-accent" data-testid="passport-missing">
+      {/* On a phone: what's missing, documents, data, summary. On a wide screen, documents and summary sit beside the data. */}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start">
+        <div className="contents lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:block lg:space-y-6">
+        {missing.length > 0 && (
+          <Card className="order-1 gap-2 border-primary/30 bg-accent" data-testid="passport-missing">
             <CardHeader>
               <CardTitle>{m.passport.missingTitle}</CardTitle>
               <CardDescription>{m.passport.missingBody}</CardDescription>
             </CardHeader>
             <CardContent>
-              <ul className="divide-y divide-primary/15">{c.missingCritical.map(addRow)}</ul>
+              <ul className="divide-y divide-primary/15">{missing.map(addRow)}</ul>
             </CardContent>
           </Card>
         )}
 
-        <Card id="documentos" className="scroll-mt-20 gap-2 lg:col-start-2 lg:row-start-1 lg:row-end-3">
-          <CardHeader>
-            <CardTitle>{missingDocs.length > 0 ? fmt(m.passport.docsTitleMissing, { count: missingDocs.length }) : m.passport.docsTitle}</CardTitle>
-            <CardDescription>{m.passport.docsSubtitle}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <DocumentsPanel userId={viewer.id} required={required} documents={documents} canUpload={!viewer.isAnonymous} />
-          </CardContent>
-        </Card>
-
-        <div className="space-y-4 lg:col-start-1">
+        <div className="order-3 space-y-4">
           {started.map((section) => (
             <Card key={section} className="gap-1" data-testid={`section-${section}`}>
               <CardHeader>
@@ -149,8 +144,19 @@ export default async function PassportPage() {
             </Card>
           )}
         </div>
+        </div>
 
-        <Card className="lg:col-start-2">
+        <Card id="documentos" className={cn("scroll-mt-20 gap-2 lg:col-start-2 lg:row-start-1", viewer.isAnonymous ? "order-4" : "order-2")}>
+          <CardHeader>
+            <CardTitle>{missingDocs.length === 0 ? m.passport.docsTitle : missingDocs.length === 1 ? m.passport.docsTitleMissingOne : fmt(m.passport.docsTitleMissing, { count: missingDocs.length })}</CardTitle>
+            <CardDescription>{m.passport.docsSubtitle}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DocumentsPanel userId={viewer.id} required={required} documents={documents} canUpload={!viewer.isAnonymous} />
+          </CardContent>
+        </Card>
+
+        <Card className="order-5 lg:col-start-2 lg:row-start-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <FileDown aria-hidden className="size-4 text-primary" />

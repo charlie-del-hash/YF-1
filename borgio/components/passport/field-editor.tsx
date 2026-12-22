@@ -13,7 +13,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export function FieldEditor({ field, current, display }: { field: PassportFieldKey; current?: FieldValue; display: string }) {
+/** After adding a field its row moves to its section, and the button that had focus is gone: follow it there. */
+function focusMovedField(field: PassportFieldKey, tries = 40) {
+  const button = document.querySelector<HTMLElement>(`[data-testid="edit-${field}"][data-filled="true"]`);
+  if (button) button.focus();
+  else if (tries > 0) window.setTimeout(() => focusMovedField(field, tries - 1), 50);
+}
+
+export function FieldEditor({ field, current, display, describedBy }: { field: PassportFieldKey; current?: FieldValue; display: string; describedBy?: string }) {
   const { m } = useI18n();
   const router = useRouter();
   const def = PASSPORT_FIELDS[field];
@@ -38,6 +45,7 @@ export function FieldEditor({ field, current, display }: { field: PassportFieldK
         if (!r.ok) return setError(true);
         setOpen(false);
         router.refresh();
+        if (current === undefined) focusMovedField(field);
       } catch {
         setError(true);
       }
@@ -49,7 +57,7 @@ export function FieldEditor({ field, current, display }: { field: PassportFieldK
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`${current === undefined ? m.passport.add : m.common.edit}: ${label}`} data-testid={`edit-${field}`}>
+        <Button variant="ghost" size="sm" aria-label={`${current === undefined ? m.passport.add : m.common.edit}: ${label}`} aria-describedby={describedBy} data-testid={`edit-${field}`} data-filled={current !== undefined}>
           {current === undefined ? <Plus /> : <Pencil />}
           {current === undefined ? m.passport.add : m.common.edit}
         </Button>

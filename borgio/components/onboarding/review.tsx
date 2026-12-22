@@ -7,7 +7,7 @@ import { formatFieldValue } from "@/lib/missions/present";
 import { doubts, type Doubt } from "@/lib/passport/doubts";
 import type { PassportFields } from "@/lib/passport/fields";
 import { ONBOARDING, applicableSteps } from "@/lib/passport/onboarding";
-import { FinishButton, NameEditor } from "./review-actions";
+import { FinishButton, NameEditor, ReviewHeading } from "./review-actions";
 
 /**
  * The last step of onboarding: every answer, as understood, next to a way to
@@ -19,32 +19,36 @@ export function OnboardingReview({ name, fields, m, locale }: { name: string | n
   return (
     <div className="space-y-4 rounded-2xl bg-card p-4 shadow-xs" data-testid="onboarding-review">
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold">{m.onboarding.reviewTitle}</h2>
+        <ReviewHeading>{m.onboarding.reviewTitle}</ReviewHeading>
         <p className="text-sm text-muted-foreground">{m.onboarding.reviewBody}</p>
       </div>
-      <dl className="divide-y">
+      <ul className="divide-y">
         {applicableSteps(fields).map((i) => {
           const { id } = ONBOARDING[i];
           const rec = id === "name" ? undefined : fields[id];
           const display = id === "name" ? name : rec ? formatFieldValue(id, rec.value, m, locale) : null;
           const asked = questions.filter((d) => d.field === id);
           return (
-            <div key={id} className="flex flex-wrap items-center gap-x-3 py-2" data-review={id}>
+            <li key={id} className="flex flex-wrap items-center gap-x-3 py-2" data-review={id}>
               <div className="min-w-0 flex-1">
-                <dt className="text-sm text-muted-foreground">{id === "name" ? m.settings.nameLabel : lookup(m, `fields.${id}`)}</dt>
-                <dd className={display ? "font-medium tabular-nums" : "text-muted-foreground"}>{display ?? m.onboarding.reviewSkipped}</dd>
+                <p className="text-sm text-muted-foreground">{id === "name" ? m.settings.nameLabel : lookup(m, `fields.${id}`)}</p>
+                <p className={display ? "font-medium tabular-nums" : "text-muted-foreground"}>{display ?? m.onboarding.reviewSkipped}</p>
               </div>
-              {id === "name" ? <NameEditor current={name} /> : <FieldEditor field={id} current={rec?.value} display={display ?? ""} />}
-              {asked.map((d) => (
-                <p key={d.kind} className="flex w-full gap-2 rounded-lg bg-warning-soft p-2 text-sm" data-doubt={d.kind}>
-                  <CircleHelp aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-                  {doubtText(d, m, locale)}
-                </p>
-              ))}
-            </div>
+              {id === "name" ? <NameEditor current={name} /> : <FieldEditor field={id} current={rec?.value} display={display ?? ""} describedBy={asked.length ? `doubt-${id}` : undefined} />}
+              {asked.length > 0 && (
+                <div id={`doubt-${id}`} className="w-full space-y-1">
+                  {asked.map((d) => (
+                    <p key={d.kind} className="flex gap-2 rounded-lg bg-warning-soft p-2 text-sm" data-doubt={d.kind}>
+                      <CircleHelp aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+                      {doubtText(d, m, locale)}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </li>
           );
         })}
-      </dl>
+      </ul>
       <FinishButton />
     </div>
   );
@@ -54,8 +58,10 @@ function doubtText(d: Doubt, m: Messages, locale: Locale): string {
   const money = (cents: number) => formatEUR(cents, locale);
   const t = m.onboarding.doubts;
   switch (d.kind) {
-    case "tiny_amount":
-      return fmt(t.tiny_amount, { amount: money(d.params.amount), thousands: money(d.params.amount * 1000) });
+    case "small_monthly":
+      return fmt(t.small_monthly, { amount: money(d.params.amount) });
+    case "small_savings":
+      return fmt(t.small_savings, { amount: money(d.params.amount), thousands: money(d.params.amount * 1000) });
     case "yearly_income":
       return fmt(t.yearly_income, { amount: money(d.params.amount) });
     case "overspending":

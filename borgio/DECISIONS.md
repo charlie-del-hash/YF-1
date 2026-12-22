@@ -284,6 +284,10 @@ job than a working life, a home for 2.000 €). It asks once, beside the answer,
 and never blocks or corrects. The Passport puts what the mortgage still needs
 first, then the documents, then the data there is. Empty optional fields are
 folded away, and edit buttons say "Editar" instead of showing only a pencil.
+A field that doesn't apply to someone (months in the job, without a job;
+`appliesTo`) is never missing, and someone who isn't buying isn't told what
+their mortgage needs. Skipping the name leaves it empty, not the start of
+the email address that signing up fills in.
 
 **D37. Home shows one next step first, and nothing empty.** Home used to open
 with the kill switch and four zeros, and a new user's first useful button sat

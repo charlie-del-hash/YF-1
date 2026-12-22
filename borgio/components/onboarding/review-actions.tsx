@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { ArrowRight, Pencil, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { answerOnboarding, finishOnboarding } from "@/features/onboarding/actions";
@@ -8,6 +8,20 @@ import { useI18n } from "@/lib/i18n/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+
+/** The chat keeps the page at the bottom, so the review has to start at its own top, and say so to a screen reader. */
+export function ReviewHeading({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+    ref.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <h2 ref={ref} tabIndex={-1} className="text-lg font-semibold outline-none" data-testid="review-heading">
+      {children}
+    </h2>
+  );
+}
 
 export function FinishButton() {
   const { m } = useI18n();

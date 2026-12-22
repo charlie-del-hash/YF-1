@@ -32,5 +32,5 @@ the screen for; below 1.0 it's visible without scrolling.
 | Home (new) | 3.0 | 1.3 | 0.97, under the tab bar | 0.16 |
 | Home (demo) | 3.1 | 1.3 | 1.06 | 0.20 |
 | Passport (new) | 5.1 | 3.5 | what's missing: documents, at 4.07 | 0.29 |
-| Passport (demo) | 5.9 | 5.2 | 4.72 | 0.44 |
+| Passport (demo) | 5.9 | 5.2 | 4.72 | documents after the data, as visitors can't upload |
 | Mortgage (new) | 3.0 | | verdict below nine sliders | |

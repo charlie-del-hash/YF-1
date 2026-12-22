@@ -29,6 +29,11 @@ export async function answerOnboarding(raw: { step: number; value?: unknown; ski
   if (skip && q.required) return { ok: false, error: "required" };
 
   const supabase = await createClient();
+  if (skip && q.id === "name") {
+    // Signing up filled it with the start of the email address: not something the person told us.
+    const { error } = await supabase.from("profiles").update({ display_name: null }).eq("id", viewer.id);
+    if (error) return { ok: false, error: "failed" };
+  }
   if (!skip) {
     if (q.id === "name") {
       const name = z.string().trim().min(1).max(80).safeParse(value);

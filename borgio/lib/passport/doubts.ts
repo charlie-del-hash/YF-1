@@ -3,10 +3,10 @@
  * review at the end of onboarding (DECISIONS.md D38). They never block: the
  * person may well be right. Amounts are shown as typed, never corrected.
  */
-import { numberField, type PassportFieldKey, type PassportFields } from "./fields";
+import { numberField, stringField, type PassportFieldKey, type PassportFields } from "./fields";
 
 export type Doubt = {
-  kind: "overspending" | "yearly_income" | "tiny_amount" | "tenure_longer_than_career" | "low_home_price";
+  kind: "overspending" | "yearly_income" | "small_monthly" | "small_savings" | "tenure_longer_than_career" | "low_home_price";
   /** The answer to look at again. */
   field: PassportFieldKey;
   /** Amounts in cents, or a plain number for `months` and `age`. */
@@ -14,10 +14,12 @@ export type Doubt = {
 };
 
 const EUR = 100;
-/** Above this a month, people have usually typed their yearly pay. */
-const LIKELY_YEARLY_INCOME = 15_000 * EUR;
-/** "25" for twenty-five thousand: nobody lives on, or counts as savings, less than this. */
-const TINY = 100 * EUR;
+/** Few people take home this much a month, and many earn it in a year. */
+const LIKELY_YEARLY_INCOME = 10_000 * EUR;
+/** Below this, a monthly income or essential spending is probably missing digits. */
+const SMALL_MONTHLY = 50 * EUR;
+/** Someone buying a home with less than this saved probably meant thousands. */
+const SMALL_SAVINGS = 100 * EUR;
 const LOW_HOME_PRICE = 20_000 * EUR;
 const YOUNGEST_WORKER = 16;
 
@@ -31,13 +33,14 @@ export function doubts(f: PassportFields): Doubt[] {
   const price = numberField(f, "goals.target_home_price");
   const age = numberField(f, "personal.age");
   const tenure = numberField(f, "employment.tenure_months");
+  const small = (n: number | undefined, limit: number): n is number => n !== undefined && n > 0 && n < limit;
 
-  for (const [field, amount] of [
-    ["employment.net_monthly_income", income],
-    ["expenses.essential_monthly", essential],
-    ["accounts.liquid_savings", savings],
-  ] as const) {
-    if (amount !== undefined && amount > 0 && amount < TINY) out.push({ kind: "tiny_amount", field, params: { amount } });
+  for (const [field, amount] of [["employment.net_monthly_income", income], ["expenses.essential_monthly", essential]] as const) {
+    if (small(amount, SMALL_MONTHLY)) out.push({ kind: "small_monthly", field, params: { amount } });
+  }
+  const buying = stringField(f, "goals.home_intent");
+  if (small(savings, SMALL_SAVINGS) && buying !== undefined && buying !== "none") {
+    out.push({ kind: "small_savings", field: "accounts.liquid_savings", params: { amount: savings } });
   }
 
   if (income !== undefined && income > LIKELY_YEARLY_INCOME) {
@@ -45,7 +48,8 @@ export function doubts(f: PassportFields): Doubt[] {
   }
 
   const spending = (essential ?? 0) + discretionary + debts;
-  if (income !== undefined && income >= TINY && spending > income) {
+  // Without an income there's nothing to compare with; with a mistyped one, the question above is enough.
+  if (income !== undefined && income >= SMALL_MONTHLY && spending > income) {
     out.push({ kind: "overspending", field: "expenses.essential_monthly", params: { spending, income } });
   }
 
@@ -53,7 +57,7 @@ export function doubts(f: PassportFields): Doubt[] {
     out.push({ kind: "tenure_longer_than_career", field: "employment.tenure_months", params: { months: tenure, age } });
   }
 
-  if (price !== undefined && price < LOW_HOME_PRICE) {
+  if (small(price, LOW_HOME_PRICE)) {
     out.push({ kind: "low_home_price", field: "goals.target_home_price", params: { price } });
   }
   return out;
