@@ -597,6 +597,7 @@ export const es = {
     decision: "Decisión: {decision}",
     skipped: "Sin nada que aprobar",
     applied: "Recortes convertidos en tareas",
+    noNewTodos: "No se han creado tareas nuevas",
     notApplied: "No se ha aplicado nada",
     goal: "Objetivo guardado",
     noGoal: "Objetivo no guardado",
