@@ -1,7 +1,7 @@
 import { movementsFrom } from "./columns";
 import { attr, decodeEntities, tokens } from "./markup";
-import { MAX_COLUMNS, MAX_ROWS, StatementError, type Cell, type Read } from "./types";
-import { excelDate } from "./values";
+import { MAX_CELLS, MAX_COLUMNS, MAX_ROWS, StatementError, type Cell, type Read } from "./types";
+import { excelDate, parseDate } from "./values";
 import { Zip } from "./zip";
 
 /** Excel's own number formats that are dates. */
@@ -63,6 +63,7 @@ function sheetRows(xml: string, strings: string[], dates: Set<number>, from1904:
   let style = -1;
   let value = "";
   let collecting = false;
+  let cells = 0;
   for (const t of tokens(xml)) {
     if ("text" in t) {
       if (collecting) value += t.text;
@@ -78,6 +79,7 @@ function sheetRows(xml: string, strings: string[], dates: Set<number>, from1904:
       }
     } else if (t.tag === "c") {
       if (!t.close) {
+        if (++cells > MAX_CELLS) throw new StatementError("too_big");
         column = columnOf(attr(t.attrs, "r")) ?? column;
         type = attr(t.attrs, "t") ?? "n";
         style = Number(attr(t.attrs, "s") ?? -1);
@@ -103,7 +105,10 @@ function cellValue(value: string, type: string, isDate: boolean, strings: string
     const date = isDate ? excelDate(n, from1904) : null;
     return date ? { date } : n;
   }
-  if (type === "d") return { date: value.slice(0, 10) };
+  if (type === "d") {
+    const date = parseDate(value);
+    return date ? { date } : value;
+  }
   return type === "e" || type === "b" ? "" : value;
 }
 
@@ -122,19 +127,15 @@ export async function readXlsx(bytes: Uint8Array): Promise<Read> {
     if (t.tag === "workbookPr") from1904 = ["1", "true"].includes(attr(t.attrs, "date1904") ?? "");
     if (t.tag === "sheet") {
       const target = targets.get(attr(t.attrs, "id") ?? "");
-      if (target) sheets.push(target.startsWith("/") ? target.slice(1) : `xl/${target}`);
+      if (target && !/^(very)?hidden$/i.test(attr(t.attrs, "state") ?? "")) sheets.push(target.startsWith("/") ? target.slice(1) : `xl/${target}`);
     }
   }
   const strings = sharedStrings(await zip.text("xl/sharedStrings.xml"));
   const dates = dateStyles(await zip.text("xl/styles.xml"));
+  const tables: Cell[][][] = [];
   for (const path of sheets.slice(0, 20)) {
     const xml = await zip.text(path);
-    if (xml === null) continue;
-    try {
-      return movementsFrom([sheetRows(xml, strings, dates, from1904)]);
-    } catch (e) {
-      if (!(e instanceof StatementError) || e.reason !== "no_columns") throw e;
-    }
+    if (xml !== null) tables.push(sheetRows(xml, strings, dates, from1904));
   }
-  throw new StatementError("no_columns");
+  return movementsFrom(tables);
 }

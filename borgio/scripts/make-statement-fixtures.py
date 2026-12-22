@@ -59,7 +59,12 @@ with open(OUT / "spanish.csv", "w", newline="", encoding="cp1252") as f:
 # CSV the international way: commas, points, UTF-8, English headings, quoted text.
 with open(OUT / "english.csv", "w", newline="", encoding="utf-8-sig") as f:
     w = csv.writer(f, quoting=csv.QUOTE_ALL); w.writerow(["Type", "Product", "Started Date", "Completed Date", "Description", "Amount", "Fee", "Currency", "State", "Balance"])
-    for d, t, c, b in table: w.writerow(["CARD_PAYMENT", "Current", f"{d} 10:11:12", f"{d} 12:00:00", t, f"{c / 100:.2f}", "0.00", "EUR", "COMPLETED", f"{b / 100:.2f}"])
+    def kind(t, c):
+        if t.startswith("COMPRA"): return "CARD_PAYMENT"
+        if t.startswith("DEVOLUCION"): return "CARD_REFUND"
+        if t.startswith(("TRANSFERENCIA", "BIZUM", "TRASPASO")): return "TRANSFER"
+        return "TOPUP" if c > 0 else "DIRECT_DEBIT"
+    for d, t, c, b in table: w.writerow([kind(t, c), "Current", f"{d} 10:11:12", f"{d} 12:00:00", t, f"{c / 100:.2f}", "0.00", "EUR", "COMPLETED", f"{b / 100:.2f}"])
     w.writerow(["CARD_PAYMENT", "Current", "2026-12-19 10:11:12", "", "PENDIENTE", "-9.99", "0.00", "EUR", "PENDING", ""])
     w.writerow(["CARD_PAYMENT", "Current", "2026-12-18 10:11:12", "2026-12-18 12:00:00", "LONDON SHOP", "-9.99", "0.00", "GBP", "COMPLETED", "10.00"])
 

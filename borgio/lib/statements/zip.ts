@@ -56,6 +56,7 @@ export class Zip {
     const packed = this.bytes.slice(start, start + e.packed);
     if (e.method === 0) return new TextDecoder().decode(this.spend(packed));
     if (e.method !== 8) throw broken();
+    if (typeof DecompressionStream === "undefined") throw new StatementError("old_browser");
 
     const decoder = new TextDecoder();
     let out = "";

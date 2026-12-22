@@ -74,8 +74,10 @@ describe("reading a statement", () => {
 
   it("leaves out other currencies and what's still pending, and says how many", async () => {
     const r = await read(file("english.csv"));
-    expect(r.movements).toEqual(expected);
+    expect(r.movements.map(({ date, description, amountCents }) => ({ date, description, amountCents }))).toEqual(expected);
     expect(r.skipped).toBe(2);
+    // The type column is kept apart: it says what's a transfer when the text doesn't.
+    expect(r.movements.find((m) => m.description.includes("ALQUILER"))!.type).toBe("TRANSFER");
   });
 
   it("keeps nothing of the account's details above the headings", async () => {
@@ -99,6 +101,33 @@ describe("dates and amounts", () => {
   it("takes the month first only when nothing else is possible", async () => {
     expect(await dates("12/03/2026", "12/25/2026")).toEqual(["2026-12-03", "2026-12-25"]);
     expect(await dates("03/12/2026", "25/12/2026")).toEqual(["2026-12-03", "2026-12-25"]);
+  });
+
+  it("compact dates, and two-figure years written first", async () => {
+    expect(await dates("20261203", "03122026", "26-12-03")).toEqual(["2026-12-03", "2026-12-03", "2026-12-03"]);
+  });
+
+  it("says it can't make out the rows, instead of saying there are none", async () => {
+    expect(await error(csv("03/12;x;-1", "04/12;x;-2"))).toBe("unreadable");
+  });
+
+  it("charges and credits marked in a column of their own", async () => {
+    const r = await read(text("Fecha;Concepto;Importe;D/H\n01/02/2026;Luz;45,00;D\n02/02/2026;Nómina;2.000,00;H\n"));
+    expect(r.movements.map((m) => m.amountCents)).toEqual([-4_500, 200_000]);
+    const signs = await read(text("Fecha;Concepto;Importe;Signo\n01/02/2026;Luz;45,00;-\n02/02/2026;Nómina;2.000,00;+\n"));
+    expect(signs.movements.map((m) => m.amountCents)).toEqual([-4_500, 200_000]);
+    const debe = await read(text("Fecha;Concepto;Debe;Haber\n01/02/2026;Luz;45,00;\n02/02/2026;Nómina;;2.000,00\n"));
+    expect(debe.movements.map((m) => m.amountCents)).toEqual([-4_500, 200_000]);
+  });
+
+  it("knows Revolut's headings in Spanish", async () => {
+    const r = await read(text("Tipo,Producto,Fecha de inicio,Fecha de finalización,Descripción,Importe,Comisión,Divisa,State,Saldo\nTransferencia,Actual,2026-12-03 10:00:00,2026-12-04 10:00:00,To Miriam Vidal,-20.00,0.00,EUR,COMPLETADO,80.00\n"));
+    expect(r.movements).toEqual([{ date: "2026-12-04", description: "To Miriam Vidal", amountCents: -2_000, type: "Transferencia" }]);
+  });
+
+  it("goes on after the headings are repeated, even if the columns change", async () => {
+    const r = await read(csv("01/02/2026;x;-1", "Fecha;Concepto;Importe", "02/02/2026;y;-2", "Concepto;Fecha;Importe", "z;03/02/2026;-3"));
+    expect([r.movements.map((m) => m.description), r.skipped]).toEqual([["x", "y", "z"], 0]);
   });
 
   it("counts the rows it doesn't understand, but not blank lines or the total", async () => {
@@ -126,6 +155,27 @@ describe("spreadsheets", () => {
     expect((await read(zip(book(sheet)))).movements).toEqual([{ date: "2026-02-01", description: "Café & té", amountCents: -250 }]);
     const prefixed = Object.fromEntries(Object.entries(book(sheet)).map(([k, v]) => [k, v.replace(/<(\/?)(\w)/g, "<$1x:$2")]));
     expect((await read(zip(prefixed))).movements).toHaveLength(1);
+  });
+
+  const sheet = (rows: string) => `<worksheet><sheetData>${rows}</sheetData></worksheet>`;
+  const two = (first: string, second: string, hidden = "") => ({
+    "xl/workbook.xml": `<workbook><sheets><sheet name="A" ${hidden} r:id="rId1"/><sheet name="B" r:id="rId2"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>',
+    "xl/worksheets/sheet1.xml": sheet(first),
+    "xl/worksheets/sheet2.xml": sheet(second),
+  });
+  const line = (day: number, what: string) => row(day, `<c r="A2"><v>${46_053 + day}</v></c>`, inline("C2", what), '<c r="D2"><v>-1</v></c>');
+
+  it("joins the sheets that have movements, but not a copy, and ignores the hidden ones", async () => {
+    expect((await read(zip(two(head + line(1, "x"), head + line(2, "y"))))).movements.map((m) => m.description)).toEqual(["x", "y"]);
+    expect((await read(zip(two(head + line(1, "x") + line(2, "y"), head + line(2, "y"))))).movements).toHaveLength(2);
+    expect((await read(zip(two(head + line(1, "template"), head + line(2, "y"), 'state="hidden"')))).movements.map((m) => m.description)).toEqual(["y"]);
+  });
+
+  it("reads dates written as text, and leaves out the ones that don't exist", async () => {
+    const at = (r: number, day: string) => row(r, `<c r="A${r}" t="d"><v>${day}</v></c>`, inline(`C${r}`, "x"), `<c r="D${r}"><v>-1</v></c>`);
+    const r = await read(zip(book(head + at(2, "2026-02-01T00:00:00") + at(3, "2026-13-45"))));
+    expect([r.movements.map((m) => m.date), r.skipped]).toEqual([["2026-02-01"], 1]);
   });
 
   it("dates from the calendar that starts in 1904", async () => {
@@ -179,6 +229,30 @@ describe("files it can't read", () => {
     expect(await error(zip(book(" ".repeat(60_000_000)), { claim: 10 }))).toBe("too_big");
   });
 
+  it("the statement of a card, where purchases are positive, isn't taken for income", async () => {
+    const card = (...more: string[]) => csv("01/02/2026;NETFLIX.COM;12,99", "03/02/2026;MERCADONA;45,10", "05/02/2026;SPOTIFY;11,99", "09/02/2026;LIBRERIA;20,00", "11/02/2026;ZARA;39,95", ...more);
+    expect(await error(card())).toBe("card_statement");
+    expect(await error(card("28/02/2026;PAGO RECIBIDO GRACIAS;-129,98"))).toBe("card_statement");
+    // An account with one refund is an account.
+    expect((await read(csv("01/02/2026;NETFLIX.COM;-12,99", "03/02/2026;MERCADONA;45,10", "05/02/2026;NOMINA;1.500,00"))).movements).toHaveLength(3);
+  });
+
+  it("an amount across two columns doesn't move the rest", async () => {
+    const html = "<table><tr><td>Fecha</td><td>Concepto</td><td>Importe</td><td>Saldo</td></tr><tr><td>01/02/2026</td><td colspan=1>Luz</td><td>-5</td><td>99</td></tr><tr><td colspan='2'>02/02/2026</td><td>-6</td><td>88</td></tr></table>";
+    expect((await read(text(html))).movements.map((m) => m.amountCents)).toEqual([-500, -600]);
+  });
+
+  it("says when the browser is too old to open an Excel", async () => {
+    const real = globalThis.DecompressionStream;
+    try {
+      // @ts-expect-error -- as in Safari before 16.4
+      delete globalThis.DecompressionStream;
+      expect(await error(file("openpyxl.xlsx"))).toBe("old_browser");
+    } finally {
+      globalThis.DecompressionStream = real;
+    }
+  });
+
   it("a long file takes a moment, and one too long is refused", async () => {
     const lines = (n: number) => Array.from({ length: n }, (_, i) => `${String((i % 28) + 1).padStart(2, "0")}/02/2026;COMPRA ${i};-${i % 90},10`);
     const started = performance.now();
@@ -191,5 +265,25 @@ describe("files it can't read", () => {
     const started = performance.now();
     for (const nasty of ["<".repeat(400_000), `<table>${"<td ".repeat(100_000)}`, `Fecha;Concepto;Importe\n${"(".repeat(200_000)}`, `<table><tr><td>${"&#".repeat(200_000)}`, `"${"\"\"".repeat(200_000)}`]) await readStatement(text(nasty));
     expect(performance.now() - started).toBeLessThan(3_000);
+  });
+
+  it.each([
+    ["a line full of quotes", () => text(`{"a":${'"b c":"d e",'.repeat(60_000)}}`)],
+    ["an amount of closing brackets", () => csv(`01/02/2026;x;${")".repeat(300_000)}`)],
+    ["a date without end", () => csv(`${"1 ".repeat(300_000)};x;-1`)],
+    ["a million empty cells", () => zip(book(`<row>${"<c/>".repeat(3_000_000)}</row>`))],
+    ["a table of empty cells", () => text(`<table><tr>${"<td></td>".repeat(500_000)}</tr></table>`)],
+  ])("%s doesn't freeze the phone", async (_what, make) => {
+    const bytes = make();
+    const started = performance.now();
+    await readStatement(bytes);
+    // A fraction of a second on its own; more when the other checks share the machine.
+    expect(performance.now() - started).toBeLessThan(3_000);
+  });
+
+  it("a table with too many rows is refused, whatever it's inside", async () => {
+    const rows = Array.from({ length: 20_200 }, () => "<tr><td>01/02/2026</td><td>x</td><td>-1</td></tr>").join("");
+    expect(await error(text(`<table><tr><td>Fecha</td><td>Concepto</td><td>Importe</td></tr>${rows}</table>`))).toBe("too_big");
+    expect(await error(text(["Fecha;Concepto;Importe", ...Array.from({ length: 20_050 }, () => "01/02/2026;x;-1")].join("\n")))).toBe("too_big");
   });
 });

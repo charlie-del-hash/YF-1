@@ -48,6 +48,8 @@ describe("what counts as a bill", () => {
   it("a new price is the price; amounts that come and go are an average", () => {
     expect(find(monthly("NETFLIX.COM", [1299, 1299, 1299, 1299, 1299, 1399]))[0]).toMatchObject({ amountCents: 1_399, average: false });
     expect(find(monthly("RECIBO NATURGY", [5000, 6000, 4000, 7000, 3000, 5000]))[0]).toMatchObject({ amountCents: 5_000, average: true });
+    // Two rises in a year: today's price.
+    expect(find(monthly("NETFLIX.COM", [1299, 1299, 1399, 1399, 1499, 1499]))[0]).toMatchObject({ amountCents: 1_499, average: false });
   });
 
   it("weekends and one missing month don't break the pace; a stopped bill is left out", () => {
@@ -56,10 +58,42 @@ describe("what counts as a bill", () => {
     expect(find(charges("RECIBO MAPFRE", 40_000, "2025-01-10", "2026-01-10"))[0]).toMatchObject({ frequency: "yearly", amountCents: 40_000, sure: true });
   });
 
-  it("two charges are enough for a company we know, and three for one we don't", () => {
-    expect(find(monthly("NETFLIX.COM", 1_299, 5, [11, 12]))).toHaveLength(1);
-    expect(find(monthly("ESTUDIO CERAMICA", 3_000, 5, [11, 12]))).toEqual([]);
-    expect(find(monthly("ESTUDIO CERAMICA", 3_000, 5, [10, 11, 12])).map(short)).toEqual([["Estudio Ceramica", "other", 3_000, "monthly", 1, "sure"]]);
+  it("two charges are enough for a company we know if they're the same, and three for one we don't", () => {
+    expect(find(monthly("NETFLIX.COM", 1_299, 5, [11, 12])).map(short)).toEqual([["Netflix", "streaming", 1_299, "monthly", 1, "sure"]]);
+    // Different amounts, twice: maybe.
+    expect(find(monthly("RECIBO NATURGY", [5_000, 6_200], 5, [11, 12]))[0]).toMatchObject({ name: "Naturgy", sure: false });
+    expect(find(monthly("COMPRA ESTUDIO CERAMICA", 3_000, 5, [11, 12]))).toEqual([]);
+    expect(find(monthly("COMPRA ESTUDIO CERAMICA", 3_000, 5, [10, 11, 12])).map(short)).toEqual([["Estudio Ceramica", "other", 3_000, "monthly", 1, "sure"]]);
+  });
+
+  it("nobody has a train or a PayPal bill for buying twice, a month apart", () => {
+    for (const shop of ["COMPRA RENFE VIAJEROS", "PAYPAL *COMPRA", "RECIBO PAYPAL EUROPE", "KLARNA BANK AB", "COMPRA MICROSOFT STORE", "APPLE.COM/BILL"]) {
+      expect(find(charges(shop, [6_180, 6_180], "2026-10-20", "2026-11-20")), shop).toEqual([]);
+      expect(find(monthly(shop, [2_100, 6_180, 900, 4_400, 3_050, 1_200])), shop).toEqual([]);
+    }
+    expect(find(monthly("APPLE.COM/BILL", 299))[0]).toMatchObject({ name: "Apple", sure: true });
+  });
+
+  it("two insurances with the same company are two yearly bills, not one every two months", () => {
+    expect(find(charges("RECIBO MAPFRE ESPANA", [41_200, 25_000], "2026-09-10", "2026-11-10")).map(short)).toEqual([
+      ["Mapfre", "insurance", 41_200, "yearly", 12, "look"],
+      ["Mapfre", "insurance", 25_000, "yearly", 12, "look"],
+    ]);
+    // Something else for a lot of money, once, isn't a yearly bill.
+    expect(find(charges("RECIBO VODAFONE", 41_200, "2026-09-10"))).toEqual([]);
+    expect(find(charges("RECIBO MAPFRE", 4_000, "2026-09-10"))).toEqual([]);
+  });
+
+  it("light and gas from the same company add up; every six months is a pace too", () => {
+    const naturgy = [...monthly("RECIBO NATURGY LUZ", [5_000, 5_100, 4_900, 5_200, 5_300, 5_100], 6), ...monthly("RECIBO NATURGY GAS", [2_000, 2_100, 1_900, 2_600, 3_400, 3_900], 19)];
+    expect(find(naturgy)[0]).toMatchObject({ name: "Naturgy", every: 1, average: true, sure: true });
+    expect(find(charges("RECIBO LINEA DIRECTA", 18_000, "2025-12-20", "2026-06-18", "2026-12-19"))[0]).toMatchObject({ every: 6, amountCents: 3_000, frequency: "monthly", sure: true });
+  });
+
+  it("a long summer break doesn't end a bill, and charges that jump about aren't one", () => {
+    expect(find(charges("RECIBO COMEDOR COLEGIO SANTA ANA", 9_000, "2026-03-05", "2026-04-05", "2026-05-05", "2026-06-05", "2026-10-05", "2026-11-05", "2026-12-05"))).toHaveLength(1);
+    expect(find(charges("RECIBO DIGI SPAIN", 2_000, "2026-08-05", "2026-10-05", "2026-11-05", "2026-12-05"))).toEqual([]);
+    expect(find(monthly("RECIBO EMPRESA DE AGUAS", [1_000, 9_000, 1_500, 8_000, 1_200, 9_500]))).toEqual([]);
   });
 
   it("a shop someone goes to every month isn't a bill", () => {
@@ -67,35 +101,92 @@ describe("what counts as a bill", () => {
     expect(find(charges("CAFETERIA SOL", 320, ...["07", "08", "09", "10", "11", "12"].flatMap((m) => [`2026-${m}-04`, `2026-${m}-13`])))).toEqual([]);
   });
 
+  it("a chemist's or a restaurant isn't ticked for going every month, and a school is essential", () => {
+    expect(find(monthly("COMPRA TARJ. 1234 FARMACIA LDA RUIZ", 1_233))[0]).toMatchObject({ name: "Farmacia Lda Ruiz", sure: false });
+    expect(find(monthly("COMPRA TARJ. 1234 LA TAGLIATELLA", [3_120, 4_510, 3_120, 4_510, 3_120, 4_510]))).toEqual([]);
+    expect(find(monthly("RECIBO COLEGIO SAN JOSE", 12_000))[0]).toMatchObject({ name: "Colegio San Jose", essential: true, sure: true });
+  });
+
   it("two receipts for nearly the same don't make a subscription", () => {
     expect(find(...[4, 12, 21].map((day, k) => monthly("COMPRA LIBRERIA CERVANTES", [2100, 2110, 2095, 2120, 2105, 2099].map((c) => c + k * 900), day)))).toEqual([]);
   });
 
-  it("finds a subscription among the purchases in the same shop", () => {
+  it("finds a subscription among the purchases in the same shop, to look at", () => {
     const shop = [...monthly("PAYPAL *STEAM GAMES", 999, 8), ...charges("PAYPAL *STEAM GAMES", [5_999, 1_450, 2_375], "2026-07-19", "2026-09-02", "2026-11-23")];
-    expect(find(shop).map(short)).toEqual([["Paypal Steam Games", "other", 999, "monthly", 1, "sure"]]);
+    expect(find(shop).map(short)).toEqual([["Paypal Steam Games", "other", 999, "monthly", 1, "look"]]);
   });
 
   it("two loans are two bills", () => {
     expect(find(monthly("CUOTA PRESTAMO 111", 18_000, 5), monthly("CUOTA PRESTAMO 222", 42_000, 20, [7, 8, 9, 10, 11])).map((b) => b.amountCents)).toEqual([42_000, 18_000]);
   });
 
-  it("people aren't companies, however the bank writes it", () => {
-    for (const who of ["JUAN GARCIA PEREZ", "GARCIA PEREZ, JUAN", "MARIA DEL CARMEN RUIZ"]) {
-      const [b] = find(monthly(`RECIBO ${who}`, 60_000));
-      expect(b, who).toMatchObject({ name: null, label: "debit", amountCents: 60_000 });
-    }
-    expect(find(monthly("RECIBO TALLERES JUAN GARCIA SL", 60_000))[0].name).toBe("Talleres Juan Garcia");
-    expect(find(monthly("RECIBO COMUNIDAD DE PROPIETARIOS SAN JOSE 4", 7_500))[0]).toMatchObject({ name: null, label: "community", essential: true });
+  it.each([
+    "RECIBO JUAN GARCIA PEREZ",
+    "RECIBO GARCIA PEREZ, JUAN",
+    "RECIBO GARCIA PEREZ JUAN ALQUILER PISO CALLE MAYOR 3",
+    "TRANS /YERAY BENCOMO DORTA",
+    "TRF. A FAVOR DE AITANA ZUBIRI ECHEVARRIA",
+    "TRF.YERAY BENCOMO DORTA",
+    "To Miriam Vidal",
+    "Oriol Puigdomenech Serra",
+    "ENVIO DE DINERO YERAY BENCOMO",
+    "Pago Juan Garcia Perez Juan",
+    "ORDEN PERMANENTE NEKANE OTXOA",
+    "RECIBO WIKTORIA NOWAK",
+    "COMPRA TARJ. 1234 MARIA GARCIA PEREZ",
+  ])("%s: no name, and not ticked", (text) => {
+    const [b] = find(monthly(text, 60_000));
+    expect(b).toMatchObject({ name: null, sure: false, essential: true, amountCents: 60_000 });
+    // The type, in its own column, says it too.
+    const typed = findBills([...monthly(text, 60_000).map((m) => ({ ...m, type: "Outgoing Transfer" })), end]).bills[0];
+    expect(typed).toMatchObject({ name: null, label: text.includes("COMPRA") ? "debit" : "transfer", sure: false });
+  });
+
+  it("a name is only shown when something says it's a company", () => {
+    const named = (text: string) => find(monthly(text, 6_000)).map((b) => [b.name, b.sure]);
+    expect(named("RECIBO TALLERES JUAN GARCIA SL")).toEqual([["Talleres Juan Garcia", true]]);
+    expect(named("RECIBO ACADEMIA OXFORD")).toEqual([["Academia Oxford", true]]);
+    expect(named("COMPRA TARJ. 1234 KIWOKO")).toEqual([["Kiwoko", false]]); // a shop, but which?
+    expect(named("RECIBO KIWOKO")).toEqual([[null, false]]); // it could be anyone
+    expect(find(monthly("RECIBO COMUNIDAD DE PROPIETARIOS SAN JOSE 4", 7_500))[0]).toMatchObject({ name: null, label: "community", essential: true, sure: true });
+    for (const text of ["RECIBO COM. PROP. CALLE MAYOR 3", "RECIBO CDAD. PROP. EL OLIVO"]) expect(find(monthly(text, 7_500))[0], text).toMatchObject({ label: "community" });
+  });
+
+  it("a union, a party or a church isn't named or ticked: it says something about someone", () => {
+    for (const text of ["RECIBO CUOTA SINDICATO CCOO", "RECIBO UGT", "RECIBO PARTIDO EJEMPLO CUOTA AFILIADO", "RECIBO PARROQUIA SAN PEDRO"]) expect(find(monthly(text, 1_500))[0], text).toMatchObject({ name: null, sure: false });
+  });
+
+  it("the card's monthly total isn't a bill: its purchases are", () => {
+    for (const text of ["RECIBO VISA CLASSIC", "RECIBO TARJETA VISA 1234", "PAGO RECIBO TARJETA MASTERCARD", "ADEUDO MENSUAL TARJETA 5489", "RECIBO WIZINK BANK", "LIQUIDACION TARJETA DE CREDITO", "LIQUIDACION TARJETAS"]) expect(find(monthly(text, [53_623, 41_200, 60_010, 48_000, 51_515, 70_020])), text).toEqual([]);
+    expect(find(monthly("CUOTA ANUAL TARJETA VISA", 400))[0]).toMatchObject({ label: "fee" });
+  });
+
+  it("Santander's purchases, which mention a commission of 0, aren't bank fees", () => {
+    const b = find(monthly("COMPRA GIMNASIO EL PARQUE, MADRID, TARJETA 5489010203040506 , COMISION 0,00", 3_500));
+    expect(b.map(short)).toEqual([["Gimnasio El Parque Madrid", "gym", 3_500, "monthly", 1, "sure"]]);
+    expect(find(monthly("COMISION MANTENIMIENTO", 800))[0]).toMatchObject({ label: "fee", sure: true });
+  });
+
+  it("knows lenders, short names on a bill, and money that's being invested", () => {
+    const of = (text: string) => find(monthly(text, 9_000)).map((b) => [b.name, b.category, b.essential]);
+    expect(of("RECIBO COFIDIS SA")).toEqual([["Cofidis", "loan", true]]);
+    expect(of("RECIBO SANTANDER CONSUMER FINANCE")).toEqual([["Santander Consumer", "loan", true]]);
+    expect(of("RECIBO ORANGE")).toEqual([["Orange", "telecom", true]]);
+    expect(of("RECIBO DIGI")).toEqual([["Digi", "telecom", true]]);
+    expect(of("RECIBO O2")).toEqual([["O2", "telecom", true]]);
+    expect(of("RECIBO AXA")).toEqual([["AXA", "insurance", true]]);
+    for (const text of ["APORTACION PERIODICA FONDO INDEXADO", "SUSCRIPCION FONDO DE INVERSION", "RECIBO INDEXA CAPITAL", "TRADE REPUBLIC"]) expect(of(text), text).toEqual([]);
+    // A bar called Orange isn't the phone company.
+    expect(of("COMPRA TARJ. 1234 ORANGE")[0]?.[1]).not.toBe("telecom");
   });
 
   it("money to oneself, to friends or in cash isn't a bill", () => {
-    for (const text of ["TRASPASO A CUENTA AHORRO", "BIZUM ENVIADO A PEPE", "REINTEGRO CAJERO", "RECIBO TARJETA DE CREDITO", "TRANSFERENCIA ENTRE MIS CUENTAS"]) expect(find(monthly(text, 10_000)), text).toEqual([]);
+    for (const text of ["TRASPASO A CUENTA AHORRO", "BIZUM ENVIADO A PEPE", "REINTEGRO CAJERO", "RECIBO TARJETA DE CREDITO", "TRANSFERENCIA ENTRE MIS CUENTAS", "TRASP. AHORRO"]) expect(find(monthly(text, 10_000)), text).toEqual([]);
   });
 
   it("nobody proposes cancelling what people can't cancel, and memberships stay cancellable", () => {
     const essential = (text: string) => find(monthly(text, 2_000))[0].essential;
-    expect(["RECIBO SANITAS SA", "RECIBO VODAFONE", "CUOTA PRESTAMO 1", "RENFE ABONO", "CUOTA AUTONOMOS TGSS"].map(essential)).toEqual([true, true, true, true, true]);
+    expect(["RECIBO SANITAS SA", "RECIBO VODAFONE", "CUOTA PRESTAMO 1", "RENFE ABONO", "CUOTA AUTONOMOS TGSS", "TRANSFERENCIA A PEDRO"].map(essential)).toEqual([true, true, true, true, true, true]);
     expect(["UBER ONE", "NETFLIX.COM", "GLOVO PRIME"].map(essential)).toEqual([false, false, false]);
   });
 
@@ -106,6 +197,16 @@ describe("what counts as a bill", () => {
       { name: "Seguro del coche", category: "insurance", amountCents: 41_250, frequency: "yearly" as const },
     ];
     expect(findBills(sixMonths, known).bills.filter((b) => b.already).map((b) => b.name)).toEqual(["Vodafone", "Netflix", "Mapfre"]);
+  });
+
+  it("never hides a forgotten bill behind another that costs the same", () => {
+    const already = (known: { name: string; category: string; amountCents: number }[], ...m: Movement[][]) => findBills([...m.flat(), end], known.map((k) => ({ ...k, frequency: "monthly" as const }))).bills.filter((b) => b.already).map((b) => b.name ?? b.label);
+    expect(already([{ name: "HBO Max", category: "streaming", amountCents: 1_099 }], monthly("HBO MAX", 1_099), monthly("DISNEY PLUS", 1_099, 12))).toEqual(["HBO Max"]);
+    expect(already([{ name: "Coche", category: "loan", amountCents: 18_000 }], monthly("PRESTAMO 1", 18_000), monthly("PRESTAMO 2", 18_700, 19))).toHaveLength(1);
+    expect(already([{ name: "Apple Music", category: "music", amountCents: 1_099 }], monthly("ICLOUD", 299))).toEqual([]);
+    expect(already([{ name: "Gas", category: "utilities", amountCents: 4_000 }], monthly("RECIBO VEGASPORT SL", 3_000))).toEqual([]);
+    expect(already([{ name: "Netflix familiar", category: "other", amountCents: 1_799 }], monthly("NETFLIX.COM", 1_299))).toEqual(["Netflix"]);
+    expect(already([{ name: "iCloud+", category: "software", amountCents: 299 }], monthly("APPLE.COM/BILL", 299))).toEqual(["Apple"]);
   });
 
   it("copes with a statement of one day, or with only income", () => {

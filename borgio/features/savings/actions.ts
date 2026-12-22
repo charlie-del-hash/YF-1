@@ -53,7 +53,8 @@ export async function addRecurringCosts(input: z.input<typeof costSchema>[]): Pr
     .from("recurring_costs")
     .insert(p.data.map((c) => ({ user_id: viewer.id, name: c.name, category: c.category, amount_cents: c.amountCents, frequency: c.frequency, essential: c.essential })));
   if (error) return { ok: false, error: "failed" };
-  await new SupabaseEngineStore(viewer.id).audit(viewer.id, { actor: "user", event: "costs.imported", details: { count: p.data.length } });
+  // They're saved by now: saying otherwise because the log failed would have them added twice.
+  await new SupabaseEngineStore(viewer.id).audit(viewer.id, { actor: "user", event: "costs.imported", details: { count: p.data.length } }).catch((e: unknown) => console.error("[audit] costs.imported", e instanceof Error ? e.message : ""));
   refresh();
   return { ok: true };
 }

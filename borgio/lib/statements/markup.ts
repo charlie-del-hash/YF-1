@@ -52,7 +52,12 @@ export function* tokens(source: string): Generator<Token> {
   }
 }
 
+const patterns = new Map<string, RegExp>();
 export function attr(attrs: string, name: string): string | null {
-  const m = new RegExp(`(?:^|\\s)(?:[a-zA-Z]+:)?${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(attrs);
+  if (!attrs.includes(name)) return null;
+  // Built once: a sheet has hundreds of thousands of cells.
+  const pattern = patterns.get(name) ?? new RegExp(`(?:^|\\s)(?:[a-zA-Z]+:)?${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`);
+  patterns.set(name, pattern);
+  const m = pattern.exec(attrs);
   return m ? decodeEntities(m[1] ?? m[2]) : null;
 }

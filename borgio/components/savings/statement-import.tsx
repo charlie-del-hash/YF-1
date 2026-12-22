@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { CheckCircle2, ChevronDown, FileSearch, Lock, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,14 +17,14 @@ import { formatDate, formatEUR, todayMadrid } from "@/lib/i18n/format";
 import { parseEuroInput } from "@/lib/i18n/parse";
 import { COST_CATEGORIES, type CostCategory } from "@/lib/savings/usual-bills";
 import type { Found, FoundBill, KnownBill } from "@/lib/statements/recurring";
-import type { ReadError } from "@/lib/statements/types";
+import { MAX_FILE_BYTES, type ReadError } from "@/lib/statements/types";
 
 /** What phones and computers call the files we read. Some don't know Norma 43, so the last ones stay open. */
 const ACCEPT = ".csv,.txt,.tsv,.xlsx,.xls,.n43,.q43,.c43,.aeb,.pdf,text/csv,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream";
 
-type Row = FoundBill & { on: boolean; text: string; money: string; wrong: boolean };
+type Row = FoundBill & { on: boolean; text: string; money: string; wrong: boolean; open: boolean };
 type Step =
-  | { at: "choose"; error?: ReadError }
+  | { at: "choose"; error?: ReadError | "offline" }
   | { at: "reading" }
   | { at: "review"; found: Omit<Found, "bills">; rows: Row[]; skipped: number }
   | { at: "saved"; count: number };
@@ -36,25 +36,46 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
   const input = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState<Step>({ at: "choose" });
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"refused" | "unsure" | null>(null);
+  /** The field to go to, once it's on screen. */
+  const [goTo, setGoTo] = useState<{ id: string } | null>(null);
+  const choose = useRef<HTMLButtonElement>(null);
+  const started = useRef(false);
   const [saving, start] = useTransition();
   const eur = (c: number) => formatEUR(c, locale);
   const nameOf = (b: FoundBill) => b.name ?? t.labels[b.label ?? "debit"];
 
+  // Once a new step is on screen, screen readers and keyboards go on from there.
+  useEffect(() => {
+    if (step.at === "review" || step.at === "saved") heading.current?.focus();
+    else if (step.at === "choose" && started.current) choose.current?.focus();
+    started.current = true;
+  }, [step.at]);
+  useEffect(() => {
+    if (goTo) document.getElementById(goTo.id)?.focus();
+  }, [goTo]);
+
   /** Everything happens here, on the device. The readers load when they're needed. */
   async function open(bytes: () => Promise<Uint8Array>) {
+    setFailed(null);
     setStep({ at: "reading" });
-    const [{ readStatement }, { findBills }] = await Promise.all([import("@/lib/statements/read"), import("@/lib/statements/recurring")]);
-    const read = await bytes().then(readStatement, () => ({ ok: false as const, error: "unknown" as const }));
-    if (!read.ok) return setStep({ at: "choose", error: read.error });
-    const { bills, ...found } = findBills(read.movements, known);
-    setStep({ at: "review", found, skipped: read.skipped, rows: bills.map((b) => ({ ...b, on: b.sure && !b.already, text: b.name ?? "", money: eur(b.amountCents).replace(/\s?€/, ""), wrong: false })) });
-    // Screen readers and keyboards go on from the result.
-    requestAnimationFrame(() => heading.current?.focus());
+    try {
+      const [{ readStatement }, { findBills }] = await Promise.all([import("@/lib/statements/read"), import("@/lib/statements/recurring")]).catch(() => {
+        throw new Error("offline");
+      });
+      const read = await readStatement(await bytes());
+      if (!read.ok) return setStep({ at: "choose", error: read.error });
+      const { bills, ...found } = findBills(read.movements, known);
+      setStep({ at: "review", found, skipped: read.skipped, rows: bills.slice(0, 50).map((b) => ({ ...b, on: b.sure && !b.already, text: b.name ?? "", money: eur(b.amountCents).replace(/\s?€/, ""), wrong: false, open: false })) });
+    } catch (e) {
+      // Whatever happens, the screen never stays on "reading".
+      setStep({ at: "choose", error: e instanceof Error && e.message === "offline" ? "offline" : "unknown" });
+    }
   }
 
   async function onFile(file: File) {
-    await open(async () => new Uint8Array(await file.arrayBuffer()));
+    if (file.size > MAX_FILE_BYTES) setStep({ at: "choose", error: "too_big" });
+    else await open(async () => new Uint8Array(await file.arrayBuffer()));
     if (input.current) input.current.value = "";
   }
   const openSample = () =>
@@ -67,10 +88,10 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
     return (
       <Card data-testid="import-saved">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
+          <h2 ref={heading} tabIndex={-1} className="flex scroll-mt-20 items-center gap-2 font-semibold outline-none">
             <CheckCircle2 aria-hidden className="size-5 text-success" />
             {step.count === 1 ? t.savedOne : fmt(t.saved, { count: step.count })}
-          </CardTitle>
+          </h2>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">{t.savedBody}</p>
@@ -101,7 +122,7 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
             </p>
             <input ref={input} type="file" accept={ACCEPT} className="sr-only" tabIndex={-1} aria-hidden data-testid="statement-file" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Button disabled={step.at === "reading"} onClick={() => input.current?.click()} data-testid="choose-statement">
+              <Button ref={choose} disabled={step.at === "reading"} onClick={() => input.current?.click()} data-testid="choose-statement">
                 <Upload />
                 {step.at === "reading" ? t.reading : t.choose}
               </Button>
@@ -130,7 +151,7 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
     );
 
   const { rows, found, skipped } = step;
-  const change = (id: string, patch: Partial<Row>) => setStep({ ...step, rows: rows.map((r) => (r.id === id ? { ...r, wrong: false, ...patch } : r)) });
+  const change = (id: string, patch: Partial<Row>) => setStep({ ...step, rows: rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
   const chosen = rows.filter((r) => r.on);
   const perMonth = (r: Row) => {
     const cents = parseEuroInput(r.money) ?? r.amountCents;
@@ -138,14 +159,22 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
   };
 
   function save() {
-    const checked = rows.map((r) => ({ ...r, wrong: r.on && !(parseEuroInput(r.money) ?? 0) }));
-    if (checked.some((r) => r.wrong)) return setStep({ ...step, rows: checked } as Step);
-    setFailed(false);
+    const checked = rows.map((r) => {
+      const wrong = r.on && !(parseEuroInput(r.money) ?? 0);
+      return { ...r, wrong, open: r.open || wrong };
+    });
+    const first = checked.find((r) => r.wrong);
+    if (first) {
+      setStep({ ...step, rows: checked } as Step);
+      return setGoTo({ id: `bill-${first.id}-money` });
+    }
+    setFailed(null);
     start(async () => {
+      // Without an answer they may have been saved or not, so trying again could add them twice.
       const r = await addRecurringCosts(
         chosen.map((c) => ({ name: c.text.trim() || nameOf(c), category: c.category, amountCents: parseEuroInput(c.money)!, frequency: c.frequency, essential: c.essential })),
-      ).catch(() => ({ ok: false }));
-      if (!r.ok) return setFailed(true);
+      ).catch(() => null);
+      if (!r?.ok) return setFailed(r ? "refused" : "unsure");
       setStep({ at: "saved", count: chosen.length });
       router.refresh();
     });
@@ -153,7 +182,7 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
 
   const row = (r: Row) => {
     const id = `bill-${r.id}`;
-    const each = { 1: t.every1, 2: t.every2, 3: t.every3, 12: t.every12 }[r.every];
+    const each = { 1: t.every1, 2: t.every2, 3: t.every3, 6: t.every6, 12: t.every12 }[r.every];
     return (
       <li key={r.id} className="space-y-1 py-3" data-bill={nameOf(r)} data-on={r.on}>
         <div className="flex items-start gap-3">
@@ -161,18 +190,18 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
           <label htmlFor={id} className="min-w-0 flex-1">
             <span className="block font-medium">{r.text.trim() || nameOf(r)}</span>
             <span className="block text-xs text-muted-foreground">
-              {r.every === 2 || r.every === 3 ? fmt(r.average ? t.sharedAverage : t.shared, { each, amount: eur(r.chargeCents) }) : r.average ? fmt(t.average, { each }) : each}
+              {r.every !== 1 && r.every !== 12 ? fmt(r.average ? t.sharedAverage : t.shared, { each, amount: eur(r.chargeCents) }) : r.average ? fmt(t.average, { each }) : each}
               {" · "}
               {fmt(t.last, { date: formatDate(r.last, locale) })}
             </span>
-            {!r.sure && !r.already && <span className="block text-xs">{r.label === "transfer" ? t.hintTransfer : r.times === 1 ? t.hintOnce : ""}</span>}
+            {!r.sure && !r.already && <span className="block text-xs">{r.label === "transfer" ? t.hintTransfer : r.name === null ? t.hintUnknown : r.times === 1 ? t.hintOnce : t.hintMaybe}</span>}
           </label>
           <span className="shrink-0 text-right font-semibold tabular-nums">
             {eur(parseEuroInput(r.money) ?? r.amountCents)}
             <span className="text-xs font-normal text-muted-foreground">{r.frequency === "yearly" ? m.common.perYear : m.common.perMonth}</span>
           </span>
         </div>
-        <details className="group pl-8" open={r.wrong || undefined}>
+        <details className="group pl-8" open={r.open} onToggle={(e) => e.currentTarget.open !== r.open && change(r.id, { open: e.currentTarget.open })}>
           <summary className="flex min-h-8 w-fit cursor-pointer list-none items-center gap-1 text-sm text-primary [&::-webkit-details-marker]:hidden">
             {t.edit}
             <span className="sr-only">: {nameOf(r)}</span>
@@ -185,8 +214,8 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-money`}>{r.frequency === "yearly" ? t.amountYear : t.amountMonth}</Label>
-              <Input id={`${id}-money`} value={r.money} inputMode="decimal" aria-invalid={r.wrong} onChange={(e) => change(r.id, { money: e.target.value })} />
-              {r.wrong && <p role="alert" className="text-sm text-destructive">{t.badAmount}</p>}
+              <Input id={`${id}-money`} value={r.money} inputMode="decimal" aria-invalid={r.wrong} onChange={(e) => change(r.id, { money: e.target.value, wrong: false })} aria-describedby={r.wrong ? `${id}-error` : undefined} />
+              {r.wrong && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{t.badAmount}</p>}
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-type`}>{m.savings.costCategory}</Label>
@@ -213,7 +242,7 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
   return (
     <div className="space-y-4" data-testid="import-review">
       <div className="space-y-1">
-        <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">
+        <h2 ref={heading} tabIndex={-1} className="scroll-mt-20 text-lg font-semibold outline-none">
           {fresh.length + look.length === 0 ? (already.length ? t.allKnown : t.none) : fresh.length + look.length === 1 ? t.foundOne : fmt(t.found, { count: fresh.length + look.length })}
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -258,7 +287,13 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
 
       {rows.length > 0 && (
         <div className="sticky bottom-16 z-20 -mx-4 space-y-2 border-t bg-background/95 px-4 py-3 backdrop-blur lg:bottom-0">
-          {failed && <p role="alert" className="text-sm text-destructive">{t.saveError}</p>}
+          {failed === "refused" && <p role="alert" className="text-sm text-destructive">{t.saveError}</p>}
+          {failed === "unsure" && (
+            <p role="alert" className="text-sm text-destructive">
+              {t.saveUnsure}{" "}
+              <Link href="/app/savings" className="font-medium underline underline-offset-4">{t.seeBills}</Link>
+            </p>
+          )}
           <Button disabled={saving || chosen.length === 0} onClick={save} className="w-full sm:w-auto" data-testid="save-bills">
             {saving ? m.common.saving : chosen.length === 0 ? t.saveNone : fmt(chosen.length === 1 ? t.saveOne : t.save, { count: chosen.length, total: eur(Math.round(chosen.reduce((s, r) => s + perMonth(r), 0))) })}
           </Button>

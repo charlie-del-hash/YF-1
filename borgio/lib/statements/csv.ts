@@ -1,5 +1,5 @@
 import { movementsFrom } from "./columns";
-import { MAX_COLUMNS, MAX_ROWS, StatementError, type Read } from "./types";
+import { MAX_CELLS, MAX_COLUMNS, MAX_ROWS, StatementError, type Read } from "./types";
 
 /** Rows of a delimited file. Quotes can hold the separator, a line break, and a doubled quote. */
 export function parseDelimited(text: string, separator: string): string[][] {
@@ -7,9 +7,14 @@ export function parseDelimited(text: string, separator: string): string[][] {
   let row: string[] = [];
   let cell = "";
   let quoted = false;
+  /** Something other than spaces has come: a quote from here on is just a quote. */
+  let begun = false;
+  let cells = 0;
   const endCell = () => {
     if (row.length < MAX_COLUMNS) row.push(cell);
+    if (++cells > MAX_CELLS) throw new StatementError("too_big");
     cell = "";
+    begun = false;
   };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
@@ -17,9 +22,10 @@ export function parseDelimited(text: string, separator: string): string[][] {
       if (ch !== '"') cell += ch;
       else if (text[i + 1] === '"') cell += text[++i];
       else quoted = false;
-    } else if (ch === '"' && cell.trim() === "") {
+    } else if (ch === '"' && !begun) {
       cell = "";
       quoted = true;
+      begun = true;
     } else if (ch === separator) endCell();
     else if (ch === "\n" || ch === "\r") {
       if (ch === "\r" && text[i + 1] === "\n") i++;
@@ -27,7 +33,10 @@ export function parseDelimited(text: string, separator: string): string[][] {
       rows.push(row);
       row = [];
       if (rows.length > MAX_ROWS + 100) throw new StatementError("too_big");
-    } else cell += ch;
+    } else {
+      cell += ch;
+      if (ch !== " ") begun = true;
+    }
   }
   if (cell || row.length) {
     endCell();

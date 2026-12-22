@@ -3,15 +3,22 @@ import type { Page, Request } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { completeOnboarding, signInWithMagicLink, startDemo, uniqueEmail, watchConsole } from "./helpers";
 
-// D44: the file is read on the device, and only the bills the user confirms are sent.
+/**
+ * D44: the file is read on the device. Looking for its text in what's sent
+ * isn't enough: Playwright doesn't show the body of an upload, and an .xlsx is
+ * compressed. So nothing that could carry a file may leave at all: no request
+ * other than GET, and no websocket message. The addresses are checked for text.
+ */
 const IN_THE_FILE = /MERCADONA|NETFLIX|SPOTIFY|BIZUM|GARCIA|PEREZ|ALQUILER|NOMINA|4940XXXX|TRASPASO|IBERDROLA/i;
-
-function watchRequests(page: Page) {
-  const sent: string[] = [];
-  const add = (r: Request) => sent.push(`${r.method()} ${decodeURIComponent(r.url())} ${r.postData() ?? ""}`);
-  page.on("request", add);
-  page.on("websocket", (w) => w.on("framesent", (f) => sent.push(String(f.payload))));
-  return sent;
+function watchSending(page: Page) {
+  const sent: { what: string; body: string }[] = [];
+  const addresses: string[] = [];
+  page.on("request", (r: Request) => {
+    addresses.push(decodeURIComponent(r.url()));
+    if (r.method() !== "GET") sent.push({ what: `${r.method()} ${r.url()}`, body: r.postData() ?? "(not shown)" });
+  });
+  page.on("websocket", (w) => w.on("framesent", (f) => sent.push({ what: `websocket ${w.url()}`, body: String(f.payload) })));
+  return { sent, leaks: () => addresses.filter((a) => IN_THE_FILE.test(a)) };
 }
 const accessible = async (page: Page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations.filter((v) => ["serious", "critical"].includes(v.impact ?? "")).map((v) => v.id);
 
@@ -25,9 +32,9 @@ test("a new user finds their bills in a statement, and the file never leaves the
   await expect(page.getByTestId("sample-statement")).toHaveCount(0);
   expect(await accessible(page)).toEqual([]);
 
-  const sent = watchRequests(page);
+  const { sent, leaks } = watchSending(page);
   await page.getByTestId("statement-file").setInputFiles("test/statements/openpyxl.xlsx");
-  await expect(page.getByRole("heading", { name: "Hemos encontrado 10 gastos que se repiten" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Hemos encontrado 10 posibles gastos fijos" })).toBeFocused();
   await expect(page.getByTestId("bills-new").locator("li[data-bill]")).toHaveCount(8);
   await expect(page.locator('[data-bill="Iberdrola"]')).toContainText(/43\s€\/mes/);
   await expect(page.locator('[data-bill="Iberdrola"]')).toContainText(/Cada dos meses, 86\s€ de media/);
@@ -38,7 +45,6 @@ test("a new user finds their bills in a statement, and the file never leaves the
   await expect(page.locator("main")).not.toContainText(/garc[ií]a|p[eé]rez/i);
   expect(await accessible(page)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  expect(sent.filter((s) => IN_THE_FILE.test(s))).toEqual([]);
 
   // Leave one out, name the rent, and correct an amount, first wrongly.
   await page.locator('[data-bill="Netflix"]').getByRole("checkbox").first().uncheck();
@@ -47,19 +53,28 @@ test("a new user finds their bills in a statement, and the file never leaves the
   await rent.getByLabel("Nombre", { exact: true }).fill("Alquiler del piso");
   const phone = page.locator('[data-bill="Vodafone"]');
   await phone.locator("summary").click();
-  await phone.getByLabel("Importe al mes").fill("gratis");
+  const money = phone.getByLabel("Importe al mes");
+  await money.fill("gratis");
+  await phone.locator("summary").click();
   await page.getByTestId("save-bills").click();
+  // It opens again, at the field to correct, and stays open while they type.
   await expect(phone.getByRole("alert")).toBeVisible();
-  await phone.getByLabel("Importe al mes").fill("47,50");
+  await expect(money).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("47,50");
+  await expect(money).toHaveValue("47,50");
   await expect(page.getByTestId("save-bills")).toContainText("Guardar 8 gastos");
-  sent.length = 0;
-  await page.getByTestId("save-bills").click();
-  await expect(page.getByTestId("import-saved")).toContainText("8 gastos añadidos");
+  // Up to here, nothing at all.
+  expect([sent, leaks()]).toEqual([[], []]);
 
-  const saved = sent.filter((s) => s.startsWith("POST") && s.includes("Vodafone"));
-  expect(saved).toHaveLength(1);
-  expect(saved[0]).toContain("Alquiler del piso");
-  expect(sent.filter((s) => /MERCADONA|NETFLIX|BIZUM|GARCIA|PEREZ|NOMINA|4940XXXX|TRASPASO/i.test(s))).toEqual([]);
+  await page.getByTestId("save-bills").click();
+  await expect(page.getByRole("heading", { name: "8 gastos añadidos a tu lista" })).toBeFocused();
+  // One request, with what was ticked and nothing else.
+  expect(sent.map((s) => s.what)).toEqual([expect.stringMatching(/^POST .*\/app\/savings\/import$/)]);
+  const [bills] = JSON.parse(sent[0].body) as { name: string }[][];
+  expect(bills.map((b) => Object.keys(b).sort())).toEqual(Array(8).fill(["amountCents", "category", "essential", "frequency", "name"]));
+  expect(bills.map((b) => b.name).sort()).toEqual(["Alquiler del piso", "Amazon Prime", "Comisión del banco", "Estudio Pilates La Latina", "Iberdrola", "Préstamo", "Spotify", "Vodafone"]);
+  expect(leaks()).toEqual([]);
 
   await page.getByRole("link", { name: "Ver mis gastos" }).click();
   await page.waitForURL("**/app/savings");
@@ -86,9 +101,44 @@ test("a file that won't do says why, and another can be tried", async ({ page })
   await expect(page.getByText("Entra en la web de tu banco")).toBeVisible();
   await file.setInputFiles({ name: "notas.txt", mimeType: "text/plain", buffer: Buffer.from("hola") });
   await expect(page.getByTestId("import-error")).toHaveAttribute("data-error", "no_columns");
+  await expect(page.getByTestId("choose-statement")).toBeFocused();
+  await file.setInputFiles({ name: "tarjeta.csv", mimeType: "text/csv", buffer: Buffer.from("Fecha;Concepto;Importe\n01/02/2026;NETFLIX;12,99\n02/02/2026;SPOTIFY;11,99\n03/02/2026;MERCADONA;40,00\n") });
+  await expect(page.getByTestId("import-error")).toContainText("Parece el extracto de una tarjeta");
   await file.setInputFiles("test/statements/spanish.csv");
   await expect(page.getByTestId("import-review")).toBeVisible();
   await expect(page.getByTestId("import-error")).toHaveCount(0);
+});
+
+test("a lost connection never leaves the screen waiting, or bills added twice without saying so", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/app/savings/import");
+  await page.waitForLoadState("networkidle");
+  // The reader can't be loaded.
+  const chunks = "**/_next/static/chunks/**";
+  await page.route(chunks, (route) => route.abort());
+  await page.getByTestId("statement-file").setInputFiles("test/statements/spanish.csv");
+  await expect(page.getByTestId("import-error")).toHaveAttribute("data-error", "offline");
+  await expect(page.getByTestId("choose-statement")).toBeEnabled();
+  await page.unroute(chunks);
+  await page.reload();
+
+  // The bills are saved, but the answer never arrives.
+  await page.getByTestId("statement-file").setInputFiles("test/statements/spanish.csv");
+  await expect(page.getByTestId("import-review")).toBeVisible();
+  const saves = (url: URL) => url.pathname === "/app/savings/import";
+  await page.route(saves, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByTestId("save-bills").click();
+  await expect(page.getByRole("alert").filter({ hasText: "Compruébalo en tu lista antes de repetirlo" })).toBeVisible();
+  await page.unroute(saves);
+  // Another file starts clean.
+  await page.getByRole("button", { name: "Elegir otro archivo" }).click();
+  await page.getByTestId("statement-file").setInputFiles("test/statements/norma43.txt");
+  await expect(page.getByTestId("import-review")).toBeVisible();
+  await expect(page.getByText("Compruébalo en tu lista")).toHaveCount(0);
 });
 
 test("a demo visitor tries the sample, and finds two subscriptions Lucía had forgotten", async ({ page }) => {
