@@ -305,6 +305,63 @@ describe("savings missions", () => {
     expect(store.data.recurringCosts.some((c) => c.status === "cancelled")).toBe(false);
     expect(store.tasks.filter((t) => t.titleKey.startsWith("cuts."))).toHaveLength(5);
     expect(events(store)).toContain("effect.costs_marked");
+    // Each to-do knows which spending figure its bill is in, even if the bill is deleted later.
+    const essential = Object.fromEntries(store.tasks.filter((t) => t.titleKey.startsWith("cuts.")).map((t) => [t.params.name || "limit", t.params.essential]));
+    expect(essential).toEqual({ "Fibra + móvil": true, Gimnasio: false, "HBO Max": false, "Disney+": false, limit: false });
+  });
+
+  it("doesn't propose a second limit on variable spending, in the mission or in the 90-day plan", async () => {
+    const { store, deps } = setup({ spendingCapped: true });
+    const cuts = await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat");
+    await runUntilSettled(deps, USER, cuts.id);
+    const step = (await store.listSteps(USER, cuts.id)).find((s) => s.key === "cuts")!.output as { actions: { kind: string }[]; totalMonthlyCents: number };
+    expect(step.actions.map((x) => x.kind)).not.toContain("cap_discretionary");
+    // 32 + 24,90 + 10,99 + 9,99 + 5,99 + 5,99 + 4,16
+    expect(step.totalMonthlyCents).toBe(eur(94.02));
+
+    const plan = await startMission(deps, USER, "mortgage_ready_90", { priceCents: eur(230_000) }, "chat");
+    await runUntilSettled(deps, USER, plan.id);
+    const capacity = (await store.listSteps(USER, plan.id)).find((s) => s.key === "capacity")!.output!;
+    expect(capacity.potentialCutsMonthlyCents).toBe(eur(94.02));
+  });
+
+  it("an old proposal only creates to-dos for what can still be cut, for what it saves today", async () => {
+    const { store, deps } = setup();
+    const [first, second] = [
+      await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat"),
+      await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat"),
+    ];
+    for (const m of [first, second]) await runUntilSettled(deps, USER, m.id);
+    const approve = async (missionId: string) => {
+      const approval = [...store.approvals.values()].find((a) => a.missionId === missionId)!;
+      await decide(deps, USER, approval.id, "approved", "chat");
+      await runUntilSettled(deps, USER, missionId);
+      return (await store.getMission(USER, missionId))!.result as JsonObject;
+    };
+    expect(await approve(first.id)).toMatchObject({ applied: true });
+    store.data.spendingCapped = true;
+    // The user did it all, except that the phone only went down to 60 €.
+    for (const c of store.data.recurringCosts) {
+      if (c.name === "Fibra + móvil") Object.assign(c, { amountCents: eur(60), status: "active" });
+      else if (c.status === "to_cancel") c.status = "cancelled";
+    }
+    const todos = () => store.tasks.filter((t) => t.titleKey.startsWith("cuts."));
+    const before = todos().length;
+    expect(await approve(second.id)).toMatchObject({ applied: true });
+    expect(todos().slice(before).map((t) => [t.params.name, t.params.amount])).toEqual([["Fibra + móvil", eur(20)]]);
+  });
+
+  it("approving a proposal with nothing left to cut says so, and creates nothing", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat");
+    await runUntilSettled(deps, USER, m.id);
+    store.data.recurringCosts = [];
+    store.data.spendingCapped = true;
+    await decide(deps, USER, [...store.approvals.keys()][0], "approved", "chat");
+    await runUntilSettled(deps, USER, m.id);
+    expect((await store.getMission(USER, m.id))!.result).toMatchObject({ applied: false, outdated: true, declined: false });
+    expect(store.tasks.filter((t) => t.titleKey.startsWith("cuts."))).toEqual([]);
+    expect(store.chat.at(-1)!.body).toContain("no creo tareas");
   });
 
   it("€10,000 emergency fund: deposit first, then the fund, saved as a goal on approval", async () => {

@@ -30,9 +30,9 @@ export async function closeBillTodos(userId: string, bill: CutBill & { essential
   if (error) return { ok: false };
   const mine = (data ?? []).map((t) => ({ id: t.id, params: (t.params ?? {}) as Todo["params"] })).filter((t) => isAboutBill(t.params, bill));
   if (mine.length === 0) return { ok: true };
-  const spendingWas = outcome.dropped ? null : await spendingNow(userId, bill.essential);
+  const spendingWas = outcome.dropped ? undefined : await spendingNow(userId, bill.essential);
   for (const [i, t] of mine.entries()) {
-    const params = { ...t.params, ...(outcome.dropped && { dropped: true }), ...(spendingWas !== null && { spendingWas }), ...(i === 0 && outcome.savedMonthlyCents !== undefined && { saved: outcome.savedMonthlyCents }) };
+    const params = { ...t.params, ...(outcome.dropped && { dropped: true }), ...(spendingWas !== undefined && { spendingWas }), ...(i === 0 && outcome.savedMonthlyCents !== undefined && { saved: outcome.savedMonthlyCents }) };
     const { error: updErr } = await admin.from("agent_tasks").update({ status: "done", params }).eq("id", t.id).eq("user_id", userId);
     if (updErr) return { ok: false };
   }

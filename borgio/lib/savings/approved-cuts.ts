@@ -11,7 +11,7 @@ export const SPENDING_CAP = "cuts.cap_discretionary";
 
 export type CutTodo = {
   titleKey: string;
-  /** name, amount, costId, essential; then saved, dropped and spendingWas, once it's closed. */
+  /** name, amount, costId, essential; then saved, dropped and spendingWas (null if there was no figure), once it's closed. */
   params: JsonObject;
   createdAt: string;
   /** When it was closed, and that day in Madrid. Null while it's still to do. */
@@ -37,7 +37,7 @@ export function approvedCuts({ todos, bills, passport }: { todos: CutTodo[]; bil
     if (spending === undefined) continue;
     // Once the figure has changed after the cut, the cut is already in it.
     const day = passport[field]!.as_of.slice(0, 10);
-    if (done && (day > done.day || (typeof p.spendingWas === "number" && p.spendingWas !== spending))) continue;
+    if (done && (day > done.day || (p.spendingWas !== undefined && p.spendingWas !== spending))) continue;
 
     const cut: Counted = { amountCents: num(p.amount) ?? 0, savedCents: num(p.saved), doneAt: done?.at ?? null };
     const isCap = titleKey === SPENDING_CAP;

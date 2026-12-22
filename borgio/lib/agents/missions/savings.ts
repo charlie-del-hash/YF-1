@@ -4,7 +4,7 @@
  */
 import { emergencyFundPlan, findSpendingCuts, monthlyAmount, monthsToGoal } from "../../calculators/savings";
 import { completeness } from "../../passport/completeness";
-import { stringField } from "../../passport/fields";
+import { numberField, stringField } from "../../passport/fields";
 import { requiredDocuments } from "../../calculators/readiness";
 import type { Effect, JsonObject, MissionDef, StepOutcome } from "../types";
 import { arr, asJson, gatherFinancials, needsData, num, optNum, str } from "./shared";
@@ -77,21 +77,31 @@ export const cutSpending: MissionDef = {
       capability: null,
       run: (ctx): StepOutcome => {
         if (str(ctx.outputs.approve, "decision") !== "approved") return { output: { applied: false } };
-        const actions = arr(ctx.outputs.cuts, "actions").map((a) => a as JsonObject);
-        const costIds = actions.map((a) => str(a, "costId")).filter((id): id is string => Boolean(id));
+        // The proposal may be old: keep what still makes sense with today's bills, for what it saves today.
+        const today = findSpendingCuts(ctx.data.recurringCosts, {
+          targetMonthlyCents: 0,
+          discretionaryMonthlyCents: numberField(ctx.data.passport, "expenses.discretionary_monthly") ?? 0,
+          alreadyCapped: ctx.data.spendingCapped,
+        }).allCandidates;
+        const actions = arr(ctx.outputs.cuts, "actions").flatMap((a) => {
+          const same = today.find((c) => c.kind === str(a as JsonObject, "kind") && (c.costId ?? null) === str(a as JsonObject, "costId"));
+          return same ? [same] : [];
+        });
+        if (actions.length === 0) return { output: { applied: false, outdated: true } };
+        const costIds = actions.map((a) => a.costId).filter((id): id is string => Boolean(id));
         const effects: Effect[] = [
           { type: "recurring_costs_status", costIds, status: "to_cancel" },
           {
             type: "create_tasks",
             tasks: actions.map((a) => ({
               agent: "savings" as const,
-              titleKey: `cuts.${str(a, "kind")}`,
+              titleKey: `cuts.${a.kind}`,
               params: asJson({
-                name: str(a, "costName") ?? "",
-                amount: num(a, "monthlySavingCents"),
+                name: a.costName ?? "",
+                amount: a.monthlySavingCents,
                 // Kept here because the bill can be deleted later.
-                essential: ctx.data.recurringCosts.find((c) => c.id === str(a, "costId"))?.essential ?? false,
-                ...(str(a, "costId") && { costId: str(a, "costId") }),
+                essential: ctx.data.recurringCosts.find((c) => c.id === a.costId)?.essential ?? false,
+                ...(a.costId && { costId: a.costId }),
               }),
             })),
           },
@@ -106,6 +116,7 @@ export const cutSpending: MissionDef = {
       ...ctx.outputs.cuts,
       applied: ctx.outputs.apply?.applied === true,
       declined: str(ctx.outputs.approve, "decision") === "rejected",
+      outdated: ctx.outputs.apply?.outdated === true,
     }),
 };
 
