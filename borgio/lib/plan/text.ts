@@ -1,3 +1,4 @@
+import type { Need } from "./agent-tasks";
 import type { JsonObject } from "@/lib/agents/types";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
 import { formatEUR } from "@/lib/i18n/format";
@@ -14,6 +15,15 @@ export function planTaskText(key: string, params: Record<string, unknown>, m: Me
   const one = key === "completeData" && vars.count === 1;
   return fmt(one ? m.plan.completeDataOne : lookup(m, `plan.${key}`), vars);
 }
+
+/** Where the user gives an agent what it's waiting for. */
+export const NEED_HREF: Record<Need, string> = {
+  savings: "/app/passport#datos-accounts",
+  costs: "/app/savings",
+  data: "/app/passport",
+  price: "/app/passport#datos-goals",
+  permission: "/app/settings#agentes",
+};
 
 /** When 90 days isn't enough for the deposit, how long it would take. Null when it is. */
 export function outOfReachText(plan: JsonObject, m: Messages): { text: string; fact: string | null } | null {

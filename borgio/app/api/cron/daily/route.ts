@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { runDailyAgentWork } from "@/lib/plan/daily";
 import { purgeStaleDemos } from "@/lib/demo/purge";
 import { logServerError } from "@/lib/ops";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -13,8 +14,10 @@ function sameSecret(given: string, expected: string): boolean {
 }
 
 /**
- * Daily housekeeping, called by Vercel Cron (`vercel.json`), which sends
- * `Authorization: Bearer $CRON_SECRET` (DECISIONS.md D36): deletes demo
+ * What happens every day with nobody in front of the screen, called by Vercel
+ * Cron (`vercel.json`), which sends `Authorization: Bearer $CRON_SECRET`
+ * (DECISIONS.md D36, D40): agents go on with missions and plans, then
+ * housekeeping deletes demo
  * visitors older than a day, clears expired rate-limit counters and errors
  * older than 30 days. Touching the database daily also keeps a free Supabase
  * project from being paused for inactivity. Without CRON_SECRET it does
@@ -28,11 +31,13 @@ export async function GET(request: NextRequest) {
   }
 
   const started = Date.now();
-  const demos = await purgeStaleDemos({ batch: 50, budgetMs: 40_000 });
+  // Demo visitors to delete can wait a day; someone's plan shouldn't.
+  const agents = await runDailyAgentWork({ budgetMs: 25_000 });
+  const demos = await purgeStaleDemos({ batch: 50, budgetMs: Math.max(5_000, 40_000 - (Date.now() - started)) });
   const { data: swept, error } = await createAdminClient().rpc("ops_sweep");
   if (error) await logServerError("cron", "/api/cron/daily", error.message);
   return NextResponse.json(
-    { ok: !error, demosDeleted: demos.deleted, swept: swept ?? null, ms: Date.now() - started },
+    { ok: !error, agents, demosDeleted: demos.deleted, swept: swept ?? null, ms: Date.now() - started },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

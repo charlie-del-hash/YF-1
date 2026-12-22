@@ -19,7 +19,7 @@ upload, and none of it can change what the next visitor sees. That keeps the
 brief's intent ("read-only against seeded data", "fully separated from real
 user data") while letting the demo show the whole product, approvals included.
 Demo users older than 24 hours are deleted, files first, whenever a new demo
-starts (there is no scheduler; pg_cron can take this over in the cloud). The
+starts, and by the daily cron (D36). The
 anonymous sign-in itself happens in the browser, so Supabase Auth's per-IP
 limit applies to each visitor; done from the server, every demo visitor would
 share the server's IP and the limit (30/hour by default) would cap the whole
@@ -73,10 +73,9 @@ tick.** All of a mission's steps are created up front so the plan is visible
 from the first second. Before each step the engine checks the pause-all switch
 and the agent's permission. A step is claimed atomically (`pending → running`)
 so two open tabs can never run it twice. Approval steps stop the mission until
-the user decides. There is no background scheduler in v1: the open screen
-drives ticks about once a second, which is also what makes the work visible. A
-cron (Vercel Cron or pg_cron) calling `tickAll` per user is the Phase 2 answer
-for missions that should finish while nobody is looking.
+the user decides. The open screen drives ticks about once a second, which is
+also what makes the work visible. Missions left half-way are finished by the
+daily cron (D40); a more frequent one needs Vercel Pro or pg_cron.
 
 **D10. Approvals never move money and the agents never cancel anything.**
 Approving spending cuts marks the bills "to cancel" and creates to-dos for the
@@ -273,6 +272,29 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D40. Agents do their part of the plan, with nobody watching.**
+The agents' tasks used to wait forever. Now each one runs in its week through
+the same calculators as the missions (`lib/plan/agent-tasks.ts`), and leaves a
+result the plan shows. Two things start the work: opening a screen that shows
+the plan, and the daily cron, which also finishes missions left half-way for
+more than 10 minutes. The rules are the missions' own: pause-all, each agent's
+permissions, the activity log, and nothing twice. Every write is conditional on
+the task being as it was read, so two runs at once can't both do it.
+An agent that lacks something says what (today's savings, spending, data, a
+permission) and tries again on the next visit; it writes that down once, not
+every time. A savings figure older than 14 days is never used to say how
+someone is doing, nor for the final check; a newer one is compared with what an
+even pace would give by its own date. The final check never says someone can
+apply while something blocks them, such as having no job or recent late payments.
+Results are stored as data and worded when shown, so they follow the viewer's
+language. The only task that opens something is the search for cuts: it starts
+the "Recortar gastos" mission, which asks for its own approval, unless there's
+one open already.
+From week 2 the Coordinator posts one check-in a week in the in-app chat.
+Nothing leaves the app. The message's id is a hash of the plan and the week,
+so the database refuses a second one. "¿Qué hago ahora?" and "¿cómo voy?" are
+answered with the same next step and the same plan the screens show.
+
 **D39. The 90-day plan runs on real dates.**
 Approving the plan used to be the end of it: tasks were text, and nothing
 advanced. Now every task, the user's included, is a row in `agent_tasks` with
@@ -287,8 +309,9 @@ The plan never asks for more than people have. The transfer is capped at what
 is left each month, and the savings checks follow it, not the gap. When the
 gap can't close in 90 days even with cuts, the plan says so and suggests a
 lower price in week 1 (never below 20.000 €: that isn't a home). When their
-spending isn't known, it asks for it instead of assuming zero. Any task can be skipped: it then neither counts nor
-comes back, so nobody has to claim they did something to move on.
+spending isn't known, it asks for it instead of assuming zero. Any task can be
+skipped: it then neither counts nor comes back, so nobody has to claim they
+did something to move on.
 
 **D38. Onboarding ends with a review, and the Passport shows what's there.**
 A wrong figure typed in onboarding (5.000 € of savings instead of 25.000)
@@ -330,9 +353,10 @@ now, and only the difference counts as confirmed savings.
 /admin.** Vercel Cron calls `/api/cron/daily` at 04:23 UTC (`vercel.json`;
 Hobby allows one run a day, at some point within that hour) with
 `Authorization: Bearer $CRON_SECRET`, compared in constant time. Without the
-secret the route answers 503 and does nothing. It deletes demo visitors older
-than a day (in batches, within 40 seconds, stopping at the first failure so
-nothing is retried in a loop), then runs `ops_sweep()`. Querying the database
+secret the route answers 503 and does nothing. First the agents do what's due
+(D40, up to 25 seconds). Then it deletes demo visitors older than a day (in
+batches, all within 40 seconds, stopping at the first failure so nothing is
+retried in a loop), and runs `ops_sweep()`. Querying the database
 daily also keeps the free Supabase project from pausing. Errors go to
 `ops.app_errors` from three places: `instrumentation.ts`'s `onRequestError`
 (anything uncaught in rendering, route handlers and server actions), the

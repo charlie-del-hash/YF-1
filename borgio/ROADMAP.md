@@ -10,7 +10,7 @@ this file says what's next, so work can resume from here.
 | 1 | Home: one next step, nothing empty; read what you approve (D37) | done, #20 |
 | 2 | Onboarding review, shorter Passport (D38) | done, #21 |
 | 3 | Living 90-day plan: current week, tasks to tick off (D39) | done, #22 |
-| 4 | Living 90-day plan: agents run their tasks, weekly check-in, "¿qué hago ahora?" | |
+| 4 | Living 90-day plan: agents run their tasks, weekly check-in, "¿qué hago ahora?" (D40) | done, #24 |
 | 5 | Purchase costs by region, mortgage screen | |
 | 6 | Second UX round over every screen | |
 
@@ -21,6 +21,10 @@ a schema change, a secret, or a pricing or legal decision.
 **Later, not in this run:** bank statement import (CSV/Excel), reading payslips
 and statements, SMTP and a domain, Turnstile, the legal pages' operator
 details, the account-deletion test in production.
+
+**Known, not fixed yet:** approved cuts keep counting as savings. Someone who
+approves cuts and later lowers their spending in the Passport has them counted
+twice.
 
 ## How easy is it to use? (`scripts/ux-audit.mjs`)
 

@@ -117,7 +117,9 @@ export type ChatCard =
   | { type: "mission"; missionId: string; kind: MissionKind }
   | { type: "approval"; approvalId: string; missionId: string; action: ApprovalAction }
   | { type: "documents"; missing: DocType[] }
-  | { type: "suggestions"; prompts: string[] };
+  | { type: "suggestions"; prompts: string[] }
+  /** A button to one of the app's own screens. */
+  | { type: "open"; screen: "home" | "plan" };
 
 export type GoalRecord = {
   id: string;

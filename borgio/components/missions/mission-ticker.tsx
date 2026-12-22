@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { tickAction } from "@/features/missions/actions";
 
 /**
- * Drives running missions forward while the app is open (there is no
- * background scheduler in v1). One step per tick, about a second apart, so
- * people can watch the agents work. Stops when nothing is running, when the
+ * Drives running missions forward while the app is open (otherwise only the
+ * daily cron does). One step per tick, about a second apart, so people can
+ * watch the agents work. Stops when nothing is running, when the
  * tab is hidden, or when agents are paused.
  */
 export function MissionTicker({ active, paused }: { active: boolean; paused: boolean }) {

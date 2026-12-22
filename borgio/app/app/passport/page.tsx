@@ -64,7 +64,7 @@ export default async function PassportPage() {
   const dataCards = (
     <div key="data" className={cn("space-y-4 lg:col-start-1 lg:row-end-4", missing.length > 0 ? "lg:row-start-2" : "lg:row-start-1")}>
       {started.map((section) => (
-        <Card key={section} className="gap-1" data-testid={`section-${section}`}>
+        <Card key={section} id={`datos-${section}`} className="scroll-mt-20 gap-1" data-testid={`section-${section}`}>
           <CardHeader>
             <CardTitle>{lookup(m, `sections.${section}`)}</CardTitle>
           </CardHeader>

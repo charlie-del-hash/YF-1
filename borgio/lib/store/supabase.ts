@@ -5,8 +5,9 @@ import "server-only";
  * user id the caller verified with requireViewer(). Never construct this with
  * an id that came from the request body.
  */
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { EngineStore, MissionPatch, NewStep, StepPatch } from "@/lib/agents/store";
+import type { EngineStore, MissionPatch, NewStep, PlanTaskRecord, StepPatch } from "@/lib/agents/store";
 import type {
   AgentId,
   AgentPermissions,
@@ -104,6 +105,21 @@ function stepPatchToRow(p: StepPatch) {
     ...(p.startedAt !== undefined && { started_at: p.startedAt }),
     ...(p.finishedAt !== undefined && { finished_at: p.finishedAt }),
   };
+}
+
+const toPlanTask = (r: { id: string; title_key: string; agent: string; status: string; params: unknown; updated_at: string }): PlanTaskRecord => ({
+  id: r.id,
+  titleKey: r.title_key,
+  agent: r.agent as AgentId,
+  status: r.status as TaskStatus,
+  params: (r.params ?? {}) as JsonObject,
+  updatedAt: r.updated_at,
+});
+
+/** The same key always gives the same id (a version 8 UUID). */
+function idFrom(key: string): string {
+  const h = createHash("sha256").update(key).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 export class SupabaseEngineStore implements EngineStore {
@@ -290,6 +306,28 @@ export class SupabaseEngineStore implements EngineStore {
     );
   }
 
+  async listPlanTasks(userId: string, missionId: string) {
+    this.own(userId);
+    return check(
+      await this.db.from("agent_tasks").select("id, title_key, agent, status, params, updated_at").eq("user_id", userId).eq("mission_id", missionId).like("title_key", "plan.%").limit(200),
+    ).map(toPlanTask);
+  }
+
+  async updatePlanTask(userId: string, seen: PlanTaskRecord, patch: { status: TaskStatus; params: JsonObject }) {
+    this.own(userId);
+    const [row] = check(
+      await this.db
+        .from("agent_tasks")
+        .update({ status: patch.status, params: patch.params })
+        .eq("id", seen.id)
+        .eq("user_id", userId)
+        .eq("status", seen.status)
+        .eq("updated_at", seen.updatedAt)
+        .select("id, title_key, agent, status, params, updated_at"),
+    );
+    return row ? toPlanTask(row) : null;
+  }
+
   async audit(userId: string, e: AuditEntry) {
     this.own(userId);
     maybe(
@@ -312,6 +350,17 @@ export class SupabaseEngineStore implements EngineStore {
         .from("chat_messages")
         .insert({ user_id: userId, sender: "agent", agent: msg.agent, body: msg.body, card: msg.card, mission_id: msg.missionId }),
     );
+  }
+
+  async postChatOnce(userId: string, key: string, msg: { agent: AgentId; body: string; card: ChatCard | null; missionId: string | null }) {
+    this.own(userId);
+    // The row's id comes from the key, so the database itself refuses a second one.
+    const { error } = await this.db
+      .from("chat_messages")
+      .insert({ id: idFrom(`${userId}:${key}`), user_id: userId, sender: "agent", agent: msg.agent, body: msg.body, card: msg.card, mission_id: msg.missionId });
+    if (error?.code === "23505") return false;
+    if (error) throw new Error(error.message);
+    return true;
   }
 
   async setRecurringCostStatus(userId: string, ids: string[], status: "to_cancel") {

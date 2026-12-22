@@ -16,6 +16,7 @@ const base = (over: Partial<NextStepInput> = {}): NextStepInput => ({
   hasSpendingData: true,
   plan: "none",
   planTasks: [],
+  waitingTasks: [],
   skippedDocs: [],
   cutsReviewed: false,
   ...over,
@@ -77,7 +78,7 @@ describe("nextStep", () => {
   });
 
   it("puts this week's plan task before documents and cuts, and says how many follow", () => {
-    const task = (key: string): PlanItem => ({ id: key, key, titleKey: `plan.${key}`, agent: "passport", owner: "you", week: 1, params: {}, state: "now", byData: false, tickable: true });
+    const task = (key: string): PlanItem => ({ id: key, key, titleKey: `plan.${key}`, agent: "passport", owner: "you", week: 1, params: {}, state: "now", byData: false, tickable: true, result: null, waiting: false });
     const step = nextStep(base({ plan: "active", planTasks: [task("confirmPassport"), task("requestCirbe")] }));
     expect(step).toMatchObject({ kind: "plan_task", task: { key: "confirmPassport" }, more: 1 });
     // Agents don't do these, so a pause doesn't hide them.
@@ -115,5 +116,12 @@ describe("nextStep", () => {
     expect(nextStep(base(all))).toEqual({ kind: "upload_document", doc: "id_document", missing: 2 });
     expect(nextStep(base({ ...all, skippedDocs: ["id_document"] }))).toEqual({ kind: "upload_document", doc: "bank_statement", missing: 1 });
     expect(nextStep(base({ ...all, skippedDocs: ["id_document", "bank_statement"] })).kind).toBe("cut_spending");
+  });
+
+  it("asks for what an agent needs once the user's own tasks are done", () => {
+    const waiting = { id: "w", key: "checkSavings", state: "now", waiting: true, result: { outcome: "need_savings", need: "savings" } } as unknown as PlanItem;
+    const mine = { id: "t", key: "requestCirbe", state: "now" } as PlanItem;
+    expect(nextStep(base({ plan: "active", planTasks: [mine], waitingTasks: [waiting] })).kind).toBe("plan_task");
+    expect(nextStep(base({ plan: "active", waitingTasks: [waiting] }))).toEqual({ kind: "agent_waiting", task: waiting, need: "savings" });
   });
 });

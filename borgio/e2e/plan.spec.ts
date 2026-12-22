@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { E2E_CRON_SECRET } from "./constants";
 import { expect, test } from "./fixtures";
 import { startDemo } from "./helpers";
 
@@ -58,8 +59,14 @@ test("an approved plan shows this week, and the user's tasks can be ticked and u
   await confirm.getByRole("checkbox").click();
   await expect(confirm).toHaveAttribute("data-state", "now");
 
-  // Two weeks later, what's undone is late and comes first.
+  // The next week, the Savings agent looks for cuts as planned, and asks first.
   await moveStart(missionId, 8);
+  await page.goto("/app");
+  await expect(page.getByTestId("approval-item")).toContainText("Recortar gastos", { timeout: 30_000 });
+  await page.getByTestId("approval-item").getByTestId("reject").click();
+  await expect(page.getByTestId("next-step")).toHaveAttribute("data-step-kind", "plan_task", { timeout: 20_000 });
+
+  // What's undone is late and comes first.
   await page.goto("/app/mortgage");
   await expect(plan).toHaveAttribute("data-week", "2");
   await expect(now.locator("li").first()).toHaveAttribute("data-plan-task", "confirmPassport");
@@ -153,4 +160,71 @@ test("a plan approved before tasks had dates keeps its static view", async ({ pa
   await expect(page.getByTestId("plan-progress")).toHaveCount(0);
   await page.goto("/app");
   await expect(page.getByTestId("next-step")).not.toHaveAttribute("data-step-kind", "plan_task");
+});
+
+// D40
+test("agents do their part of the plan, and the daily cron posts one check-in a week", async ({ page, request }) => {
+  test.slow();
+  await startDemo(page);
+  const missionId = await approvePlan(page);
+  // Week 1: the Documents agent does its task as soon as someone opens the plan.
+  const news = page.getByTestId("plan-news");
+  await expect(news.locator("[data-plan-task=trackDocs]")).toContainText("Te faltan 4 documentos", { timeout: 15_000 });
+
+  // Three weeks later, with nobody in the app and a savings figure from long ago.
+  await moveStart(missionId, 21);
+  const userId: string = (await (await page.request.get("/api/export")).json()).account.id;
+  const db = service();
+  const { data } = await db.from("financial_passports").select("fields").eq("user_id", userId).single();
+  const old = { ...data!.fields, "accounts.liquid_savings": { ...data!.fields["accounts.liquid_savings"], as_of: "2026-01-15" } };
+  expect((await db.from("financial_passports").update({ fields: old }).eq("user_id", userId)).error).toBeNull();
+  const cron = async () => {
+    const res = await request.get("/api/cron/daily", { headers: { authorization: `Bearer ${E2E_CRON_SECRET}` } });
+    expect(res.status()).toBe(200);
+    return (await res.json()).agents;
+  };
+  expect(await cron()).toMatchObject({ failed: 0, left: 0 });
+  await cron();
+
+  await page.goto("/app/chat");
+  const checkin = page.getByTestId("chat-thread").locator("li").filter({ hasText: "Semana 4 de 13" });
+  await expect(checkin).toHaveCount(1); // two crons, one message
+  await expect(checkin).toContainText("Agente Ahorro: El último dato de tus ahorros es del 15 ene 2026");
+  await expect(checkin).toContainText("Lo siguiente es: Revisa y confirma los datos de tu Pasaporte");
+  // The search for cuts ran to its proposal, and nothing was decided for them.
+  await expect(page.getByTestId("chat-approval").getByTestId("approve")).toBeVisible();
+
+  // The savings agent waits for one figure. Given, it goes on.
+  await checkin.getByTestId("chat-open-plan").click();
+  await page.waitForURL("**/app/mortgage");
+  await page.getByTestId("plan-now").locator("[data-plan-task=checkSavings]").getByRole("link").click();
+  await page.waitForURL("**/app/passport#datos-accounts");
+  await page.getByTestId("edit-accounts.liquid_savings").click();
+  await page.getByRole("dialog").getByRole("textbox").fill("68.000");
+  await page.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByTestId("value-accounts.liquid_savings")).toContainText("68.000");
+  await page.goto("/app/mortgage");
+  await expect(news.locator("[data-plan-task=checkSavings]")).toContainText(/Llevas 500\s€ más que al empezar el plan \(dato del .+\)\. Vas al día\./, { timeout: 15_000 });
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes[0].target.join(" ")}`)).toEqual([]);
+});
+
+test("the chat says how the plan is going and what's next", async ({ page }) => {
+  await startDemo(page);
+  const ask = async (text: string) => {
+    await page.getByTestId("chat-input").fill(text);
+    await page.getByTestId("chat-send").click();
+    await expect(page.getByTestId("chat-thread").locator("li[data-sender=user]").last()).toContainText(text);
+    return page.getByTestId("chat-thread").locator("li[data-sender=agent]").last();
+  };
+  await page.goto("/app/chat");
+  await expect(await ask("¿Cómo voy?")).toContainText("Todavía no tienes un plan de 90 días en marcha.");
+  await approvePlan(page);
+  await expect(page.getByTestId("plan-news")).toBeVisible({ timeout: 15_000 });
+  await page.goto("/app/chat");
+  await expect(await ask("¿Cómo va mi plan de 90 días?")).toContainText("Semana 1 de 13. Has hecho 0 de tus");
+  const next = await ask("¿Qué hago ahora?");
+  await expect(next).toContainText("Revisa y confirma los datos de tu Pasaporte");
+  await next.getByTestId("chat-open-home").click();
+  await expect(page.getByTestId("next-step")).toContainText("Revisa y confirma los datos de tu Pasaporte");
 });

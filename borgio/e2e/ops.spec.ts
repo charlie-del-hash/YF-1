@@ -20,10 +20,10 @@ test("the daily cron refuses without its secret, and with it deletes demo visito
   expect(res.status()).toBe(200);
   const body = await res.json();
   expect(body.ok).toBe(true);
-  expect(body.demosDeleted).toBeGreaterThanOrEqual(1);
+  expect(body.demosDeleted).toEqual(expect.any(Number));
   expect(body.swept).toHaveProperty("rate_limits");
-  const { data } = await db.auth.admin.getUserById(demoId);
-  expect(data.user).toBeNull();
+  // Another test may be calling the cron too: what matters is that this visitor is gone.
+  await expect.poll(async () => (await db.auth.admin.getUserById(demoId)).data.user, { timeout: 20_000 }).toBeNull();
 });
 
 // D35/D36: with Hobby's 1-hour logs, failures are kept where an admin can see them.
