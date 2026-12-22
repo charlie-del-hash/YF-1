@@ -272,6 +272,32 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D45. A typical month comes from the same statement, and what isn't known is asked.**
+After the bills, the same file can give net income, essential and variable
+spending for the Passport (`lib/statements/spending.ts`). It uses whole months
+only, at least two.
+
+- *Bills count for what they cost a month,* not for how many fell in those
+  months: a yearly insurance is a twelfth, and a gym cancelled in between isn't
+  counted at all.
+- *Never guessed.* Bizum, cash, the credit card's total and places not in
+  `places.ts` are shown in groups, and each repeated transfer on its own (one
+  can be the rent and another money for the family). The user says whether each
+  is essential, variable or not to be counted; what they already said when
+  saving a bill counts as the answer. The spending figures can't be saved before
+  that. The credit card's total is real spending: the account's statement
+  doesn't say on what.
+- *One set of rules.* `kinds.ts` says what each movement is, for the bills and
+  for the month, so they can't disagree.
+- *Nothing counts twice.* Loans are already in the Passport's debts, and
+  transfers between own accounts aren't spending. The screen says what it left out.
+- *Extra pay.* The Passport asks for income with extra pay shared over 12
+  months. With a whole year that's what's worked out; with less, it's the usual
+  month, and the screen points out a month with more.
+- *Self-reported.* The figures go through `updatePassportField`, so they're
+  "Declarado por ti". A verified income starts unticked, because changing it
+  loses the verification.
+
 **D44. A bank statement is read on the user's device, and only confirmed bills are saved.**
 "Buscar en mi extracto" (Savings) reads the file in the browser, shows the
 bills it found, and saves the ones the user ticks. The file, its transactions

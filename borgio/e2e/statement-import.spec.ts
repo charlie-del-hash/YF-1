@@ -156,3 +156,75 @@ test("a demo visitor tries the sample, and finds two subscriptions Lucía had fo
   // One more streaming service means one more to choose from.
   await expect(page.locator("main")).toContainText(/Netflix|DAZN|HBO/);
 });
+
+// D45
+test("a typical month from the same file: what it can't place is asked, and only three figures are sent", async ({ page }) => {
+  await signInWithMagicLink(page, uniqueEmail("month"));
+  await completeOnboarding(page, { name: "Ana", income: "2.400", essential: "1.300", savings: "25.000", debts: "150" });
+  await page.goto("/app/savings/import");
+  await page.getByTestId("statement-file").setInputFiles("test/statements/libreoffice.xlsx");
+  // The rent, named and saved as a bill, isn't asked about again.
+  const rent = page.getByTestId("bills-look").locator("li[data-bill]").first();
+  await rent.getByRole("checkbox").first().check();
+  await rent.locator("summary").click();
+  await rent.getByLabel("Nombre", { exact: true }).fill("Alquiler del piso");
+  await page.getByTestId("save-bills").click();
+  await page.getByTestId("to-month").click();
+
+  const month = page.getByTestId("statement-month");
+  await expect(month).toContainText("Según 5 meses completos, de julio de 2026 a noviembre de 2026");
+  await expect(page.getByRole("heading", { name: "Tu mes típico" })).toBeFocused();
+  await expect(month.locator('[data-ask="transfer_repeat"]')).toContainText("Alquiler del piso");
+  await expect(month.locator('[data-ask="transfer_repeat"]').getByRole("radio", { name: "Esencial" })).toBeChecked();
+  await expect(page.getByTestId("save-month")).toBeDisabled();
+  await expect(page.getByTestId("save-month")).toContainText("Dinos qué son los 3 gastos de arriba");
+  const place = (ask: string, use: string) => month.locator(`[data-ask="${ask}"]`).getByText(use, { exact: true }).click();
+  await place("credit_card", "Variable");
+  await place("cash", "Variable");
+  await place("bizum", "No contar");
+
+  const figure = (key: string) => month.locator(`[data-figure="${key}"]`);
+  await expect(figure("employment.net_monthly_income").getByRole("textbox")).toHaveValue("2.650");
+  await expect(figure("employment.net_monthly_income")).toContainText(/Ahora: 2\.400\s€/);
+  // 251,12 € of bills and groceries, and 950 € of rent. 116,70 € of the rest, 190,66 € of the credit card and 50 € in cash.
+  await expect(figure("expenses.essential_monthly").getByRole("textbox")).toHaveValue("1.201");
+  await expect(figure("expenses.discretionary_monthly").getByRole("textbox")).toHaveValue("357");
+  await figure("expenses.essential_monthly").locator("summary").click();
+  await expect(figure("expenses.essential_monthly")).toContainText(/Supermercado128,74\s€/);
+  await expect(month).toContainText(/No contamos: Traspasos y ahorro \(300\s€\), Préstamos \(180\s€\), Bizum que envías \(20\s€\)/);
+  await expect(page.locator("main")).not.toContainText(/garc[ií]a|p[eé]rez/i);
+  expect(await accessible(page)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // Income stays as it was; one figure is corrected.
+  await figure("employment.net_monthly_income").getByRole("checkbox").first().uncheck();
+  const variable = figure("expenses.discretionary_monthly").getByRole("textbox");
+  await variable.fill("mucho");
+  const { sent, leaks } = watchSending(page);
+  await page.getByTestId("save-month").click();
+  await expect(variable).toBeFocused();
+  await variable.fill("400");
+  expect(sent).toEqual([]);
+  await page.getByTestId("save-month").click();
+  await expect(page.getByTestId("month-saved")).toBeVisible();
+  // The two figures, and nothing else.
+  expect(sent.map((s) => JSON.parse(s.body))).toEqual([[{ key: "expenses.essential_monthly", value: 120_100 }], [{ key: "expenses.discretionary_monthly", value: 40_000 }]]);
+  expect(leaks()).toEqual([]);
+
+  await page.goto("/app/passport");
+  await expect(page.getByTestId("value-employment.net_monthly_income")).toHaveText(/2\.400\s€/);
+  await expect(page.getByTestId("value-expenses.essential_monthly")).toHaveText(/1\.201\s€/);
+  await expect(page.getByTestId("value-expenses.discretionary_monthly")).toHaveText(/400\s€/);
+  await expect(page.locator('[data-field="expenses.essential_monthly"]')).toContainText("Declarado por ti");
+});
+
+test("in the demo, a verified income isn't replaced unless they ask", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/app/savings/import");
+  await page.getByTestId("sample-statement").click();
+  await page.getByTestId("save-bills").click();
+  await page.getByTestId("to-month").click();
+  const income = page.locator('[data-figure="employment.net_monthly_income"]');
+  await expect(income).toContainText("Verificado con documento");
+  await expect(income.getByRole("checkbox").first()).not.toBeChecked();
+});

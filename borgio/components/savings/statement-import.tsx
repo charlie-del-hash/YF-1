@@ -17,12 +17,14 @@ import { formatDate, formatEUR, todayMadrid } from "@/lib/i18n/format";
 import { parseEuroInput } from "@/lib/i18n/parse";
 import { COST_CATEGORIES, type CostCategory } from "@/lib/savings/usual-bills";
 import type { Found, FoundBill, KnownBill } from "@/lib/statements/recurring";
+import type { Spending } from "@/lib/statements/spending";
 import { MAX_FILE_BYTES, type ReadError } from "@/lib/statements/types";
+import { StatementMonth, type CurrentFigures, type Said } from "./statement-month";
 
 /** What phones and computers call the files we read. Some don't know Norma 43, so the last ones stay open. */
 const ACCEPT = ".csv,.txt,.tsv,.xlsx,.xls,.n43,.q43,.c43,.aeb,.pdf,text/csv,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream";
 
-type Row = FoundBill & { on: boolean; text: string; money: string; wrong: boolean; open: boolean };
+type Row = Omit<FoundBill, "rows"> & { on: boolean; text: string; money: string; wrong: boolean; open: boolean };
 /** The page is open, but a part of it can't be downloaded any more. */
 const offline = (): never => {
   throw new Error("offline");
@@ -31,10 +33,11 @@ const offline = (): never => {
 type Step =
   | { at: "choose"; error?: ReadError | "offline" }
   | { at: "reading" }
-  | { at: "review"; found: Omit<Found, "bills">; rows: Row[]; skipped: number }
-  | { at: "saved"; count: number };
+  | { at: "review"; found: Omit<Found, "bills">; rows: Row[]; skipped: number; month: Spending | null }
+  | { at: "saved"; count: number; month: Spending | null; said: Said }
+  | { at: "month"; month: Spending; said: Said };
 
-export function StatementImport({ known, sample }: { known: KnownBill[]; sample: boolean }) {
+export function StatementImport({ known, current, sample }: { known: KnownBill[]; current: CurrentFigures; sample: boolean }) {
   const { m, locale } = useI18n();
   const t = m.statementImport;
   const router = useRouter();
@@ -49,7 +52,7 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
   const started = useRef(false);
   const [saving, start] = useTransition();
   const eur = (c: number) => formatEUR(c, locale);
-  const nameOf = (b: FoundBill) => b.name ?? t.labels[b.label ?? "debit"];
+  const nameOf = (b: Pick<FoundBill, "name" | "label">) => b.name ?? t.labels[b.label ?? "debit"];
 
   // Once a new step is on screen, screen readers and keyboards go on from there.
   useEffect(() => {
@@ -66,11 +69,12 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
     setFailed(null);
     setStep({ at: "reading" });
     try {
-      const [{ readStatement }, { findBills }] = await Promise.all([import("@/lib/statements/read"), import("@/lib/statements/recurring")]).catch(offline);
+      const [{ readStatement }, { findBills }, { spendingIn }] = await Promise.all([import("@/lib/statements/read"), import("@/lib/statements/recurring"), import("@/lib/statements/spending")]).catch(offline);
       const read = await readStatement(await bytes());
       if (!read.ok) return setStep({ at: "choose", error: read.error });
       const { bills, ...found } = findBills(read.movements, known);
-      setStep({ at: "review", found, skipped: read.skipped, rows: bills.slice(0, 50).map((b) => ({ ...b, on: b.sure && !b.already, text: b.name ?? "", money: eur(b.amountCents).replace(/\s?€/, ""), wrong: false, open: false })) });
+      const month = spendingIn(read.movements, { bills, ...found });
+      setStep({ at: "review", found, skipped: read.skipped, month: month.months.length > 0 ? month : null, rows: bills.slice(0, 50).map((b) => ({ ...b, on: b.sure && !b.already, text: b.name ?? "", money: eur(b.amountCents).replace(/\s?€/, ""), wrong: false, open: false })) });
     } catch (e) {
       // Whatever happens, the screen never stays on "reading".
       setStep({ at: "choose", error: e instanceof Error && e.message === "offline" ? "offline" : "unknown" });
@@ -88,6 +92,8 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
       return new TextEncoder().encode(luciaStatement(todayMadrid()));
     });
 
+  if (step.at === "month") return <StatementMonth spending={step.month} current={current} said={step.said} />;
+
   if (step.at === "saved")
     return (
       <Card data-testid="import-saved">
@@ -98,9 +104,16 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
           </h2>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">{t.savedBody}</p>
+          <p className="text-sm text-muted-foreground">
+            {t.savedBody} {step.month && m.statementMonth.offer}
+          </p>
           <div className="flex flex-wrap items-start gap-2">
-            <StartMissionButton kind="cut_spending" inputs={{ targetMonthlyCents: 20_000 }} label={m.savings.cutsStart} goTo />
+            {step.month && (
+              <Button onClick={() => setStep({ at: "month", month: step.month!, said: step.said })} data-testid="to-month">
+                {m.statementMonth.cta}
+              </Button>
+            )}
+            <StartMissionButton kind="cut_spending" inputs={{ targetMonthlyCents: 20_000 }} label={m.savings.cutsStart} variant={step.month ? "outline" : "default"} goTo />
             <Button asChild variant="outline">
               <Link href="/app/savings">{t.seeBills}</Link>
             </Button>
@@ -154,7 +167,7 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
       </div>
     );
 
-  const { rows, found, skipped } = step;
+  const { rows, found, skipped, month } = step;
   const change = (id: string, patch: Partial<Row>) => setStep({ ...step, rows: rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
   const chosen = rows.filter((r) => r.on);
   const perMonth = (r: Row) => {
@@ -180,7 +193,9 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
         chosen.map((c) => ({ name: c.text.trim() || nameOf(c), category: c.category, amountCents: parseEuroInput(c.money)!, frequency: c.frequency, essential: c.essential })),
       ).catch(() => null);
       if (!r?.ok) return setFailed(r ? "refused" : "unsure");
-      setStep({ at: "saved", count: chosen.length });
+      // What they've just said about each bill isn't asked again.
+      const said: Said = Object.fromEntries(chosen.map((c) => [`bill-${c.id}`, { name: c.text.trim() || nameOf(c), use: c.essential ? "essential" : "variable" }]));
+      setStep({ at: "saved", count: chosen.length, month, said });
       router.refresh();
     });
   }
@@ -290,7 +305,17 @@ export function StatementImport({ known, sample }: { known: KnownBill[]; sample:
         </details>
       )}
 
-      {rows.length > 0 && (
+      {month && fresh.length + look.length === 0 && (
+        <Card>
+          <CardContent className="space-y-3">
+            <p className="text-sm">{m.statementMonth.offer}</p>
+            <Button onClick={() => setStep({ at: "month", month, said: {} })} data-testid="to-month">
+              {m.statementMonth.cta}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+      {(fresh.length + look.length > 0 || chosen.length > 0) && (
         <div className="sticky bottom-16 z-20 -mx-4 space-y-2 border-t bg-background/95 px-4 py-3 backdrop-blur lg:bottom-0">
           {failed === "refused" && <p role="alert" className="text-sm text-destructive">{t.saveError}</p>}
           {failed === "unsure" && (
