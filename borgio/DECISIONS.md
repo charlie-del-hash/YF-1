@@ -283,10 +283,13 @@ the task being as it was read, so two runs at once can't both do it.
 An agent that lacks something says what (today's savings, spending, data, a
 permission) and tries again on the next visit; it writes that down once, not
 every time. A savings figure older than 14 days is never used to say how
-someone is doing. Results are stored as data and worded when shown, so they
-follow the viewer's language. The only task that opens something is the search
-for cuts: it starts the "Recortar gastos" mission, which asks for its own
-approval.
+someone is doing, nor for the final check; a newer one is compared with what an
+even pace would give by its own date. The final check never says someone can
+apply while something blocks them, such as having no job or unpaid debts.
+Results are stored as data and worded when shown, so they follow the viewer's
+language. The only task that opens something is the search for cuts: it starts
+the "Recortar gastos" mission, which asks for its own approval, unless there's
+one open already.
 From week 2 the Coordinator posts one check-in a week in the in-app chat.
 Nothing leaves the app. The message's id is a hash of the plan and the week,
 so the database refuses a second one. "¿Qué hago ahora?" and "¿cómo voy?" are

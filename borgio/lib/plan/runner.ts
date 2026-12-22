@@ -48,7 +48,8 @@ export async function runPlanTasks(deps: EngineDeps, userId: string): Promise<Pl
   if (due.length === 0) return run;
 
   const missions = await store.listMissions(userId, ["running", "waiting_approval", "blocked", "completed"]);
-  const cutsStarted = missions.some((m) => m.kind === "cut_spending" && todayMadrid(new Date(m.createdAt)) >= plan.startedOn);
+  // One from before the plan counts too while it's open: two proposals for the same bills would add up twice.
+  const cutsStarted = missions.some((m) => m.kind === "cut_spending" && (m.status !== "completed" || todayMadrid(new Date(m.createdAt)) >= plan.startedOn));
 
   for (const [i, task] of due.entries()) {
     const def = AGENT_TASKS[planKey(task.titleKey)];
@@ -59,7 +60,7 @@ export async function runPlanTasks(deps: EngineDeps, userId: string): Promise<Pl
     else outcome = def.run(task.params, { data, plan: plan.result, today, cutsStarted, assumptions: deps.assumptions });
 
     // Still waiting for the same thing: nothing to write, and nothing to say again.
-    if (outcome.status === "waiting" && sameResult(outcome.result, task.params.result)) continue;
+    if (outcome.status === "waiting" && task.status === "waiting" && sameResult(outcome.result, task.params.result)) continue;
 
     let current: PlanTaskRecord | null = task;
     if (outcome.startCuts) {

@@ -21,6 +21,7 @@ export const NEED_HREF: Record<Need, string> = {
   savings: "/app/passport#datos-accounts",
   costs: "/app/savings",
   data: "/app/passport",
+  price: "/app/passport",
   permission: "/app/settings#agentes",
 };
 

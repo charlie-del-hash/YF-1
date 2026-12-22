@@ -146,7 +146,7 @@ export function planView(startedOn: string, tasks: StoredPlanTask[], facts: Plan
   const counted = yours.filter((i) => i.state !== "skipped");
 
   const agents = items.filter((i) => i.owner === "agent");
-  const recent = (i: PlanItem) => typeof i.result?.on === "string" && i.result.on > addDays(today, -7);
+  const recent = (i: PlanItem) => typeof i.result?.on === "string" && i.result.on >= addDays(today, -7);
 
   const byWeek = new Map<number, PlanItem[]>();
   for (const i of items) byWeek.set(i.week, [...(byWeek.get(i.week) ?? []), i]);
@@ -166,7 +166,8 @@ export function planView(startedOn: string, tasks: StoredPlanTask[], facts: Plan
     now: yours.filter((i) => open(i) || doneThisWeek(i)),
     skippedDocs: yours.filter((i) => i.key === "uploadDoc" && i.state === "skipped").map((i) => i.params.doc as DocType),
     news: agents.filter((i) => i.state === "done" && i.result?.outcome !== "superseded" && recent(i)),
-    waiting: agents.filter((i) => i.waiting),
+    // Two agents after the same figure ask for it once.
+    waiting: agents.filter((i) => i.waiting).filter((i, at, all) => i.result?.need === "permission" || all.findIndex((x) => x.result?.need === i.result?.need) === at),
     agentsDue: agents.some(open),
   };
 }

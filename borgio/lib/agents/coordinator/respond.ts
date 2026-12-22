@@ -22,7 +22,7 @@ import { classifyIntent, SUGGESTED_PROMPTS, type Intent } from "./intents";
 
 export type LlmClassifier = (text: string) => Promise<{ intent: (typeof LLM_INTENTS)[number]; amount_eur: number | null } | null>;
 
-/** Where the user stands: the same next step home shows, and the running plan. */
+/** Where the user stands: the same next step home shows, and the latest plan, running or finished. */
 export type UserStatus = { step: NextStep; targetPriceCents?: number; plan: PlanView | null };
 
 export type RespondResult = { kind: Intent["kind"]; missionId?: string };

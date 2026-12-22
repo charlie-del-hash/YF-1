@@ -93,22 +93,27 @@ describe("the agents' part of the plan", () => {
     expect(p.checkins().at(-1)!.body).toMatch(/^Las 13 semanas de tu plan han terminado/);
   });
 
-  it("compares savings with where the plan started", async () => {
+  it("compares savings with where the plan started, and with the day of the figure", async () => {
     const p = await withPlan();
     const m = getMessages("es");
+    const text = (week: number) => agentResultText(p.result("checkSavings", week)!, m, "es");
+    // 360 € a month, evenly: 248 € on day 21. That's on track.
     p.day(21);
-    p.save(67_860);
+    p.save(67_748);
     await p.run();
-    expect(p.result("checkSavings", 4)).toMatchObject({ outcome: "savings_ok", savedCents: eur(360) });
-    p.day(49);
+    expect(p.result("checkSavings", 4)).toMatchObject({ outcome: "savings_ok", savedCents: eur(248), expectedCents: eur(240), asOf: addDays(START, 21) });
+    // The figure is from day 40, when an even pace gives 473 €, not from day 49.
+    p.day(40);
     p.save(67_900);
+    p.day(49);
     await p.run();
-    expect(p.result("checkSavings", 8)).toMatchObject({ outcome: "savings_behind", savedCents: eur(400), targetCents: eur(720), missingCents: eur(320) });
-    expect(agentResultText(p.result("checkSavings", 8)!, m, "es")).toMatch(/400\s€.*720\s€.*320\s€/);
+    expect(p.result("checkSavings", 8)).toMatchObject({ outcome: "savings_behind", savedCents: eur(400), monthlyCents: eur(360), expectedCents: eur(470) });
+    expect(text(8)).toMatch(/^Llevas 400\s€ más que al empezar el plan \(dato del 31 ene 2027\)\. A 360\s€ al mes, a esas alturas serían unos 470\s€\./);
     p.day(77);
     p.save(66_500);
     await p.run();
     expect(p.result("checkSavings", 12)).toMatchObject({ outcome: "savings_down", downCents: eur(1_000) });
+    expect(text(12)).toMatch(/^Tienes 1\.000\s€ menos/);
   });
 
   it("asks for today's savings instead of judging an old figure, and says it once", async () => {
@@ -178,13 +183,78 @@ describe("the agents' part of the plan", () => {
   it("ends with a check that says what the calculator says", async () => {
     const p = await withPlan();
     p.day(84);
-    p.save(75_000);
+    p.save(67_500);
     await p.run();
     const r = mortgageReadiness({ fields: p.store.data.passport, documentTypes: ["payslip"], emergencyReserveCents: eur(3_000), assumptions: DEFAULT_ASSUMPTIONS });
-    expect(p.result("finalCheck")).toMatchObject({ outcome: `final_${r.verdict}`, score: r.score, priceCents: eur(220_000), startScore: 59 });
+    expect(r.verdict).toBe("not_yet");
+    expect(p.result("finalCheck")).toMatchObject({ outcome: "final_not_yet", score: r.score, priceCents: eur(220_000), startScore: 59 });
+    expect(agentResultText(p.result("finalCheck")!, getMessages("es"), "es")).toMatch(
+      /^Tu preparación es de 59\/100\. Al empezar el plan era de 59\/100\. .*todavía no es el momento.* Antes te conviene reunir 1\.500\s€ más para la entrada y los gastos, .+ y .+\.$/,
+    );
+  });
+
+  it("doesn't give a verdict on an old savings figure, and gives it once there's a new one", async () => {
+    const p = await withPlan();
+    p.day(84);
+    await p.run();
+    expect(p.result("finalCheck")).toMatchObject({ outcome: "need_savings" });
+    // Two agents after the same figure ask once.
+    expect((await planToday(p.deps, USER, p.store.data))!.view.waiting).toHaveLength(1);
+    p.save(90_000);
+    await p.run();
+    expect(p.result("finalCheck")).toMatchObject({ outcome: "final_stretch" });
+  });
+
+  it.each([
+    ["employment.status", "unemployed"],
+    ["debts.missed_payments", true],
+  ] as const)("never says someone can apply when %s is %s, whatever their savings", async (field, value) => {
+    const p = await withPlan();
+    p.day(84);
+    p.save(200_000);
+    p.store.data.passport["debts.monthly_payments"]!.value = 0;
+    p.store.data.passport["goals.target_home_price"]!.value = eur(150_000);
+    p.store.data.passport[field] = { ...p.store.data.passport[field]!, value };
+    await p.run();
     const text = agentResultText(p.result("finalCheck")!, getMessages("es"), "es");
-    expect(text).toContain(`${r.score}/100`);
-    expect(text).toContain("59/100");
+    expect(p.result("finalCheck")).toMatchObject({ outcome: "final_not_yet" });
+    expect(text).toMatch(field === "employment.status" ? /demostrar ingresos estables/ : /ponerte al día con los pagos/);
+  });
+
+  it("asks what price they're after when there's none and no savings to work one out", async () => {
+    const p = await withPlan();
+    p.day(84);
+    p.save(0);
+    delete p.store.data.passport["goals.target_home_price"];
+    await p.run();
+    expect(p.result("finalCheck")).toMatchObject({ outcome: "need_price" });
+  });
+
+  it("asks again after the user skips a waiting task and takes it back", async () => {
+    const p = await withPlan();
+    p.day(21);
+    await p.run();
+    // What setPlanTask does: skip, then open again.
+    Object.assign(p.task("checkSavings", 4), { status: "queued" });
+    await p.run();
+    expect(p.task("checkSavings", 4).status).toBe("waiting");
+    expect((await planToday(p.deps, USER, p.store.data))!.view.waiting.map((i) => i.key)).toEqual(["checkSavings"]);
+  });
+
+  it("leaves a search for cuts that's still open from before the plan to finish first", async () => {
+    const store = new MemoryStore(USER, data(), () => new Date("2026-12-01T09:00:00Z"));
+    const deps = { store, now: () => new Date("2026-12-01T09:00:00Z") };
+    const cuts = await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(150) }, "chat");
+    await runUntilSettled(deps, USER, cuts.id);
+    const later = { store, now: () => new Date(`${START}T09:00:00Z`) };
+    const plan = await startMission(later, USER, "mortgage_ready_90", {}, "mission_control");
+    await runUntilSettled(later, USER, plan.id);
+    const approval = [...store.approvals.values()].find((a) => a.missionId === plan.id)!;
+    await decide(later, USER, approval.id, "approved", "mission_control");
+    await runUntilSettled(later, USER, plan.id);
+    const run = await runPlanTasks({ store, now: () => new Date(`${addDays(START, 8)}T09:00:00Z`) }, USER);
+    expect(run.startedMissions).toEqual([]);
+    expect(store.tasks.find((t) => t.titleKey === "plan.runCutSpending")!.params.result).toMatchObject({ outcome: "cuts_exist" });
   });
 
   it("leaves out tasks the user skipped, and plans that aren't running", async () => {
@@ -198,6 +268,18 @@ describe("the agents' part of the plan", () => {
 });
 
 describe("the weekly check-in", () => {
+  it("can word every result, even one stored without its details", () => {
+    // Pieces of other results' wording, never stored as a result.
+    const variants = ["fix", "finalBefore", "docs_missing_one", "final_score", "final_score_since"];
+    for (const locale of ["es", "en"] as const) {
+      const m = getMessages(locale);
+      for (const outcome of [...Object.keys(m.planResults).filter((k) => !variants.includes(k)), "docs_missing", "insurance_gaps", "something_new"]) {
+        const text = agentResultText({ outcome }, m, locale);
+        expect(text, outcome).not.toMatch(/undefined|NaN|Invalid|\{|\}/);
+      }
+    }
+  });
+
   it("says where the plan is, what the agents found, what they need and what's next", async () => {
     const p = await withPlan();
     p.day(21);

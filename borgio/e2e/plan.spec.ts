@@ -204,7 +204,7 @@ test("agents do their part of the plan, and the daily cron posts one check-in a 
   await page.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByTestId("value-accounts.liquid_savings")).toContainText("68.000");
   await page.goto("/app/mortgage");
-  await expect(news.locator("[data-plan-task=checkSavings]")).toContainText(/Llevas 500\s€ más que al empezar el plan\. Vas al día\./, { timeout: 15_000 });
+  await expect(news.locator("[data-plan-task=checkSavings]")).toContainText(/Llevas 500\s€ más que al empezar el plan \(dato del .+\)\. Vas al día\./, { timeout: 15_000 });
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes[0].target.join(" ")}`)).toEqual([]);
 });

@@ -15,14 +15,14 @@ import { completeness } from "../passport/completeness";
 import { boolField, numberField, stringField } from "../passport/fields";
 
 /** What an agent is waiting for. The user can give it from the plan. */
-export type Need = "permission" | "savings" | "costs" | "data";
+export type Need = "permission" | "savings" | "costs" | "data" | "price";
 
 export type AgentTaskContext = {
   data: EngineData;
   /** From the mission's result: where the user started. */
   plan: JsonObject;
   today: string;
-  /** Whether a "Recortar gastos" mission has been started since the plan began. */
+  /** Whether there's a "Recortar gastos" mission open, or one started since the plan began. */
   cutsStarted: boolean;
   assumptions?: MortgageAssumptions;
 };
@@ -44,6 +44,14 @@ export const waiting = (need: Need, extra: JsonObject = {}): AgentTaskOutcome =>
 export const superseded: AgentTaskOutcome = done("superseded");
 
 type AgentTask = { agent: AgentId; capability: Capability; run: (params: JsonObject, ctx: AgentTaskContext) => AgentTaskOutcome };
+
+/** The date of the savings figure, if it's too old to say how someone is doing. */
+function staleSavings({ data, today }: AgentTaskContext): string | null {
+  const asOf = data.passport["accounts.liquid_savings"]?.as_of.slice(0, 10);
+  return asOf && daysBetween(asOf, today) > FRESH_DAYS ? asOf : null;
+}
+
+const DAYS_IN_MONTH = 365.25 / 12;
 
 function readiness(ctx: AgentTaskContext) {
   return mortgageReadiness({
@@ -80,13 +88,19 @@ export const AGENT_TASKS: Partial<Record<string, AgentTask>> = {
       const rec = ctx.data.passport["accounts.liquid_savings"];
       const start = optNum(ctx.plan, "startingSavingsCents");
       if (!rec || start === null) return waiting("data");
+      const stale = staleSavings(ctx);
+      if (stale) return waiting("savings", { asOf: stale });
       const asOf = rec.as_of.slice(0, 10);
-      if (daysBetween(asOf, ctx.today) > FRESH_DAYS) return waiting("savings", { asOf });
       const saved = (numberField(ctx.data.passport, "accounts.liquid_savings") ?? 0) - start;
-      const target = num(p, "amount");
-      if (saved === 0) return done("savings_same", { targetCents: target });
-      if (saved < 0) return done("savings_down", { downCents: -saved, targetCents: target });
-      return saved >= target ? done("savings_ok", { savedCents: saved }) : done("savings_behind", { savedCents: saved, targetCents: target, missingCents: target - saved });
+      // The plan sets an amount for each four weeks. What to expect depends on the day of the figure, not on today.
+      const planned = num(p, "amount");
+      const monthly = Math.round(planned / Math.max(1, num(p, "week") / 4));
+      const days = Math.max(0, daysBetween(str(ctx.plan, "startedOn") ?? asOf, asOf));
+      const expected = Math.max(1_000, Math.min(planned, Math.floor((monthly * days) / DAYS_IN_MONTH / 1_000) * 1_000));
+      const facts = { asOf, monthlyCents: monthly, expectedCents: expected };
+      if (saved >= expected) return done("savings_ok", { ...facts, savedCents: saved });
+      if (saved > 0) return done("savings_behind", { ...facts, savedCents: saved });
+      return saved === 0 ? done("savings_same", facts) : done("savings_down", { ...facts, downCents: -saved });
     },
   },
   compareRates: {
@@ -94,8 +108,8 @@ export const AGENT_TASKS: Partial<Record<string, AgentTask>> = {
     capability: "read_passport",
     run: (_p, ctx) => {
       const a = ctx.assumptions ?? DEFAULT_ASSUMPTIONS;
-      const price = readiness(ctx).targetPriceCents;
-      if (price === null) return waiting("data");
+      const { targetPriceCents: price, assessable } = readiness(ctx);
+      if (price === null) return waiting(assessable ? "price" : "data");
       const loan = purchaseCash(price, a).loanCents;
       const c = compareFixedVariable(loan, effectiveTermYears(a.defaultTermYears, numberField(ctx.data.passport, "personal.age"), a), a);
       return done("rates", {
@@ -131,13 +145,19 @@ export const AGENT_TASKS: Partial<Record<string, AgentTask>> = {
     agent: "mortgage",
     capability: "read_passport",
     run: (_p, ctx) => {
+      const stale = staleSavings(ctx);
+      if (stale) return waiting("savings", { asOf: stale });
       const r = readiness(ctx);
-      if (!r.assessment || r.targetPriceCents === null) return waiting("data");
-      return done(`final_${r.verdict ?? "not_yet"}`, {
+      if (!r.assessment || r.targetPriceCents === null) return waiting(r.assessable ? "price" : "data");
+      // The verdict looks at cash and payments. No job, or unpaid debts, stop a mortgage too.
+      const blockers = r.gaps.filter((g) => g.severity === "blocker");
+      const verdict = blockers.length > 0 ? "not_yet" : r.verdict === "ready" ? "ready" : "stretch";
+      return done(`final_${verdict}`, {
         score: r.score,
         startScore: optNum(ctx.plan, "score"),
         priceCents: r.targetPriceCents,
-        gaps: r.gaps.slice(0, 3).map((g) => g.kind),
+        gaps: [...blockers, ...r.gaps.filter((g) => g.severity !== "blocker")].slice(0, 3).map((g) => g.kind),
+        cashGapCents: r.assessment.cashGapCents,
       });
     },
   },
@@ -155,21 +175,27 @@ export function agentResultText(result: JsonObject, m: Messages, locale: Locale)
   const t = m.planResults;
   const outcome = str(result, "outcome") ?? "";
   const eur = (k: string) => formatEUR(num(result, k), locale);
+  // Results stay in the database: one from before a change here must not break the page it's on.
+  const day = str(result, "asOf") ?? str(result, "on");
+  const date = day ? formatDate(day, locale) : "—";
   switch (outcome) {
     case "docs_missing": {
       const docs = arr(result, "docs").map((d) => lookup(m, `docTypes.${String(d)}`));
       return fmt(docs.length === 1 ? t.docs_missing_one : t.docs_missing, { count: docs.length, list: docs.join(", ") });
     }
     case "savings_ok":
-      return fmt(t.savings_ok, { saved: eur("savedCents") });
     case "savings_behind":
-      return fmt(t.savings_behind, { saved: eur("savedCents"), target: eur("targetCents"), missing: eur("missingCents") });
     case "savings_same":
-      return fmt(t.savings_same, { target: eur("targetCents") });
     case "savings_down":
-      return fmt(t.savings_down, { down: eur("downCents"), target: eur("targetCents") });
+      return fmt(t[outcome], {
+        date,
+        saved: eur("savedCents"),
+        down: eur("downCents"),
+        monthly: eur("monthlyCents"),
+        expected: eur("expectedCents"),
+      });
     case "need_savings":
-      return fmt(t.need_savings, { date: formatDate(str(result, "asOf") ?? "", locale) });
+      return fmt(t.need_savings, { date });
     case "rates": {
       const about = (k: string) => formatEUR(Math.round(num(result, k) / 100) * 100, locale);
       return fmt(t.rates, { loan: eur("loanCents"), fixed: about("fixedCents"), variable: about("variableCents"), stressed: about("stressedCents"), delta: num(result, "deltaPoints") });
@@ -183,10 +209,13 @@ export function agentResultText(result: JsonObject, m: Messages, locale: Locale)
     case "final_not_yet": {
       const start = optNum(result, "startScore");
       const score = fmt(start === null ? t.final_score : t.final_score_since, { score: num(result, "score"), start: start ?? 0 });
-      const gaps = arr(result, "gaps").map((g) => lookup(m, `gapKinds.${String(g)}`)).join(", ");
-      return `${score} ${fmt(t[outcome], { price: eur("priceCents"), gaps })}`;
+      const todo = arr(result, "gaps").map((g) => fmt(lookup(m, `planResults.fix.${String(g)}`), { amount: eur("cashGapCents") }));
+      const before = todo.length ? ` ${fmt(t.finalBefore, { todo: new Intl.ListFormat(locale, { type: "conjunction" }).format(todo) })}` : "";
+      return `${score} ${fmt(t[outcome], { price: eur("priceCents") })}${before}`;
     }
-    default:
-      return outcome in t ? t[outcome as keyof typeof t] : "";
+    default: {
+      const text = t[outcome as keyof typeof t];
+      return typeof text === "string" ? text : "";
+    }
   }
 }

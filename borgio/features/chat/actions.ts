@@ -33,7 +33,7 @@ export async function sendChatMessage(raw: string): Promise<ChatResult> {
       pendingApprovals: async () => (await pendingApprovals()).map((a) => ({ id: a.id, missionId: a.missionId, action: a.action })),
       status: async () => {
         const s = await loadStatus();
-        return { step: s.step, targetPriceCents: s.targetPriceCents, plan: s.runningPlan };
+        return { step: s.step, targetPriceCents: s.targetPriceCents, plan: s.plan?.view ?? null };
       },
     });
   } catch (err) {
