@@ -12,7 +12,7 @@ this file says what's next, so work can resume from here.
 | 3 | Living 90-day plan: current week, tasks to tick off (D39) | done, #22 |
 | 4 | Living 90-day plan: agents run their tasks, weekly check-in, "¿qué hago ahora?" (D40) | done, #24 |
 | 5 | Purchase costs by region (D41), mortgage screen with its verdict always in view | done, #26 |
-| 6 | Second UX round over every screen | |
+| 6 | Second UX round: savings, connected apps, Passport rows, permissions, chat height, plain words (D42) | done, #27 |
 
 **Each increment:** tests first, build, all checks, an independent review, PR,
 CI, merge, then a check on production. **Stop and ask** for anything that needs
@@ -35,6 +35,10 @@ the screen for; below 1.0 it's visible without scrolling.
 |---|---|---|---|---|
 | Home (new) | 3.0 | 1.3 | 0.97, under the tab bar | 0.16 |
 | Home (demo) | 3.1 | 1.3 | 1.06 | 0.20 |
-| Passport (new) | 5.1 | 3.5 | what's missing: documents, at 4.07 | 0.29 |
-| Passport (demo) | 5.9 | 5.2 | 4.72 | documents after the data, as visitors can't upload |
+| Passport (new) | 5.1 | 3.4 | what's missing: documents, at 4.07 | 0.29 |
+| Passport (demo) | 5.9 | 4.7 | 4.72 | documents after the data, as visitors can't upload |
 | Mortgage (new) | 3.0 | 3.0 | verdict below nine sliders | 0.45, and it stays in view |
+| Savings (demo) | 2.3 | 1.7 | "look for cuts", at 1.49 | 0.47 |
+| Connected apps | 3.1 | 1.4 | | |
+| Settings (demo) | 2.6 | 2.1 | | |
+| Chat (demo) | 1.2 | 1.0 | first message cut off by the text box | whole |

@@ -36,7 +36,7 @@ export function ScenarioSimulator({ initialCents }: { initialCents: number }) {
     [initial, monthly, ret, years, inflation],
   );
   const last = points[points.length - 1];
-  const eur = (c: number) => formatEUR(c, locale);
+  const eur = (c: number) => formatEUR(c, locale, { decimals: false });
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <div className="space-y-4">

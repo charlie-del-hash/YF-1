@@ -70,7 +70,7 @@ export default async function InsurancePage() {
                   <details className="text-sm">
                     <summary className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline">{t.howItWorks}</summary>
                     <p className="mt-2 text-muted-foreground">{t.howItWorksBody}</p>
-                    <p className="mt-2 text-xs text-muted-foreground">{m.common.comingPhase2}</p>
+                    <p className="mt-2 text-xs text-muted-foreground">{m.common.notYet}</p>
                   </details>
                 </CardContent>
               </Card>

@@ -28,7 +28,7 @@ const SCREENS = [
   ["chat", "/app/chat", ["[data-testid=chat-input]"]],
   ["passport", "/app/passport", ["[data-testid=passport-missing]", "[data-testid=documents-panel]"]],
   ["mortgage", "/app/mortgage", ["[data-testid=verdict]", "[data-testid=affordability-result]"]],
-  ["savings", "/app/savings", ["[data-testid=goals]", "[data-testid=recurring-costs]", "h1"]],
+  ["savings", "/app/savings", ["[data-testid=start-cut_spending]", "[data-testid=quick-costs]"]],
   ["more", "/app/more", ["main a"]],
   ["settings", "/app/settings", ["h1"]],
   ["insurance", "/app/insurance", ["h1"]],

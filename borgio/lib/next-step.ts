@@ -4,7 +4,7 @@
  */
 import type { MissionKind } from "./agents/types";
 import { ASSESSMENT_FIELDS, requiredDocuments } from "./calculators/readiness";
-import { stringField, type DocType, type PassportFieldKey, type PassportFields } from "./passport/fields";
+import { numberField, stringField, type DocType, type PassportFieldKey, type PassportFields } from "./passport/fields";
 import type { Need } from "./plan/agent-tasks";
 import type { PlanItem } from "./plan/state";
 
@@ -91,7 +91,10 @@ function unpausedStep(i: NextStepInput): NextStep {
     if (docs.length > 0) return { kind: "upload_document", doc: docs[0], missing: docs.length };
   }
   if (i.openTodos > 0) return { kind: "todos", count: i.openTodos };
-  if (!i.hasSpendingData) return { kind: "add_costs" };
+  if (!i.hasSpendingData) {
+    // No bills and 0 € of variable spending is an answer too: there's nothing to add, or to cut.
+    return numberField(i.passport, "expenses.discretionary_monthly") === undefined ? { kind: "add_costs" } : { kind: "all_set" };
+  }
   if (!i.cutsReviewed) return { kind: "cut_spending" };
   return { kind: "all_set" };
 }

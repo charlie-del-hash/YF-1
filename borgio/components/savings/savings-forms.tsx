@@ -8,12 +8,11 @@ import { fmt } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
 import { formatEUR } from "@/lib/i18n/format";
 import { parseEuroInput } from "@/lib/i18n/parse";
+import { COST_CATEGORIES, USUAL_BILLS, type CostCategory, type UsualBill } from "@/lib/savings/usual-bills";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-const CATEGORIES = ["streaming", "music", "software", "gym", "telecom", "utilities", "insurance", "transport", "delivery", "shopping", "loan", "other"] as const;
 
 function useAction() {
   const router = useRouter();
@@ -119,7 +118,19 @@ export function DeleteCostButton({ id, name }: { id: string; name: string }) {
   );
 }
 
-export function AddCostDialog() {
+/** One button per usual bill not on the list yet. Name and type come filled in; the amount never does. */
+export function QuickAddCosts({ have = [], withOther }: { have?: string[]; withOther?: boolean }) {
+  return (
+    <div className="flex flex-wrap gap-2" data-testid="quick-costs">
+      {USUAL_BILLS.filter((b) => !have.includes(b.category)).map((preset) => (
+        <AddCostDialog key={preset.category} preset={preset} />
+      ))}
+      {withOther && <AddCostDialog />}
+    </div>
+  );
+}
+
+export function AddCostDialog({ preset }: { preset?: UsualBill }) {
   const { m } = useI18n();
   const [open, setOpen] = useState(false);
   const { pending, error, run, setError } = useAction();
@@ -128,7 +139,7 @@ export function AddCostDialog() {
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
           <Plus />
-          {m.savings.addCost}
+          {preset ? m.costCategories[preset.category] : m.savings.addCost}
         </Button>
       </DialogTrigger>
       <DialogContent closeLabel={m.common.close}>
@@ -146,7 +157,7 @@ export function AddCostDialog() {
               () =>
                 addRecurringCost({
                   name: String(f.get("name") ?? ""),
-                  category: String(f.get("category")) as (typeof CATEGORIES)[number],
+                  category: String(f.get("category")) as CostCategory,
                   amountCents: amount,
                   frequency: f.get("frequency") === "yearly" ? "yearly" : "monthly",
                   essential: f.get("essential") === "on",
@@ -157,12 +168,12 @@ export function AddCostDialog() {
         >
           <div className="grid gap-1.5">
             <Label htmlFor="cost-name">{m.savings.costName}</Label>
-            <Input id="cost-name" name="name" required maxLength={80} />
+            <Input id="cost-name" name="name" required maxLength={80} defaultValue={preset ? m.costCategories[preset.category] : undefined} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="cost-amount">{m.savings.costAmount}</Label>
-              <Input id="cost-amount" name="amount" inputMode="decimal" required />
+              <Input id="cost-amount" name="amount" inputMode="decimal" required autoFocus={preset !== undefined} />
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="cost-frequency">{m.savings.costFrequency}</Label>
@@ -174,14 +185,14 @@ export function AddCostDialog() {
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="cost-category">{m.savings.costCategory}</Label>
-            <select id="cost-category" name="category" defaultValue="other" className="h-10 rounded-md border border-input bg-card px-3 text-base md:text-sm">
-              {CATEGORIES.map((c) => (
+            <select id="cost-category" name="category" defaultValue={preset?.category ?? "other"} className="h-10 rounded-md border border-input bg-card px-3 text-base md:text-sm">
+              {COST_CATEGORIES.map((c) => (
                 <option key={c} value={c}>{m.costCategories[c]}</option>
               ))}
             </select>
           </div>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="essential" className="size-4 accent-[var(--primary)]" />
+            <input type="checkbox" name="essential" defaultChecked={preset?.essential} className="size-4 accent-[var(--primary)]" />
             {m.savings.costEssential}
           </label>
           {error && <p role="alert" className="text-sm text-destructive">{m.savings.formError}</p>}
