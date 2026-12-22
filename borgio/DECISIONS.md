@@ -307,7 +307,9 @@ something, the screen says so instead of picking a number.
 - *One set of rules.* `kinds.ts` says what each movement is, for the bills and
   for the month, so they can't disagree.
 - *Where it errs, it errs low.* A rise of less than 15% still gives the old pay,
-  and pay that swings a lot gives the middle month.
+  and pay that swings a lot gives the middle month. Two people paid at opposite
+  ends of the month, when the bank writes only "NOMINA" for both, can come out
+  as one of them, unticked.
 - *Self-reported.* The figures go through `updatePassportField`, so they're
   "Declarado por ti". A verified income starts unticked, because changing it
   loses the verification.

@@ -149,6 +149,24 @@ describe("income", () => {
     expect(pay("2026-08-01", "2026-11-30", ["2026-08-28", 150_000], ["2026-09-28", 150_000], ["2026-10-28", 150_000])).toMatchObject({ cents: null, state: "stopped", since: "2026-11" });
   });
 
+  it("a last month whose payday has passed counts, even if the file ends a day early", () => {
+    const on25 = (months: string[], cents: number, text?: string) => months.map((m): [string, number, string?] => [`2026-${m}-25`, cents, text]);
+    expect(pay("2026-07-01", "2026-11-29", ...on25(["07", "08", "09", "10"], 180_000))).toMatchObject({ cents: null, state: "stopped", since: "2026-11" });
+    // One of two people has lost the job.
+    expect(pay("2026-07-01", "2026-11-29", ...on25(["07", "08", "09", "10", "11"], 120_000, "NOMINA TALLERES NORTE SL"), ...on25(["07", "08", "09", "10"], 180_000, "NOMINA ACADEMIA SUR SL"))).toMatchObject({ cents: 120_000, state: "changed", since: "2026-11" });
+  });
+
+  it("what comes after a month without pay is what they're paid now", () => {
+    expect(pay("2026-08-01", "2026-12-15", ["2026-08-28", 180_000], ["2026-09-28", 180_000], ["2026-10-28", 180_000], ["2026-12-10", 100_000, "PRESTACION SEPE"])).toMatchObject({ cents: 100_000, state: "changed", since: "2026-12" });
+    // The same pay, only late.
+    expect(pay("2026-08-01", "2026-12-15", ["2026-08-28", 180_000], ["2026-09-28", 180_000], ["2026-10-28", 180_000], ["2026-12-10", 180_000])).toMatchObject({ cents: 180_000, state: "steady" });
+  });
+
+  it("with as many paydays at the start as at the end, no month gets two", () => {
+    expect(pay("2026-10-01", "2026-11-29", ["2026-10-01", 150_000], ["2026-10-31", 150_000])).toMatchObject({ cents: 150_000, state: "steady" });
+    expect(pay("2026-07-01", "2026-10-31", ["2026-07-31", 150_000], ["2026-09-01", 150_000], ["2026-09-30", 150_000], ["2026-11-02", 150_000])).toMatchObject({ cents: 150_000, state: "steady", extraIn: null });
+  });
+
   it("the month's name in the text doesn't make another payer", () => {
     const names = ["JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE"];
     expect(pay("2026-07-01", "2026-10-31", ...names.map((n, i): [string, number, string] => [["2026-07-31", "2026-08-31", "2026-10-01", "2026-10-30"][i], 150_000, `NOMINA ${n} EMPRESA SL`]))).toMatchObject({ cents: 150_000, state: "steady", extraIn: null });
@@ -198,6 +216,15 @@ describe("money back", () => {
   it("what comes most months can be added; the rest is only mentioned", () => {
     const s = spending([...edges, ...each("TRANSFERENCIA DE CLIENTE SL", 90_000), ...on("TRANSFERENCIA VENTA COCHE", 1_200_000, "2026-09-10"), ...on("BIZUM DE ANA", 2_000, "2026-08-03", "2026-10-04")]);
     expect(s.income).toMatchObject({ otherCents: 90_000, single: { cents: 1_204_000, times: 3, month: null } });
+  });
+
+  it("a large sum from someone who sends a little every month is still a one-off", () => {
+    const s = spending([...edges, ...each("TRANSF. A SU FAVOR", 6_000), ...on("TRANSF. A SU FAVOR", 1_200_000, "2026-09-15")]);
+    expect(s.income).toMatchObject({ otherCents: 6_000, single: { cents: 1_200_000, times: 1, month: "2026-09" } });
+    const parents = spending([...edges, ...each("TRANSFERENCIA DE ANA RUIZ", 10_000), ...on("TRANSFERENCIA DE ANA RUIZ", 1_000_000, "2026-10-15")]);
+    expect(parents.income).toMatchObject({ otherCents: 10_000, single: { cents: 1_000_000 } });
+    // Work that pays more one month and less another does come every month.
+    expect(spending([...edges, ...each("TRANSFERENCIA DE CLIENTE SL", [50_000, 120_000, 80_000, 100_000, 90_000])]).income).toMatchObject({ otherCents: 88_000, single: null });
   });
 
   it("one refund can give back several purchases, and a few cents more", () => {

@@ -21,7 +21,7 @@ export type Income = {
 type Month = { month: string; cents: number };
 const dayOfMonth = (date: string) => Number(date.slice(8));
 const shift = (month: string, by: number) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1)).toISOString().slice(0, 7);
-const median = (n: number[]) => {
+export const median = (n: number[]) => {
   const s = [...n].sort((a, b) => a - b);
   return s.length % 2 ? s[(s.length - 1) / 2] : Math.round((s[s.length / 2 - 1] + s[s.length / 2]) / 2);
 };
@@ -47,7 +47,8 @@ function standing(pays: Pay[]): Pay[] {
 function forMonths(pays: Pay[]): Map<string, Pay[]> {
   const habit = (l: Pay[]) => {
     const on = (from: number, to: number) => l.filter((p) => dayOfMonth(p.date) >= from && dayOfMonth(p.date) <= to).length;
-    return { atTheEnd: on(20, 31) > on(1, 5), atTheStart: on(1, 5) > on(28, 31) };
+    // As many at each end: most people are paid at the end.
+    return { atTheEnd: on(20, 31) > 0 && on(20, 31) >= on(1, 5), atTheStart: on(1, 5) > on(28, 31) };
   };
   const everyone = habit(pays);
   const months = new Map<string, Pay[]>();
@@ -69,7 +70,9 @@ export function incomeFrom(pays: Pay[], months: string[], to: string): Income {
   const countIn = (month: string) => paidIn.get(month)?.length ?? 0;
   const last = months.at(-1)!;
   const over = to >= new Date(Date.parse(`${shift(last, 1)}-01T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  const known = !over && months.length > 1 && countIn(last) < countIn(months.at(-2)!) ? months.slice(0, -1) : months;
+  // Only if the month before was paid later in the month than the file goes: `to` is the last movement, not the end of the period.
+  const toCome = !over && months.length > 1 && (paidIn.get(months.at(-2)!) ?? []).some((p) => p.date.slice(0, 7) > months.at(-2)! || dayOfMonth(p.date) > dayOfMonth(to));
+  const known = toCome && countIn(last) < countIn(months.at(-2)!) ? months.slice(0, -1) : months;
   const all = known.map((month): Month => ({ month, cents: (paidIn.get(month) ?? []).reduce((s, p) => s + p.cents, 0) }));
 
   // The months before the first payslip say nothing about this job.
@@ -77,9 +80,12 @@ export function incomeFrom(pays: Pay[], months: string[], to: string): Income {
   if (start === -1) return none;
   const job = all.slice(start);
   const lastPaid = job.findLastIndex((m) => m.cents > 0);
-  // Late, but it has come.
-  const late = [...paidIn.keys()].some((m) => m > known.at(-1)!);
-  if (lastPaid < job.length - 1 && !late) return { ...none, state: "stopped", since: job[lastPaid + 1].month };
+  if (lastPaid < job.length - 1) {
+    // Nothing in the last whole month, but something since: late, or from somewhere else. It's the latest there is.
+    const later = [...paidIn.keys()].filter((m) => m > known.at(-1)!).sort()[0];
+    if (later === undefined) return { ...none, state: "stopped", since: job[lastPaid + 1].month };
+    job.push({ month: later, cents: paidIn.get(later)!.reduce((s, p) => s + p.cents, 0) });
+  }
 
   const paid = job.filter((m) => m.cents > 0);
   const level = (l: Month[]) => median(l.map((m) => m.cents));

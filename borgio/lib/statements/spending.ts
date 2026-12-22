@@ -5,7 +5,7 @@
  */
 import { startsEssential, type CostCategory } from "../savings/usual-bills";
 import { beforePeople, businessIn, categoryOf, companyIn, PRIVATE } from "./companies";
-import { incomeFrom, type Income, type Pay } from "./income";
+import { incomeFrom, median, type Income, type Pay } from "./income";
 import { kindOf, ruleText, title, withoutRefund, wordsOf, type Kind } from "./kinds";
 import { ESSENTIAL_LABELS, placeIn, placeWord, visitIn, type SpendingLabel } from "./places";
 import type { Found, FoundBill } from "./recurring";
@@ -206,8 +206,10 @@ export function spendingIn(movements: Movement[], found: Found): MonthBase {
   if (gone > 0) out.leftOut.push({ label: "stopped", cents: gone });
   out.bills = found.bills.map((b) => ({ id: b.id, place: placeOfBill(b), cents: b.frequency === "yearly" ? Math.round(b.amountCents / 12) : b.amountCents, times: b.times, name: b.name }));
   // What comes from someone most months can be counted on. A car sold in September can't.
-  const monthsOf = (payee: string) => new Set(income.filter((x) => x.payee === payee).map((x) => x.date.slice(0, 7))).size;
-  const often = income.filter((x) => monthsOf(x.payee) >= months.length / 2 && monthsOf(x.payee) >= 2);
+  // Nor can much more than someone usually sends, even if they send something every month.
+  const usual = income.filter((x) => x.cents <= 3 * median(income.filter((y) => y.payee === x.payee).map((y) => y.cents)));
+  const monthsOf = (payee: string) => new Set(usual.filter((x) => x.payee === payee).map((x) => x.date.slice(0, 7))).size;
+  const often = usual.filter((x) => monthsOf(x.payee) >= months.length / 2 && monthsOf(x.payee) >= 2);
   const once = income.filter((x) => !often.includes(x));
   const when = new Set(once.map((x) => x.date.slice(0, 7)));
   out.income = {
