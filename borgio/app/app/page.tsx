@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CheckCircle2, Clock, IdCard, PiggyBank } from "lucide-react";
+import { ChevronRight, MessageCircle } from "lucide-react";
 import { ActivityFeed } from "@/components/mission-control/activity-feed";
-import { AgentPermissionsPanel } from "@/components/mission-control/agent-permissions";
+import { NextStepCard } from "@/components/mission-control/next-step-card";
 import { PauseSwitch } from "@/components/mission-control/pause-switch";
 import { RealtimeRefresh } from "@/components/mission-control/realtime-refresh";
 import { TaskBoard } from "@/components/mission-control/task-board";
@@ -12,173 +12,226 @@ import { StartMissionButton } from "@/components/missions/start-mission-button";
 import { PageContainer } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { listAudit, listMissions, listTasks, pendingApprovals } from "@/features/missions/queries";
+import { latestOutcomes, listAudit, listMissions, listTodos, pendingApprovals } from "@/features/missions/queries";
 import { valueMetrics } from "@/features/missions/value";
-import { getPassport } from "@/features/passport/queries";
+import { getDocuments, getPassport } from "@/features/passport/queries";
+import { getRecurringCosts } from "@/features/savings/queries";
+import { MissionResult } from "@/components/missions/mission-result";
 import { requireOnboardedViewer } from "@/lib/auth";
 import { fmt, lookup } from "@/lib/i18n";
-import { formatEUR, formatNumber } from "@/lib/i18n/format";
+import { formatDate, formatEUR, formatNumber } from "@/lib/i18n/format";
 import { getI18n } from "@/lib/i18n/server";
+import { provisionalResult } from "@/lib/missions/preview";
+import { nextStep } from "@/lib/next-step";
+import { numberField } from "@/lib/passport/fields";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { m } = await getI18n();
-  return { title: m.nav.missionControl };
+  return { title: m.nav.home };
 }
 
-function Stat({ icon: Icon, label, value, hint, testId }: { icon: typeof Clock; label: string; value: string; hint: string; testId: string }) {
+function Stat({ label, value, hint, testId }: { label: string; value: string; hint: string; testId: string }) {
   return (
-    <div className="rounded-xl border bg-card p-4 shadow-sm" data-testid={testId}>
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Icon aria-hidden className="size-4 text-primary" />
-        {label}
-      </div>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-      <p className="text-xs text-muted-foreground">{hint}</p>
+    <div data-testid={testId}>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd>
+        <span className="block text-xl font-semibold tabular-nums">{value}</span>
+        <span className="text-xs text-muted-foreground">{hint}</span>
+      </dd>
     </div>
   );
 }
 
+/**
+ * Home / Mission Control. One thing to do comes first (approvals, or the next
+ * step), then what the agents are doing. Anything empty stays off the page
+ * (DECISIONS.md D37).
+ */
 export default async function MissionControlPage() {
   const viewer = await requireOnboardedViewer("/app");
-  const [{ m, locale }, passport, missions, approvals, tasks, audit] = await Promise.all([
+  const [{ m, locale }, passport, documents, active, recent, approvals, tasks, audit, outcomes, costs] = await Promise.all([
     getI18n(),
     getPassport(viewer.id),
-    listMissions({ limit: 12 }),
+    getDocuments(),
+    listMissions({ statuses: ["running", "waiting_approval", "blocked"], limit: 20 }),
+    listMissions({ statuses: ["completed", "failed"], limit: 3 }),
     pendingApprovals(),
-    listTasks(),
-    listAudit({ limit: 15 }),
+    listTodos(),
+    listAudit({ limit: 5 }),
+    latestOutcomes(),
+    getRecurringCosts(),
   ]);
   const value = await valueMetrics(passport);
   const mc = m.missionControl;
-  const active = missions.filter((x) => ["running", "waiting_approval", "blocked"].includes(x.status));
-  const recent = missions.filter((x) => x.status === "completed").slice(0, 3);
-  const missionKindById = new Map(missions.map((x) => [x.id, x.kind]));
+  const missionById = new Map(active.map((x) => [x.id, x]));
+  const inStatus = (status: string) => active.filter((x) => x.status === status).map((x) => ({ id: x.id, kind: x.kind }));
+  const openTodos = tasks.filter((t) => t.status !== "done").length;
+
+  const step = nextStep({
+    passport,
+    documentTypes: documents.map((d) => d.docType),
+    canUpload: !viewer.isAnonymous,
+    paused: viewer.agentsPaused,
+    pendingApprovals: approvals.length,
+    working: inStatus("running"),
+    blocked: inStatus("blocked"),
+    openTodos,
+    hasSpendingData: costs.length > 0 || (numberField(passport, "expenses.discretionary_monthly") ?? 0) > 0,
+    ...outcomes,
+  });
+  const targetPrice = numberField(passport, "goals.target_home_price");
+  const others = [
+    { kind: "mortgage_ready_90", label: m.missionKinds.mortgage_ready_90 },
+    { kind: "mortgage_readiness", label: m.missionKinds.mortgage_readiness },
+    { kind: "cut_spending", label: mc.startCut, inputs: { targetMonthlyCents: 20_000 } },
+    { kind: "emergency_fund", label: mc.startEmergency, inputs: { targetCents: 1_000_000 } },
+    { kind: "document_collection", label: mc.startDocuments },
+  ] as const;
+  const proposed = step.kind === "start_plan" ? "mortgage_ready_90" : step.kind === "cut_spending" ? "cut_spending" : null;
+  const busyKinds = new Set<string>(active.map((x) => x.kind));
+  const hasValue = value.foundMonthlyCents > 0 || value.missionsCompleted > 0;
 
   return (
     <PageContainer>
       <RealtimeRefresh userId={viewer.id} />
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {viewer.displayName ? fmt(mc.greeting, { name: viewer.displayName.split(" ")[0] }) : mc.greetingAnon}
-        </h1>
-        <p className="text-sm text-muted-foreground">{mc.subtitle}</p>
-      </div>
-
-      <PauseSwitch paused={viewer.agentsPaused} />
-
-      <section aria-labelledby="value-title" className="space-y-2">
-        <h2 id="value-title" className="text-lg font-semibold">{mc.valueTitle}</h2>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat
-            icon={PiggyBank}
-            testId="value-found"
-            label={mc.valueFound}
-            value={`${formatEUR(value.foundMonthlyCents, locale)}${m.common.perMonth}`}
-            hint={fmt(mc.valueFoundHint, { approved: formatEUR(value.approvedMonthlyCents, locale), confirmed: formatEUR(value.confirmedMonthlyCents, locale) })}
-          />
-          <Stat icon={CheckCircle2} testId="value-steps" label={mc.valueTasks} value={String(value.stepsCompleted)} hint={fmt(mc.valueTasksHint, { missions: value.missionsCompleted })} />
-          <Stat icon={Clock} testId="value-hours" label={mc.valueHours} value={formatNumber(value.hoursSaved, locale, 1)} hint={mc.valueHoursHint} />
-          <Stat icon={IdCard} testId="value-passport" label={mc.valueVerified} value={`${value.passportScore}%`} hint={fmt(mc.valueVerifiedHint, { verified: value.passportVerified })} />
-        </div>
-      </section>
+      <h1 className="text-2xl font-semibold tracking-tight">
+        {viewer.displayName ? fmt(mc.greeting, { name: viewer.displayName.split(" ")[0] }) : mc.greetingAnon}
+      </h1>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="space-y-6">
-          <section aria-labelledby="approvals-title" className="space-y-2" data-testid="approvals-inbox">
-            <h2 id="approvals-title" className="flex items-center gap-2 text-lg font-semibold">
-              {mc.approvalsTitle}
-              {approvals.length > 0 && <Badge variant="warning">{approvals.length}</Badge>}
-            </h2>
-            {approvals.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{mc.approvalsEmpty}</p>
-            ) : (
+          <div aria-live="polite">
+          {step.kind === "approve" ? (
+            <section aria-labelledby="approvals-title" className="space-y-2" data-testid="approvals-inbox">
+              <h2 id="approvals-title" className="flex items-center gap-2 text-lg font-semibold">
+                {mc.approvalsTitle}
+                <Badge variant="warning">{approvals.length}</Badge>
+              </h2>
               <ul className="space-y-3">
-                {approvals.map((a) => (
-                  <li key={a.id} className="rounded-xl border border-warning/40 bg-warning-soft p-4" data-testid="approval-item">
+                {approvals.map((a) => {
+                  const mission = a.missionId ? missionById.get(a.missionId) : undefined;
+                  const preview = mission ? provisionalResult(mission) : null;
+                  return (
+                  <li key={a.id} className="rounded-2xl border border-warning/40 bg-warning-soft p-5" data-testid="approval-item">
                     <p className="text-xs font-medium text-muted-foreground">
                       {lookup(m, `agents.${a.agent}.name`)}
-                      {a.missionId && missionKindById.get(a.missionId) ? ` · ${lookup(m, `missionKinds.${missionKindById.get(a.missionId)}`)}` : ""}
+                      {mission ? ` · ${lookup(m, `missionKinds.${mission.kind}`)}` : ""}
                     </p>
-                    <p className="font-medium">{lookup(m, `approvalActions.${a.action}`)}</p>
+                    <p className="font-semibold">{lookup(m, `approvalActions.${a.action}`)}</p>
                     <p className="mb-3 text-sm text-muted-foreground">{lookup(m, `approvalExplain.${a.action}`)}</p>
+                    {mission && preview && (
+                      <div className="mb-3 rounded-lg bg-card p-3" data-testid="approval-preview">
+                        <MissionResult kind={mission.kind} result={preview} m={m} locale={locale} brief />
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <ApprovalButtons approvalId={a.id} />
                       {a.missionId && (
-                        <Link href={`/app/missions/${a.missionId}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-                          {m.missionUi.viewMission}
+                        <Link href={`/app/missions/${a.missionId}`} className="py-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
+                          {mission?.kind === "mortgage_ready_90" ? m.missionUi.readPlan : m.missionUi.viewMission}
                         </Link>
                       )}
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
-            )}
-          </section>
+            </section>
+          ) : (
+            <NextStepCard step={step} targetPriceCents={targetPrice} m={m} locale={locale} />
+          )}
+          </div>
 
-          <section aria-labelledby="missions-title" className="space-y-2">
-            <h2 id="missions-title" className="text-lg font-semibold">{mc.missionsTitle}</h2>
-            {active.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{mc.missionsEmpty}</p>
-            ) : (
+          <Link
+            href="/app/chat"
+            className="flex items-center gap-3 rounded-full border bg-card px-4 py-3 text-sm text-muted-foreground shadow-xs hover:border-primary/40"
+            data-testid="ask-agents"
+          >
+            <MessageCircle aria-hidden className="size-5 text-primary" />
+            {mc.askPlaceholder}
+          </Link>
+
+          {active.length > 0 && (
+            <section aria-labelledby="missions-title" className="space-y-2">
+              <h2 id="missions-title" className="text-lg font-semibold">{mc.missionsTitle}</h2>
               <div className="space-y-3">
                 {active.map((mission) => (
-                  <MissionCard key={mission.id} mission={mission} m={m} locale={locale} paused={viewer.agentsPaused} compact />
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section aria-labelledby="start-title" className="space-y-2">
-            <h2 id="start-title" className="text-lg font-semibold">{mc.startTitle}</h2>
-            <div className="flex flex-wrap gap-2">
-              <StartMissionButton kind="mortgage_ready_90" label={m.missionKinds.mortgage_ready_90} size="sm" />
-              <StartMissionButton kind="mortgage_readiness" label={m.missionKinds.mortgage_readiness} size="sm" variant="outline" />
-              <StartMissionButton kind="cut_spending" inputs={{ targetMonthlyCents: 20000 }} label={mc.startCut} size="sm" variant="outline" />
-              <StartMissionButton kind="emergency_fund" inputs={{ targetCents: 1_000_000 }} label={mc.startEmergency} size="sm" variant="outline" />
-              <StartMissionButton kind="document_collection" label={m.missionKinds.document_collection} size="sm" variant="outline" />
-            </div>
-          </section>
-
-          {recent.length > 0 && (
-            <section aria-labelledby="recent-title" className="space-y-2">
-              <h2 id="recent-title" className="text-lg font-semibold">{mc.recentTitle}</h2>
-              <div className="space-y-3">
-                {recent.map((mission) => (
-                  <MissionCard key={mission.id} mission={mission} m={m} locale={locale} paused={viewer.agentsPaused} compact />
+                  <MissionCard key={mission.id} mission={mission} m={m} locale={locale} paused={viewer.agentsPaused} brief />
                 ))}
               </div>
             </section>
           )}
 
-          <section aria-labelledby="board-title" className="space-y-2">
-            <h2 id="board-title" className="text-lg font-semibold">{mc.boardTitle}</h2>
-            <TaskBoard tasks={tasks} m={m} locale={locale} />
+          <section aria-labelledby="start-title" className="space-y-2">
+            <h2 id="start-title" className="text-lg font-semibold">{mc.startTitle}</h2>
+            <div className="flex flex-wrap gap-2">
+              {others.filter((o) => o.kind !== proposed && !busyKinds.has(o.kind)).map((o) => (
+                <StartMissionButton key={o.kind} kind={o.kind} inputs={"inputs" in o ? o.inputs : undefined} label={o.label} size="sm" variant="outline" />
+              ))}
+            </div>
           </section>
+
+          {hasValue && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{mc.valueTitle}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                  {value.foundMonthlyCents > 0 && <Stat
+                    testId="value-found"
+                    label={mc.valueFound}
+                    value={`${formatEUR(value.foundMonthlyCents, locale)}${m.common.perMonth}`}
+                    hint={fmt(mc.valueFoundHint, { approved: formatEUR(value.approvedMonthlyCents, locale), confirmed: formatEUR(value.confirmedMonthlyCents, locale) })}
+                  />}
+                  <Stat testId="value-steps" label={mc.valueTasks} value={String(value.stepsCompleted)} hint={fmt(mc.valueTasksHint, { missions: value.missionsCompleted })} />
+                  <Stat testId="value-hours" label={mc.valueHours} value={formatNumber(value.hoursSaved, locale, 1)} hint={mc.valueHoursHint} />
+                  <Stat testId="value-passport" label={mc.valueVerified} value={`${value.passportScore}%`} hint={fmt(mc.valueVerifiedHint, { verified: value.passportVerified })} />
+                </dl>
+              </CardContent>
+            </Card>
+          )}
+
+          {openTodos > 0 && (
+            <section aria-labelledby="board-title" className="space-y-2">
+              <h2 id="board-title" className="text-lg font-semibold">{mc.boardTitle}</h2>
+              <TaskBoard tasks={tasks} m={m} locale={locale} />
+            </section>
+          )}
         </div>
 
         <div className="space-y-6">
+          <PauseSwitch paused={viewer.agentsPaused} permissionsLink />
           <Card>
-            <CardHeader className="flex-row items-center justify-between">
+            <CardHeader>
               <CardTitle>{mc.feedTitle}</CardTitle>
-              <Badge variant="success">
-                <span className="size-1.5 rounded-full bg-success" aria-hidden /> {mc.feedLive}
-              </Badge>
             </CardHeader>
             <CardContent className="space-y-3">
               <ActivityFeed rows={audit} m={m} locale={locale} emptyText={mc.feedEmpty} />
-              <Link href="/app/audit" className="inline-block text-sm font-medium text-primary underline-offset-4 hover:underline">
+              <Link href="/app/audit" className="inline-block py-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
                 {mc.auditLink}
               </Link>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>{mc.agentsTitle}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <AgentPermissionsPanel permissions={viewer.agentPermissions} />
-            </CardContent>
-          </Card>
+          {recent.length > 0 && (
+            <section aria-labelledby="recent-title" className="space-y-2">
+              <h2 id="recent-title" className="text-lg font-semibold">{mc.recentTitle}</h2>
+              <ul className="divide-y rounded-xl border bg-card shadow-sm">
+                {recent.map((x) => (
+                  <li key={x.id}>
+                    <Link href={`/app/missions/${x.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted" data-testid="recent-mission">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium">{lookup(m, `missionKinds.${x.kind}`)}</span>
+                        <span className="text-xs text-muted-foreground">{formatDate(x.completedAt ?? x.createdAt, locale)}</span>
+                      </span>
+                      {x.status === "failed" && <Badge variant="destructive">{m.missionStatus.failed}</Badge>}
+                      <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       </div>
     </PageContainer>

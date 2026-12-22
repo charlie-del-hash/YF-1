@@ -2,6 +2,7 @@ import {
   PASSPORT_FIELDS,
   PASSPORT_FIELD_KEYS,
   PASSPORT_SECTIONS,
+  appliesTo,
   type PassportFieldKey,
   type PassportFields,
   type PassportSection,
@@ -38,7 +39,7 @@ export function completeness(fields: PassportFields): Completeness {
       weightFilled += def.weight;
       bySection[def.section].filled += 1;
       if (rec.confidence !== "self_reported") weightVerified += def.weight;
-    } else if ("mortgageCritical" in def && def.mortgageCritical) {
+    } else if ("mortgageCritical" in def && def.mortgageCritical && appliesTo(key, fields)) {
       missingCritical.push(key);
     }
   }

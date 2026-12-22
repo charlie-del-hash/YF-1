@@ -1,15 +1,16 @@
 import "server-only";
-import type { ApprovalRecord, MissionRecord, StepRecord } from "@/lib/agents/types";
+import type { ApprovalRecord, JsonObject, MissionRecord, StepRecord } from "@/lib/agents/types";
 import { toApproval, toMission, toStep } from "@/lib/store/supabase";
 import { ownData } from "@/lib/auth";
 
 export type MissionWithSteps = MissionRecord & { steps: StepRecord[]; approvals: ApprovalRecord[] };
 
 /** Reads go through the user's own client (RLS) and filter by owner too (D30). */
-export async function listMissions(opts: { limit?: number; kinds?: string[] } = {}): Promise<MissionWithSteps[]> {
+export async function listMissions(opts: { limit?: number; kinds?: string[]; statuses?: string[] } = {}): Promise<MissionWithSteps[]> {
   const { supabase, userId } = await ownData();
   let q = supabase.from("missions").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(opts.limit ?? 20);
   if (opts.kinds?.length) q = q.in("kind", opts.kinds);
+  if (opts.statuses?.length) q = q.in("status", opts.statuses);
   const { data: missions } = await q;
   if (!missions?.length) return [];
   const ids = missions.map((m) => m.id);
@@ -57,9 +58,27 @@ export type TaskRow = {
   updatedAt: string;
 };
 
-export async function listTasks(limit = 60): Promise<TaskRow[]> {
+/**
+ * How the latest 90-day plan and spending review ended, however many missions
+ * came after. A plan that stopped for lack of data doesn't count.
+ */
+export async function latestOutcomes(): Promise<{ plan: "none" | "active" | "declined"; cutsReviewed: boolean }> {
   const { supabase, userId } = await ownData();
-  const { data } = await supabase.from("agent_tasks").select("*").eq("user_id", userId).order("updated_at", { ascending: false }).limit(limit);
+  const done = (kind: string) =>
+    supabase.from("missions").select("result").eq("user_id", userId).eq("kind", kind).eq("status", "completed").order("completed_at", { ascending: false }).limit(5);
+  const [plans, cuts] = await Promise.all([done("mortgage_ready_90"), done("cut_spending")]);
+  const last = (plans.data ?? []).map((x) => (x.result ?? {}) as JsonObject).find((r) => r.status === "ok");
+  return { plan: !last ? "none" : last.activated === true ? "active" : "declined", cutsReviewed: (cuts.data ?? []).length > 0 };
+}
+
+/**
+ * The user's to-dos from approved cuts, without the ones they dropped: those
+ * are closed, but nobody did them. Agents' steps are shown in the mission
+ * itself, and a plan's tasks in the plan.
+ */
+export async function listTodos(limit = 60): Promise<TaskRow[]> {
+  const { supabase, userId } = await ownData();
+  const { data } = await supabase.from("agent_tasks").select("*").eq("user_id", userId).is("step_id", null).like("title_key", "cuts.%").not("params", "cs", '{"dropped":true}').order("updated_at", { ascending: false }).limit(limit);
   return (data ?? []).map((t) => ({
     id: t.id,
     agent: t.agent,

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Download } from "lucide-react";
 import { LanguageSwitch } from "@/components/language-switch";
+import { AgentPermissionsPanel } from "@/components/mission-control/agent-permissions";
+import { PauseSwitch } from "@/components/mission-control/pause-switch";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import { DeleteAccountForm, NameForm } from "@/components/settings/settings-forms";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,15 @@ export default async function SettingsPage() {
         </CardHeader>
         <CardContent>
           <LanguageSwitch />
+        </CardContent>
+      </Card>
+      <Card id="agentes" className="scroll-mt-20">
+        <CardHeader>
+          <CardTitle>{m.missionControl.agentsTitle}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <PauseSwitch paused={viewer.agentsPaused} />
+          <AgentPermissionsPanel permissions={viewer.agentPermissions} />
         </CardContent>
       </Card>
       <Card>

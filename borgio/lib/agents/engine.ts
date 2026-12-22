@@ -327,7 +327,11 @@ export async function runUntilSettled(deps: EngineDeps, userId: string, missionI
   return last;
 }
 
-/** One step for every mission that can move. Returns how many moved. */
+/**
+ * One step for every mission that can move. Returns how many changed, which
+ * is what tells an open screen to refresh: stopping on a permission or
+ * failing is a change too, the first time.
+ */
 export async function tickAll(deps: EngineDeps, userId: string): Promise<{ advanced: number; active: number; paused: boolean }> {
   const d = deps0(deps);
   const missions = await d.store.listMissions(userId, ["running", "blocked"]);
@@ -335,7 +339,8 @@ export async function tickAll(deps: EngineDeps, userId: string): Promise<{ advan
   let paused = false;
   for (const m of missions) {
     const r = await tick(deps, userId, m.id);
-    if (r.status === "advanced" || r.status === "completed" || r.status === "waiting") advanced += 1;
+    const stopped = r.status === "failed" || (r.status === "blocked" && m.status !== "blocked");
+    if (r.status === "advanced" || r.status === "completed" || r.status === "waiting" || stopped) advanced += 1;
     if (r.status === "paused") paused = true;
   }
   return { advanced, active: missions.length, paused };

@@ -2,9 +2,9 @@
 
 The first working version of Borgio is built, verified against a local
 Supabase stack, and live at https://borgio-beta.vercel.app. The production
-smoke test is mostly done (results under section 3): verifying with documents,
-the Passport PDF, export and deletion are still to try. The section on going
-live lists the exact steps, including the ones still to do.
+smoke test has passed except account deletion, which is still to try
+(results under section 3). The section on going live lists the exact steps,
+including the ones still to do.
 
 ## Current setup
 
@@ -15,10 +15,10 @@ live only in Vercel's environment settings.
 |---|---|
 | **Production URL** | https://borgio-beta.vercel.app (`borgio.vercel.app` was taken) |
 | **Supabase** | project `pohuxjoeykolhweuxjvc`, Frankfurt (eu-central-1), org Dorsal, free plan |
-| Schema | migrations `20261219000001`–`20261219000003`, `supabase/seed.sql` and `20261221000004`, applied through the SQL Editor (so there's no CLI migration history; see step 1.3). `20261221000005` (shared rate limits, error log; D35) was handed over on 2026-12-21 to apply the same way |
+| Schema | migrations `20261219000001`–`20261219000003`, `supabase/seed.sql` and `20261221000004`, applied through the SQL Editor (so there's no CLI migration history; see step 1.3). `20261221000005` (shared rate limits, error log; D35) applied the same way on 2026-12-21 |
 | Auth | anonymous sign-ins **on**; "Confirm email" **off** (since 2026-12-21, step 1.5); one admin account (step 3.6); CAPTCHA **off** (waits for the Turnstile key, step 1.6); email templates at Supabase's defaults and SMTP **not set up yet** (steps 1.7–1.8); Site URL and the one redirect URL, `https://borgio-beta.vercel.app/**`, are set |
 | **Vercel** | project `borgio` in team "HMS Affinity's projects" (Hobby plan), from `charlie-del-hash/YF-1`, Root Directory `borgio`, Production Branch `borgio`, region `fra1` (from `vercel.json`) |
-| Environment | `NEXT_PUBLIC_SUPABASE_URL` (Production, Preview), `NEXT_PUBLIC_SITE_URL`, the Supabase keys and `BORGIO_RATE_LIMIT_SALT` (Production) are set. `CRON_SECRET` (Production) was requested on 2026-12-21 |
+| Environment | `NEXT_PUBLIC_SUPABASE_URL` (Production, Preview), `NEXT_PUBLIC_SITE_URL`, the Supabase keys and `BORGIO_RATE_LIMIT_SALT` (Production) are set. `CRON_SECRET` (Production) is set (2026-12-21) |
 | Decided for now (2026-12-21) | no `ANTHROPIC_API_KEY`, so every message uses the scripted wording; the domain stays `borgio-beta.vercel.app`; Vercel stays on Hobby until Borgio is ready to launch, then moves to Pro |
 | Not used | Vercel's Supabase marketplace integration, and its one-project-for-the-whole-repo import. Borgio, Dorsal and the SITREP site stay separate. |
 
@@ -147,10 +147,11 @@ Steps 1–2 in a private browser window. Steps 3–5 in a normal window: a sign-
 | 1. Demo | Passed |
 | 2. Approvals | Passed |
 | 3. Sign-up | Passed once "Confirm email" was off and the link was opened in the asking browser (D33) |
-| 4. Upload | Both test PDFs uploaded and stored. Verifying fields with them and the Passport PDF: not tried yet |
-| 5. Your data | Not tried yet |
+| 4. Upload | Passed: both test PDFs uploaded and stored, net income and savings verified with them, Passport PDF downloaded |
+| 5. Your data | Export passed (`data.exported` recorded). Deletion: not tried yet |
 | 6. Admin | Passed: `/admin` lists both accounts, and the admin's own screens show none of the demo's data (D30) |
-| 7. Logs | No errors or 5xx in the hour available (Hobby keeps logs for 1 hour) |
+| 7. Logs | No errors or 5xx in the hour available (Hobby keeps logs for 1 hour). After #18, the error log on `/admin` was empty |
+| 8. Daily housekeeping | Passed: run by hand from Vercel at 16:41 UTC, answered 200. The shared `chat` rate-limit window was counted with a hashed key |
 
 Vercel's Hobby plan is for personal, non-commercial projects. Move to Pro before charging or launching commercially (the plan as of 2026-12-21: stay on Hobby until it's ready, then move).
 
@@ -175,8 +176,12 @@ Vercel's Hobby plan is for personal, non-commercial projects. Move to Pro before
 - Google sign-in is wired but not tested end to end: it needs your Google Cloud client.
 - The legal pages are drafts with placeholders.
 
-## Recommended next three steps
+## What's next
 
-1. **Finish going live:** run the rest of the smoke test on production (section 3, steps 4–5). Then set up SMTP (it needs a domain to send from) and paste the custom email templates (steps 1.7–1.8), and add Turnstile in the order in step 1.6.
-2. **Before inviting anyone outside:** apply migration `20261221000005` and set `CRON_SECRET` if not done yet, check the first cron run (section 3, step 8), and fill in the operator details in the legal pages. Move Vercel to Pro before launching.
-3. **Validate, then line up Phase 2:** put the demo and the 90-day mission in front of five people buying a home in Madrid, check the assumptions with a mortgage broker, then start conversations with a PSD2 aggregator and a registered broker, with the legal review in parallel.
+`ROADMAP.md` has the current plan, its progress and the usability measurements.
+These still need you:
+
+1. **SMTP and a domain to send from** (steps 1.7–1.8), so people outside your Supabase organisation can sign up. Then Turnstile, in the order in step 1.6.
+2. **The operator's details in the legal pages**, and a lawyer's review. Vercel Pro before launching.
+3. **Real people:** five home buyers in Madrid, and a mortgage broker to check the assumptions. Then a PSD2 aggregator and a registered broker.
+4. **The account-deletion test in production** (section 3, step 5).

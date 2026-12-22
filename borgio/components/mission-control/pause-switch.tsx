@@ -1,14 +1,16 @@
 "use client";
 
 import { useOptimistic, useState, useTransition } from "react";
-import { PauseCircle, PlayCircle } from "lucide-react";
+import { PauseCircle } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setPausedAction } from "@/features/missions/actions";
 import { useI18n } from "@/lib/i18n/client";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
-export function PauseSwitch({ paused }: { paused: boolean }) {
+/** The kill switch, one line tall while agents run. Paused, it explains itself. */
+export function PauseSwitch({ paused, permissionsLink = false }: { paused: boolean; permissionsLink?: boolean }) {
   const { m } = useI18n();
   const router = useRouter();
   const [optimistic, setOptimistic] = useOptimistic(paused);
@@ -16,47 +18,45 @@ export function PauseSwitch({ paused }: { paused: boolean }) {
   const [error, setError] = useState(false);
   return (
     <div
-      className={cn(
-        "flex items-start gap-3 rounded-xl border p-4",
-        optimistic ? "border-destructive/40 bg-destructive/5" : "bg-card",
-      )}
+      className={cn("space-y-1 rounded-xl border px-4 py-3", optimistic ? "border-destructive/40 bg-destructive/5" : "bg-card")}
       data-testid="pause-panel"
       data-paused={optimistic}
     >
-      {optimistic ? (
-        <PauseCircle aria-hidden className="mt-0.5 size-5 shrink-0 text-destructive" />
-      ) : (
-        <PlayCircle aria-hidden className="mt-0.5 size-5 shrink-0 text-success" />
-      )}
-      <div className="flex-1 space-y-0.5">
-        <label htmlFor="pause-all" className="font-medium">
+      <div className="flex items-center gap-3">
+        <PauseCircle aria-hidden className={cn("size-5 shrink-0", optimistic ? "text-destructive" : "text-muted-foreground")} />
+        <label htmlFor="pause-all" className="flex-1 text-sm font-medium">
           {m.missionControl.pauseTitle}
         </label>
-        <p className="text-sm text-muted-foreground">{optimistic ? m.missionControl.pauseOn : m.missionControl.pauseOff}</p>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {m.common.errorGeneric}
-          </p>
-        )}
+        <Switch
+          id="pause-all"
+          checked={optimistic}
+          data-testid="pause-all"
+          onCheckedChange={(next) =>
+            start(async () => {
+              setError(false);
+              setOptimistic(next);
+              try {
+                const r = await setPausedAction(next);
+                if (!r.ok) setError(true);
+              } catch {
+                setError(true);
+              }
+              router.refresh();
+            })
+          }
+        />
       </div>
-      <Switch
-        id="pause-all"
-        checked={optimistic}
-        data-testid="pause-all"
-        onCheckedChange={(next) =>
-          start(async () => {
-            setError(false);
-            setOptimistic(next);
-            try {
-              const r = await setPausedAction(next);
-              if (!r.ok) setError(true);
-            } catch {
-              setError(true);
-            }
-            router.refresh();
-          })
-        }
-      />
+      {optimistic && <p className="text-sm text-muted-foreground">{m.missionControl.pauseOn}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {m.common.errorGeneric}
+        </p>
+      )}
+      {permissionsLink && (
+        <Link href="/app/settings#agentes" className="inline-block py-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
+          {m.missionControl.permissionsLink}
+        </Link>
+      )}
     </div>
   );
 }

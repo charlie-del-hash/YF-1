@@ -1,0 +1,78 @@
+/**
+ * The one thing to do next (DECISIONS.md D37). Home shows it first, so nobody
+ * has to work out where to start. Pure: the caller loads the facts.
+ */
+import type { MissionKind } from "./agents/types";
+import { ASSESSMENT_FIELDS, requiredDocuments } from "./calculators/readiness";
+import { stringField, type DocType, type PassportFieldKey, type PassportFields } from "./passport/fields";
+
+export type NextStep =
+  | { kind: "approve"; count: number }
+  | { kind: "resume" }
+  | { kind: "blocked"; mission: MissionKind; missionId: string }
+  | { kind: "complete_data"; fields: PassportFieldKey[] }
+  | { kind: "wait"; mission: MissionKind; missionId: string }
+  | { kind: "start_plan" }
+  | { kind: "upload_document"; doc: DocType; missing: number }
+  | { kind: "todos"; count: number }
+  | { kind: "add_costs" }
+  | { kind: "cut_spending" }
+  | { kind: "all_set" };
+
+export type NextStepInput = {
+  passport: PassportFields;
+  documentTypes: DocType[];
+  /** Demo visitors can't upload (D27), so they're never asked to. */
+  canUpload: boolean;
+  paused: boolean;
+  pendingApprovals: number;
+  /** Missions the agents are still working on, newest first. */
+  working: { id: string; kind: MissionKind }[];
+  /** Missions stopped because an agent lacks a permission, newest first. */
+  blocked: { id: string; kind: MissionKind }[];
+  /** To-dos from approved spending cuts, still open. */
+  openTodos: number;
+  /** Bills or variable spending the Savings agent could look at. */
+  hasSpendingData: boolean;
+  /** The latest 90-day plan: none yet, approved, or turned down. */
+  plan: "none" | "active" | "declined";
+  /** Whether a "cut spending" mission has already finished. */
+  cutsReviewed: boolean;
+};
+
+/**
+ * In order: what blocks the agents, what they're doing, then the most useful
+ * thing not done yet. Data someone chose not to give in onboarding is only
+ * asked for again when a calculation can't run without it.
+ */
+export function nextStep(i: NextStepInput): NextStep {
+  if (i.pendingApprovals > 0) return { kind: "approve", count: i.pendingApprovals };
+  const step = unpausedStep(i);
+  // Paused agents can't do any of these, so the first thing is to resume them.
+  return i.paused && NEEDS_AGENTS.has(step.kind) ? { kind: "resume" } : step;
+}
+
+const NEEDS_AGENTS = new Set<NextStep["kind"]>(["wait", "blocked", "start_plan", "cut_spending"]);
+
+function unpausedStep(i: NextStepInput): NextStep {
+  const [stuck] = i.blocked;
+  if (stuck) return { kind: "blocked", mission: stuck.kind, missionId: stuck.id };
+
+  const missing = ASSESSMENT_FIELDS.filter((k) => i.passport[k] === undefined);
+  if (missing.length > 0) return { kind: "complete_data", fields: missing };
+
+  const [current] = i.working;
+  if (current) return { kind: "wait", mission: current.kind, missionId: current.id };
+
+  const wantsHome = stringField(i.passport, "goals.home_intent") !== "none";
+  if (wantsHome && i.plan === "none") return { kind: "start_plan" };
+
+  if (wantsHome && i.canUpload) {
+    const docs = requiredDocuments(stringField(i.passport, "employment.status")).filter((d) => !i.documentTypes.includes(d));
+    if (docs.length > 0) return { kind: "upload_document", doc: docs[0], missing: docs.length };
+  }
+  if (i.openTodos > 0) return { kind: "todos", count: i.openTodos };
+  if (!i.hasSpendingData) return { kind: "add_costs" };
+  if (!i.cutsReviewed) return { kind: "cut_spending" };
+  return { kind: "all_set" };
+}

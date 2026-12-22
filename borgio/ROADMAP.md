@@ -1,0 +1,36 @@
+# Borgio: roadmap and progress
+
+The run approved on 2026-12-22: make Borgio easier to use, make the 90-day plan
+work after it's approved, and use each region's real purchase costs. One PR per
+increment into `borgio` (production). `HANDOVER.md` describes what exists;
+this file says what's next, so work can resume from here.
+
+| # | Increment | Status |
+|---|---|---|
+| 1 | Home: one next step, nothing empty; read what you approve (D37) | done, #20 |
+| 2 | Onboarding review, shorter Passport (D38) | in review |
+| 3 | Living 90-day plan: current week, tasks to tick off | |
+| 4 | Living 90-day plan: agents run their tasks, weekly check-in, "¿qué hago ahora?" | |
+| 5 | Purchase costs by region, mortgage screen | |
+| 6 | Second UX round over every screen | |
+
+**Each increment:** tests first, build, all checks, an independent review, PR,
+CI, merge, then a check on production. **Stop and ask** for anything that needs
+a schema change, a secret, or a pricing or legal decision.
+
+**Later, not in this run:** bank statement import (CSV/Excel), reading payslips
+and statements, SMTP and a domain, Turnstile, the legal pages' operator
+details, the account-deletion test in production.
+
+## How easy is it to use? (`scripts/ux-audit.mjs`)
+
+Measured on a 390 × 844 phone, in screens. "Key element" is what someone opens
+the screen for; below 1.0 it's visible without scrolling.
+
+| Screen (user) | Length before | Length now | Key element before | Now |
+|---|---|---|---|---|
+| Home (new) | 3.0 | 1.3 | 0.97, under the tab bar | 0.16 |
+| Home (demo) | 3.1 | 1.3 | 1.06 | 0.20 |
+| Passport (new) | 5.1 | 3.5 | what's missing: documents, at 4.07 | 0.29 |
+| Passport (demo) | 5.9 | 5.2 | 4.72 | documents after the data, as visitors can't upload |
+| Mortgage (new) | 3.0 | | verdict below nine sliders | |

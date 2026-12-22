@@ -3,7 +3,7 @@
  * Passport field (or the display name). Progress is the index of the next
  * question, stored on the profile, so people can leave and resume.
  */
-import { EMPLOYMENT_STATUSES, HOME_INTENTS, REGIONS, stringField, type PassportFieldKey, type PassportFields } from "./fields";
+import { EMPLOYMENT_STATUSES, HOME_INTENTS, REGIONS, appliesTo, stringField, type PassportFieldKey, type PassportFields } from "./fields";
 
 export type OnboardingQuestion = {
   id: "name" | PassportFieldKey;
@@ -13,14 +13,13 @@ export type OnboardingQuestion = {
   when?: (f: PassportFields) => boolean;
 };
 
-const EMPLOYED = new Set(["permanent", "temporary", "civil_servant", "self_employed"]);
 const BUYING = new Set(["exploring", "within_12_months", "within_6_months"]);
 
 export const ONBOARDING: OnboardingQuestion[] = [
   { id: "name", input: "text", required: false },
   { id: "employment.status", input: "choice", options: EMPLOYMENT_STATUSES, required: true },
   { id: "employment.net_monthly_income", input: "money", required: true },
-  { id: "employment.tenure_months", input: "integer", required: false, when: (f) => EMPLOYED.has(stringField(f, "employment.status") ?? "") },
+  { id: "employment.tenure_months", input: "integer", required: false, when: (f) => f["employment.status"] !== undefined && appliesTo("employment.tenure_months", f) },
   { id: "personal.age", input: "integer", required: false },
   { id: "personal.region", input: "select", options: REGIONS, required: false },
   { id: "expenses.essential_monthly", input: "money", required: true },

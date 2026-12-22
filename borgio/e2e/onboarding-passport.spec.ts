@@ -12,8 +12,23 @@ test("a new user onboards, sees a Passport score, uploads and verifies a documen
   expect(score).toBeGreaterThan(30);
   await expect(page.getByTestId("value-employment.net_monthly_income")).toHaveText(/2\.400\s€/);
 
+  // What the mortgage still needs comes first; empty optional fields are folded away.
+  const missing = page.getByTestId("passport-missing");
+  await expect(missing.locator("[data-field='personal.age']")).toBeVisible();
+  await expect(page.locator("[data-field='insurance.life']")).toBeHidden();
+  await missing.getByTestId("edit-personal.age").click();
+  await page.getByRole("dialog").getByRole("textbox").fill("34");
+  await page.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
+  await expect(missing.locator("[data-field='personal.age']")).toHaveCount(0);
+  await expect(page.getByTestId("value-personal.age")).toHaveText("34");
+  // Its row moved to its section, and the focus went with it.
+  await expect(page.getByTestId("edit-personal.age")).toBeFocused();
+  await page.getByText("Seguros (3)").click();
+  await expect(page.locator("[data-field='insurance.life']")).toBeVisible();
+
   const pdfPath = testInfo.outputPath("nomina.pdf");
   await import("node:fs").then((fs) => fs.writeFileSync(pdfPath, "%PDF-1.4\n% e2e payslip\n"));
+  await page.waitForLoadState("networkidle"); // the upload needs the page to be interactive
   await page.getByTestId("file-payslip").setInputFiles(pdfPath);
   await expect(page.locator("[data-doc=payslip][data-has=true]")).toBeVisible();
   await page.getByTestId("verify-employment.net_monthly_income").click();

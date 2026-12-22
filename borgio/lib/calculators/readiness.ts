@@ -4,7 +4,7 @@
  * message key plus parameters the calculators produced.
  */
 import type { DocType, PassportFieldKey, PassportFields } from "../passport/fields";
-import { PASSPORT_FIELDS, boolField, numberField, stringField } from "../passport/fields";
+import { PASSPORT_FIELDS, appliesTo, boolField, numberField, stringField } from "../passport/fields";
 import { affordability, assessPurchase, availableForPurchase, type Affordability, type PurchaseAssessment, type Verdict } from "./affordability";
 import type { MortgageAssumptions } from "./assumptions";
 import { effectiveTermYears } from "./mortgage";
@@ -51,7 +51,8 @@ export function requiredDocuments(employmentStatus: string | undefined): DocType
   }
 }
 
-const ASSESSMENT_FIELDS: PassportFieldKey[] = [
+/** Without these there is no verdict at all. */
+export const ASSESSMENT_FIELDS: PassportFieldKey[] = [
   "employment.net_monthly_income",
   "accounts.liquid_savings",
   "debts.monthly_payments",
@@ -69,7 +70,7 @@ export function mortgageReadiness(i: {
   const a = i.assumptions;
   const missingData = (Object.keys(PASSPORT_FIELDS) as PassportFieldKey[]).filter((k) => {
     const def = PASSPORT_FIELDS[k];
-    return "mortgageCritical" in def && def.mortgageCritical && f[k] === undefined;
+    return "mortgageCritical" in def && def.mortgageCritical && f[k] === undefined && appliesTo(k, f);
   });
   const assessable = ASSESSMENT_FIELDS.every((k) => f[k] !== undefined);
 
@@ -115,7 +116,7 @@ export function mortgageReadiness(i: {
   else if (employment === "temporary" || employment === "self_employed") gaps.push({ kind: "employment", severity: "warning" });
 
   const tenure = numberField(f, "employment.tenure_months");
-  if (tenure !== undefined && tenure < 12 && employment !== "self_employed") {
+  if (tenure !== undefined && tenure < 12 && employment !== "self_employed" && appliesTo("employment.tenure_months", f)) {
     gaps.push({ kind: "tenure", severity: "warning", months: 12 - tenure });
   }
   if (boolField(f, "debts.missed_payments") === true) gaps.push({ kind: "credit", severity: "blocker" });
