@@ -36,6 +36,7 @@ function luciaData(overrides: Partial<EngineData> = {}): EngineData {
       monthlyContributionCents: g.monthly_contribution_cents,
     })),
     approvedCutsMonthlyCents: 0,
+    spendingCapped: false,
     ...overrides,
   };
 }

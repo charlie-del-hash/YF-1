@@ -45,6 +45,7 @@ export const cutSpending: MissionDef = {
         const r = findSpendingCuts(ctx.data.recurringCosts, {
           targetMonthlyCents: target,
           discretionaryMonthlyCents: num(ctx.outputs.gather, "discretionaryCents"),
+          alreadyCapped: ctx.data.spendingCapped,
         });
         return {
           output: asJson({ targetMonthlyCents: target, actions: r.actions, totalMonthlyCents: r.totalMonthlyCents, reachedTarget: r.reachedTarget }),
@@ -85,7 +86,13 @@ export const cutSpending: MissionDef = {
             tasks: actions.map((a) => ({
               agent: "savings" as const,
               titleKey: `cuts.${str(a, "kind")}`,
-              params: asJson({ name: str(a, "costName") ?? "", amount: num(a, "monthlySavingCents"), ...(str(a, "costId") && { costId: str(a, "costId") }) }),
+              params: asJson({
+                name: str(a, "costName") ?? "",
+                amount: num(a, "monthlySavingCents"),
+                // Kept here because the bill can be deleted later.
+                essential: ctx.data.recurringCosts.find((c) => c.id === str(a, "costId"))?.essential ?? false,
+                ...(str(a, "costId") && { costId: str(a, "costId") }),
+              }),
             })),
           },
         ];

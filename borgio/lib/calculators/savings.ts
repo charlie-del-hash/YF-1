@@ -90,7 +90,7 @@ const MEMBERSHIP_CATEGORIES = new Set(["delivery", "transport"]);
  */
 export function findSpendingCuts(
   costs: RecurringCostInput[],
-  opts: { targetMonthlyCents: number; discretionaryMonthlyCents: number },
+  opts: { targetMonthlyCents: number; discretionaryMonthlyCents: number; /** They already agreed to a limit on it. */ alreadyCapped?: boolean },
 ): { actions: SpendingAction[]; allCandidates: SpendingAction[]; totalMonthlyCents: number; reachedTarget: boolean } {
   const active = costs.filter((c) => c.status === "active" && c.category !== "loan");
   const candidates: SpendingAction[] = [];
@@ -121,10 +121,11 @@ export function findSpendingCuts(
   }
 
   // 2. A cap on the discretionary spending that isn't already a listed subscription.
-  const listedNonEssential = active.filter((c) => !c.essential).reduce((s, c) => s + monthlyAmount(c), 0);
+  //    Bills waiting to be cancelled are listed too: cutting them isn't part of the cap.
+  const listedNonEssential = costs.filter((c) => c.status !== "cancelled" && c.category !== "loan" && !c.essential).reduce((s, c) => s + monthlyAmount(c), 0);
   const looseDiscretionary = Math.max(0, opts.discretionaryMonthlyCents - listedNonEssential);
   const cap = Math.round(looseDiscretionary * SPENDING_BENCHMARKS.discretionaryCapShare);
-  if (cap > 0) candidates.push({ kind: "cap_discretionary", monthlySavingCents: cap });
+  if (cap > 0 && !opts.alreadyCapped) candidates.push({ kind: "cap_discretionary", monthlySavingCents: cap });
 
   const sorted = candidates.filter((c) => c.monthlySavingCents > 0).sort((x, y) => y.monthlySavingCents - x.monthlySavingCents);
   const actions: SpendingAction[] = [];
@@ -135,30 +136,6 @@ export function findSpendingCuts(
     total += c.monthlySavingCents;
   }
   return { actions, allCandidates: sorted, totalMonthlyCents: total, reachedTarget: total >= opts.targetMonthlyCents };
-}
-
-/** A cut the user said yes to. Dates are days (YYYY-MM-DD). */
-export type ApprovedCut = {
-  amountCents: number;
-  /** What they said they really save, once they changed the bill. */
-  savedCents: number | null;
-  /** They decided not to make it after all. */
-  dropped: boolean;
-  /** The day they said it was done, or null while it's still to do. */
-  doneOn: string | null;
-  /** The day of the spending figure in the Passport that this cut lowers. */
-  spendingOn: string | null;
-};
-
-/**
- * What approved cuts add to a surplus worked out from the Passport's spending.
- * Once that figure is newer than the cut, the cut is already in it.
- */
-export function cutsToCount(cuts: ApprovedCut[]): number {
-  return cuts.reduce((sum, c) => {
-    const included = c.doneOn !== null && c.spendingOn !== null && c.spendingOn > c.doneOn;
-    return c.dropped || included ? sum : sum + (c.savedCents ?? c.amountCents);
-  }, 0);
 }
 
 export type ProjectionPoint = { year: number; contributedCents: number; valueCents: number; realValueCents: number };

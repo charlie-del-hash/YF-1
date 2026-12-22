@@ -77,3 +77,27 @@ test("a long list of bills is folded, and a search for cuts is one tap away", as
   await expect(page.locator("[data-cost][data-status=to_cancel]:visible")).toHaveCount(count);
   await expect(rows.first()).toHaveAttribute("data-status", "to_cancel");
 });
+
+// D43
+test("a cut that's already in the spending figure isn't added again, even on the same day", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/app/savings");
+  await page.getByTestId("start-cut_spending").click();
+  await page.getByTestId("approve").click({ timeout: 30_000 });
+  await expect(page.locator("[data-mission-status=completed]")).toBeVisible({ timeout: 20_000 });
+
+  // The limit on variable spending is done, and then the figure goes from 620 € to 495 €.
+  await page.goto("/app");
+  await page.getByTestId("todo-done").click();
+  await expect(page.getByTestId("todo-done")).toHaveCount(0);
+  await page.goto("/app/passport");
+  await page.getByTestId("edit-expenses.discretionary_monthly").click();
+  await page.getByRole("dialog").getByRole("textbox").fill("495");
+  await page.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByTestId("value-expenses.discretionary_monthly")).toContainText("495");
+
+  // 2.650 − 1.490 − 495 − 180 = 485 € left, plus 77,88 € of cuts still to make. Not another 125 €.
+  await page.goto("/app/savings");
+  await page.getByTestId("start-emergency_fund").click();
+  await expect(page.getByTestId("mission-result")).toContainText(/562,88\s€/, { timeout: 30_000 });
+});

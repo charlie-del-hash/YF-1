@@ -4,7 +4,7 @@ import { affordability, assessPurchase, availableForPurchase } from "./affordabi
 import { DEFAULT_ASSUMPTIONS, withAssumptions } from "./assumptions";
 import { compareFixedVariable, effectiveTermYears, loanSummary, maxPrincipalForPayment, monthlyPayment, purchaseCash } from "./mortgage";
 import { coverageGaps, mortgageReadiness, ninetyDayPlan, requiredDocuments } from "./readiness";
-import { type ApprovedCut, cutsToCount, emergencyFundPlan, findSpendingCuts, investmentProjection, monthlyAmount, monthlySurplus, monthsToGoal } from "./savings";
+import { emergencyFundPlan, findSpendingCuts, investmentProjection, monthlyAmount, monthlySurplus, monthsToGoal } from "./savings";
 
 const A = DEFAULT_ASSUMPTIONS;
 const eur = (n: number) => Math.round(n * 100);
@@ -315,23 +315,5 @@ describe("coverage gaps", () => {
   it("flags home and life cover for someone buying with a mortgage", () => {
     const gaps = coverageGaps(luciaPassportAsOf(new Date("2026-12-19T12:00:00Z")));
     expect(gaps.map((g) => g.kind)).toEqual(["home_for_mortgage", "life_for_mortgage"]);
-  });
-});
-
-describe("approved cuts on top of the spending in the Passport", () => {
-  const cut = (over: Partial<ApprovedCut> = {}): ApprovedCut => ({ amountCents: 2_000, savedCents: null, dropped: false, doneOn: null, spendingOn: "2026-12-01", ...over });
-
-  it("counts a cut until the spending figure is newer than the day it was made", () => {
-    expect(cutsToCount([cut()])).toBe(2_000); // Still to be made: no figure can include it.
-    expect(cutsToCount([cut({ spendingOn: "2026-12-30" })])).toBe(2_000);
-    expect(cutsToCount([cut({ doneOn: "2026-12-10" })])).toBe(2_000); // The figure is from before.
-    expect(cutsToCount([cut({ doneOn: "2026-12-10", spendingOn: "2026-12-30" })])).toBe(0); // Already in the figure.
-    expect(cutsToCount([cut({ doneOn: "2026-12-10", spendingOn: "2026-12-10" })])).toBe(2_000); // Signed up, cut and done in one sitting.
-    expect(cutsToCount([cut({ doneOn: "2026-12-10", spendingOn: null })])).toBe(2_000);
-  });
-
-  it("counts what was really saved, and nothing for a cut that was dropped", () => {
-    expect(cutsToCount([cut({ savedCents: 700, doneOn: "2026-12-10" }), cut({ dropped: true, doneOn: "2026-12-10" }), cut()])).toBe(2_700);
-    expect(cutsToCount([])).toBe(0);
   });
 });

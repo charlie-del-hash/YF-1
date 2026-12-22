@@ -23,6 +23,10 @@ a schema change, a secret, or a pricing or legal decision.
 and statements, SMTP and a domain, Turnstile, the legal pages' operator
 details, the account-deletion test in production.
 
+**Known, not fixed yet:** someone who lowers their spending in the Passport
+before marking a cut as done, or without marking it, has that cut counted twice
+(D43).
+
 ## How easy is it to use? (`scripts/ux-audit.mjs`)
 
 Measured on a 390 × 844 phone, in screens. "Key element" is what someone opens
