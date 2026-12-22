@@ -3,7 +3,7 @@
  * including the atomic transitions, so engine tests exercise the real rules.
  */
 import { randomUUID } from "node:crypto";
-import type { EngineStore, MissionPatch, NewStep, StepPatch } from "../agents/store";
+import type { EngineStore, MissionPatch, NewStep, PlanTaskRecord, StepPatch } from "../agents/store";
 import type {
   AgentId,
   ApprovalAction,
@@ -23,8 +23,18 @@ import type {
   TaskStatus,
 } from "../agents/types";
 
-export type MemoryTask = { id: string; agent: AgentId; missionId: string | null; stepId: string | null; titleKey: string; params: JsonObject; status: TaskStatus };
+export type MemoryTask = { id: string; agent: AgentId; missionId: string | null; stepId: string | null; titleKey: string; params: JsonObject; status: TaskStatus; updatedAt: string };
 export type MemoryChat = { agent: AgentId; body: string; card: ChatCard | null; missionId: string | null };
+
+/** Postgres jsonb gives keys back in its own order: shortest first, then by name. */
+function asJsonb<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(asJsonb) as T;
+  if (typeof v !== "object" || v === null) return v;
+  const keys = Object.entries(v).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1));
+  return Object.fromEntries(keys.map(([k, x]) => [k, asJsonb(x)])) as T;
+}
+
+const planTask = (t: MemoryTask): PlanTaskRecord => structuredClone({ id: t.id, titleKey: t.titleKey, agent: t.agent, status: t.status, params: t.params, updatedAt: t.updatedAt });
 
 export class MemoryStore implements EngineStore {
   data: EngineData;
@@ -35,17 +45,20 @@ export class MemoryStore implements EngineStore {
   auditLog: (AuditEntry & { userId: string })[] = [];
   chat: MemoryChat[] = [];
   private clock = 0;
+  private readonly posted = new Set<string>();
 
   constructor(
     public readonly userId: string,
     data: EngineData,
+    /** For tests that move the calendar. */
+    private readonly now: () => Date = () => new Date(Date.UTC(2026, 11, 19, 12)),
   ) {
     this.data = data;
   }
 
   private stamp() {
     this.clock += 1;
-    return new Date(Date.UTC(2026, 11, 19, 12, 0, this.clock)).toISOString();
+    return new Date(this.now().getTime() + this.clock).toISOString();
   }
   private own(userId: string) {
     if (userId !== this.userId) throw new Error("cross-user access in MemoryStore");
@@ -129,13 +142,26 @@ export class MemoryStore implements EngineStore {
   async upsertStepTask(userId: string, step: StepRecord, status: TaskStatus, titleKey: string) {
     this.own(userId);
     const existing = this.tasks.find((t) => t.stepId === step.id);
-    if (existing) existing.status = status;
-    else this.tasks.push({ id: randomUUID(), agent: step.agent, missionId: step.missionId, stepId: step.id, titleKey, params: {}, status });
+    if (existing) Object.assign(existing, { status, updatedAt: this.stamp() });
+    else this.tasks.push({ id: randomUUID(), agent: step.agent, missionId: step.missionId, stepId: step.id, titleKey, params: {}, status, updatedAt: this.stamp() });
   }
 
   async insertTasks(userId: string, missionId: string, tasks: { agent: AgentId; titleKey: string; params?: JsonObject }[]) {
     this.own(userId);
-    for (const t of tasks) this.tasks.push({ id: randomUUID(), agent: t.agent, missionId, stepId: null, titleKey: t.titleKey, params: t.params ?? {}, status: "queued" });
+    for (const t of tasks) this.tasks.push({ id: randomUUID(), agent: t.agent, missionId, stepId: null, titleKey: t.titleKey, params: t.params ?? {}, status: "queued", updatedAt: this.stamp() });
+  }
+
+  async listPlanTasks(userId: string, missionId: string) {
+    this.own(userId);
+    return this.tasks.filter((t) => t.missionId === missionId && t.titleKey.startsWith("plan.")).map(planTask);
+  }
+
+  async updatePlanTask(userId: string, seen: PlanTaskRecord, patch: { status: TaskStatus; params: JsonObject }) {
+    this.own(userId);
+    const t = this.tasks.find((x) => x.id === seen.id);
+    if (!t || t.status !== seen.status || t.updatedAt !== seen.updatedAt) return null;
+    Object.assign(t, { status: patch.status, params: asJsonb(patch.params), updatedAt: this.stamp() });
+    return planTask(t);
   }
 
   async audit(userId: string, entry: AuditEntry) {
@@ -146,6 +172,14 @@ export class MemoryStore implements EngineStore {
   async postChat(userId: string, msg: MemoryChat) {
     this.own(userId);
     this.chat.push(msg);
+  }
+
+  async postChatOnce(userId: string, key: string, msg: MemoryChat) {
+    this.own(userId);
+    if (this.posted.has(key)) return false;
+    this.posted.add(key);
+    this.chat.push(msg);
+    return true;
   }
 
   async setRecurringCostStatus(userId: string, ids: string[], status: "to_cancel") {

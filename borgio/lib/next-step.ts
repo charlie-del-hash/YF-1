@@ -5,6 +5,7 @@
 import type { MissionKind } from "./agents/types";
 import { ASSESSMENT_FIELDS, requiredDocuments } from "./calculators/readiness";
 import { stringField, type DocType, type PassportFieldKey, type PassportFields } from "./passport/fields";
+import type { Need } from "./plan/agent-tasks";
 import type { PlanItem } from "./plan/state";
 
 export type NextStep =
@@ -15,6 +16,7 @@ export type NextStep =
   | { kind: "wait"; mission: MissionKind; missionId: string }
   | { kind: "start_plan" }
   | { kind: "plan_task"; task: PlanItem; more: number }
+  | { kind: "agent_waiting"; task: PlanItem; need: Need }
   | { kind: "plan_finished" }
   | { kind: "upload_document"; doc: DocType; missing: number }
   | { kind: "todos"; count: number }
@@ -41,6 +43,8 @@ export type NextStepInput = {
   plan: "none" | "active" | "finished" | "declined";
   /** The user's own plan tasks for now, late ones first. */
   planTasks: PlanItem[];
+  /** Agents' plan tasks that need something from the user. */
+  waitingTasks: PlanItem[];
   /** Uploads they skipped in the plan: not asked for again. */
   skippedDocs: DocType[];
   /** Whether a "cut spending" mission has already finished. */
@@ -78,6 +82,9 @@ function unpausedStep(i: NextStepInput): NextStep {
 
   const [task] = i.planTasks;
   if (wantsHome && task) return { kind: "plan_task", task, more: i.planTasks.length - 1 };
+
+  const [waiting] = i.waitingTasks;
+  if (wantsHome && waiting?.result?.need) return { kind: "agent_waiting", task: waiting, need: waiting.result.need as Need };
 
   if (wantsHome && i.canUpload) {
     const docs = requiredDocuments(stringField(i.passport, "employment.status")).filter((d) => !i.documentTypes.includes(d) && !i.skippedDocs.includes(d));

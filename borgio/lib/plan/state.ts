@@ -4,7 +4,8 @@
  * Madrid ("YYYY-MM-DD"); week 1 starts the day the plan is approved.
  */
 import { completeness } from "../passport/completeness";
-import type { AgentId } from "../agents/types";
+import type { AgentId, JsonObject } from "../agents/types";
+import { upToDate } from "./agent-tasks";
 import { requiredDocuments } from "../calculators/readiness";
 import { stringField, type DocType, type PassportFields } from "../passport/fields";
 
@@ -36,6 +37,10 @@ export type PlanItem = {
   byData: boolean;
   /** The user can tick it. Others follow the data, or are an agent's. */
   tickable: boolean;
+  /** What the agent found, or what it needs (lib/plan/agent-tasks.ts). */
+  result: JsonObject | null;
+  /** An agent's task that can't go on without the user. */
+  waiting: boolean;
 };
 
 export type PlanView = {
@@ -53,6 +58,12 @@ export type PlanView = {
   now: PlanItem[];
   /** Uploads they said aren't for them. */
   skippedDocs: DocType[];
+  /** What agents did in the last seven days. */
+  news: PlanItem[];
+  /** Agents' tasks that need something from the user. */
+  waiting: PlanItem[];
+  /** An agent has something to do, or to try again. */
+  agentsDue: boolean;
 };
 
 export type PlanFacts = { passport: PassportFields; documentTypes: DocType[]; /** Demo visitors can't upload (D27). */ canUpload: boolean };
@@ -115,12 +126,13 @@ export function planView(startedOn: string, tasks: StoredPlanTask[], facts: Plan
       const byData = doneByData(key, t.params, facts);
       // After a change of job, some papers are no longer asked for.
       if (key === "uploadDoc" && !byData && !required.includes(t.params.doc as DocType)) return null;
+      const result = upToDate((t.params.result ?? null) as JsonObject | null, facts.documentTypes);
       const skipped = t.status === "done" && t.params.skipped === true;
       const done = byData || (t.status === "done" && !skipped && !followsData(key));
       const params = key === "completeData" && !byData ? { ...t.params, count: missingData } : t.params;
       const state = done ? "done" : skipped ? "skipped" : taskWeek < raw ? "late" : taskWeek === raw ? "now" : "upcoming";
       const owner = t.params.owner === "you" ? "you" : "agent";
-      return { id: t.id, key, titleKey: t.titleKey, agent: t.agent, owner, week: taskWeek, params, state, byData, tickable: owner === "you" && !byData && !followsData(key) };
+      return { id: t.id, key, titleKey: t.titleKey, agent: t.agent, owner, week: taskWeek, params, state, byData, tickable: owner === "you" && !byData && !followsData(key), result, waiting: owner === "agent" && t.status === "waiting" && !skipped };
     })
     .filter((x): x is PlanItem => x !== null)
     .sort((a, b) => a.week - b.week || order(a) - order(b));
@@ -132,6 +144,9 @@ export function planView(startedOn: string, tasks: StoredPlanTask[], facts: Plan
   const open = (i: PlanItem) => i.state === "late" || i.state === "now";
   const yours = items.filter((i) => i.owner === "you");
   const counted = yours.filter((i) => i.state !== "skipped");
+
+  const agents = items.filter((i) => i.owner === "agent");
+  const recent = (i: PlanItem) => typeof i.result?.on === "string" && i.result.on > addDays(today, -7);
 
   const byWeek = new Map<number, PlanItem[]>();
   for (const i of items) byWeek.set(i.week, [...(byWeek.get(i.week) ?? []), i]);
@@ -150,6 +165,9 @@ export function planView(startedOn: string, tasks: StoredPlanTask[], facts: Plan
     mine: yours.filter(open),
     now: yours.filter((i) => open(i) || doneThisWeek(i)),
     skippedDocs: yours.filter((i) => i.key === "uploadDoc" && i.state === "skipped").map((i) => i.params.doc as DocType),
+    news: agents.filter((i) => i.state === "done" && i.result?.outcome !== "superseded" && recent(i)),
+    waiting: agents.filter((i) => i.waiting),
+    agentsDue: agents.some(open),
   };
 }
 

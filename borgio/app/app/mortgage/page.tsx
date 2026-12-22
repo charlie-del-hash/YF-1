@@ -67,7 +67,7 @@ export default async function MortgagePage() {
 
       {/* A newer mission still being worked out comes before the plan it would replace. */}
       {plan && !missionActive ? (
-        <PlanProgress plan={plan} m={m} locale={locale} />
+        <PlanProgress plan={plan} paused={viewer.agentsPaused} m={m} locale={locale} />
       ) : (
       <Card className="border-primary/30 bg-accent/40">
         <CardHeader className="gap-2 sm:flex-row sm:items-start sm:justify-between">

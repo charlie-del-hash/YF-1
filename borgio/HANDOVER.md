@@ -62,7 +62,7 @@ All run in this environment on the final commit:
 | Approvals turning into to-dos and goals | **Brokers, insurers, partners**: "share with a broker" records consent and sends nothing; marketplace cards are labelled examples |
 | Claude rephrasing and classification, if `ANTHROPIC_API_KEY` is set | **Payments**: none; pricing is a labelled hypothesis |
 | | **Document checking**: "verified" means the user confirmed the value against the attached document; there's no OCR |
-| | **Background work**: missions advance while the app is open; there's no scheduler |
+| | **Background work**: missions and the plan's tasks advance while the app is open, and once a day without it |
 
 ## Going live (about an hour)
 
@@ -161,7 +161,7 @@ Vercel's Hobby plan is for personal, non-commercial projects. Move to Pro before
 - **PSD2**: a contract with an aggregator authorised by the Banco de España. That turns on "bank-verified" data and automatic subscription detection.
 - **Partners**: a registered real-estate credit intermediary (Banco de España register) for the broker share, insurers registered with the DGSFP, and CNMV-authorised entities for investing. Commission disclosure is already written.
 - **Payments** (Stripe) once pricing is validated.
-- **A mission scheduler** (pg_cron, or a more frequent cron than Hobby's daily one, calling `tickAll`) so missions finish with the app closed.
+- **A more frequent cron** (Vercel Pro, or pg_cron). On Hobby, missions left half-way and the plan's tasks wait for the daily run when nobody opens the app (D40).
 - **Legal**: a lawyer's review of the drafts, processor DPAs, and the operator details in the placeholders.
 
 ## Known limitations

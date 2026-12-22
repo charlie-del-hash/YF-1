@@ -35,7 +35,7 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
           </AlertDescription>
         </Alert>
       )}
-      {running && <PlanProgress plan={running} m={m} locale={locale} />}
+      {running && <PlanProgress plan={running} paused={viewer.agentsPaused} m={m} locale={locale} />}
       {result && (
         <Card data-testid="mission-result">
           <CardHeader>

@@ -16,6 +16,10 @@ export type Intent =
   | { kind: "mortgage_payment"; amountCents?: number; amountIsPrice?: boolean }
   | { kind: "documents" }
   | { kind: "approvals" }
+  /** "¿Qué hago ahora?" */
+  | { kind: "next_step" }
+  /** "¿Cómo voy?": how the 90-day plan is going. */
+  | { kind: "progress" }
   | { kind: "greeting" }
   | { kind: "thanks" }
   | { kind: "unknown" };
@@ -30,7 +34,10 @@ const norm = (s: string) =>
     .trim();
 
 const RULES: { kind: Intent["kind"]; re: RegExp }[] = [
-  { kind: "approvals", re: /\b(aprobaci|aprobar|pendiente de aprobar|que tengo pendiente|approv|waiting for (my )?approval|pending)/ },
+  // Before the missions: "¿cómo va mi plan de 90 días?" asks about it, and doesn't start another.
+  { kind: "progress", re: /\b(como (va|llevo) (el|mi) plan|como (voy|vamos|lo llevo)( con (el|mi) plan| hasta ahora| de momento)?$|que tal (voy|vamos|va (el|mi) plan)|mi progreso|en que semana (estoy|voy|estamos)|how am i doing|how are we doing|how.?s (my|the) plan|how is (my|the) plan|my progress|which week am i)\b/ },
+  { kind: "next_step", re: /\b(que (hago|hacemos|me toca|nos toca|toca|tengo que hacer|tenemos que hacer|debo hacer|deberia hacer)( hacer)?( ahora| hoy| esta semana| primero| despues)?$|(siguiente|proximo) paso|por donde (empiezo|empezamos|sigo)|que (tengo|hay|me queda) pendiente$|que me (falta|queda) por hacer|what (do|should|can) (i|we) do( now| next| today| first| this week)?$|what.?s next|what is next|next step|where do i start|what.?s left to do)/ },
+  { kind: "approvals", re: /\b(aprobaci|aprobar|pendiente de aprobar|approv|waiting for (my )?approval|pending)/ },
   { kind: "documents", re: /\b(documento|documentacion|subir|nomina|declaracion de la renta|irpf|vida laboral|extracto|dni|nie|upload|document|payslip|tax return|bank statement)/ },
   { kind: "deposit_needed", re: /\b(entrada|deposito|down ?payment|deposit)\b/ },
   { kind: "mortgage_ready_90", re: /\b(90 dias|90 days|noventa dias|ninety days|mortgage[- ]ready|plan de (la )?hipoteca)/ },
@@ -80,6 +87,7 @@ export function classifyIntent(text: string): Intent {
 
 export const SUGGESTED_PROMPTS = {
   es: [
+    "¿Qué hago ahora?",
     "¿Puedo comprar una casa de 220.000 €?",
     "¿Cuánta entrada necesito?",
     "Recorta 200 €/mes de mis gastos",
@@ -87,9 +95,11 @@ export const SUGGESTED_PROMPTS = {
     "¿Cuánto pagaría al mes por una hipoteca de 200.000 €?",
     "¿Qué documentos me faltan?",
     "Quiero un fondo de emergencia de 10.000 €",
+    "¿Cómo va mi plan?",
     "¿Qué tengo pendiente de aprobar?",
   ],
   en: [
+    "What should I do now?",
     "Can I buy a €220,000 home?",
     "How much deposit do I need?",
     "Cut €200/month from my spending",
@@ -97,6 +107,7 @@ export const SUGGESTED_PROMPTS = {
     "How much would I pay a month on a €200,000 mortgage?",
     "Which documents am I missing?",
     "I want a €10,000 emergency fund",
+    "How's my plan going?",
     "What's waiting for my approval?",
   ],
 } as const;

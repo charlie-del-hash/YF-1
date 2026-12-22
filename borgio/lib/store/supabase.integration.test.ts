@@ -86,6 +86,24 @@ describe.skipIf(!enabled)("SupabaseEngineStore (local stack)", () => {
     expect((await store.loadData(userId)).approvedCutsMonthlyCents).toBe(0);
   });
 
+  it("lets only one of two runs write a plan task, and posts a weekly message once", async () => {
+    const store = new SupabaseEngineStore(userId);
+    const m = await startMission({ store }, userId, "document_collection", {}, "mission_control");
+    await store.insertTasks(userId, m.id, [{ agent: "documents", titleKey: "plan.trackDocs", params: { week: 1, owner: "agent" } }]);
+    const [task] = await store.listPlanTasks(userId, m.id);
+    const write = (by: string) => store.updatePlanTask(userId, task, { status: "done", params: { ...task.params, by } });
+    const written = (await Promise.all([write("a"), write("b")])).filter(Boolean);
+    expect(written).toHaveLength(1);
+    // Whoever holds what was just written can go on.
+    expect(await store.updatePlanTask(userId, written[0]!, { status: "waiting", params: {} })).toMatchObject({ status: "waiting", params: {} });
+
+    const msg = { agent: "coordinator" as const, body: "Semana 2", card: null, missionId: m.id };
+    const posted = await Promise.all([store.postChatOnce(userId, "checkin:x:2", msg), store.postChatOnce(userId, "checkin:x:2", msg)]);
+    expect(posted.sort()).toEqual([false, true]);
+    expect(await store.postChatOnce(userId, "checkin:x:3", msg)).toBe(true);
+    expect(await new SupabaseEngineStore(otherId).listPlanTasks(otherId, m.id)).toEqual([]);
+  });
+
   it("refuses to work for a different user than it was built for", async () => {
     const store = new SupabaseEngineStore(userId);
     await expect(store.loadData(otherId)).rejects.toThrow();
