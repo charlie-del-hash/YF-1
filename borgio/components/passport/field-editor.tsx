@@ -92,7 +92,7 @@ export function FieldEditor({ field, current, display }: { field: PassportFieldK
   );
 }
 
-export function VerifyWithDocument({ field, documentId, docLabel, display }: { field: PassportFieldKey; documentId: string; docLabel: string; display: string }) {
+export function VerifyWithDocument({ field, documentId, docLabel, fileName, display }: { field: PassportFieldKey; documentId: string; docLabel: string; fileName: string; display: string }) {
   const { m } = useI18n();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -110,8 +110,11 @@ export function VerifyWithDocument({ field, documentId, docLabel, display }: { f
       <DialogContent closeLabel={m.common.close}>
         <DialogHeader>
           <DialogTitle>{fmt(m.passport.verifyTitle, { field: label, doc: docLabel })}</DialogTitle>
-          <DialogDescription>{fmt(m.passport.verifyBody, { value: display })}</DialogDescription>
+          <DialogDescription>{fmt(m.passport.verifyBody, { value: display, file: fileName })}</DialogDescription>
         </DialogHeader>
+        <a href={`/api/documents/${documentId}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-primary underline underline-offset-4">
+          {fmt(m.passport.openFile, { file: fileName })}
+        </a>
         {error && <p role="alert" className="text-sm text-destructive">{m.passport.verifyError}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>{m.common.cancel}</Button>

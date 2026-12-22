@@ -170,6 +170,31 @@ describe("trust controls", () => {
     expect((await runUntilSettled(deps, USER, m.id)).status).toBe("completed");
   });
 
+  it("doesn't propose an emergency-fund plan when nothing is left at the end of the month", async () => {
+    const { store, deps } = setup({ recurringCosts: [] });
+    store.data.passport["expenses.essential_monthly"] = { ...store.data.passport["expenses.essential_monthly"]!, value: eur(2_600) };
+    const m = await startMission(deps, USER, "emergency_fund", { targetCents: eur(10_000) }, "chat");
+    expect((await runUntilSettled(deps, USER, m.id)).status).toBe("completed");
+    expect(store.approvals.size).toBe(0);
+    const text = store.chat.at(-1)!.body;
+    expect(text).toMatch(/no te queda dinero para ahorrar/);
+    expect(text).not.toMatch(/en 0 meses/);
+  });
+
+  it("tells an open screen when a mission stops on a permission, once", async () => {
+    const { store, deps } = setup({ permissions: { mortgage: { read_passport: false } } });
+    await startMission(deps, USER, "home_affordability", { priceCents: eur(220_000) }, "chat");
+    const moved: number[] = [];
+    for (let i = 0; i < 6; i++) moved.push((await tickAll(deps, USER)).advanced);
+    expect([...store.missions.values()][0].status).toBe("blocked");
+    const stoppedAt = moved.lastIndexOf(1);
+    expect(stoppedAt).toBeGreaterThan(0);
+    // The stop itself counted as a change; staying stopped doesn't.
+    expect(moved.slice(0, stoppedAt + 1).every((n) => n === 1)).toBe(true);
+    expect(moved.slice(stoppedAt + 1).every((n) => n === 0)).toBe(true);
+    expect(moved.length - 1 - stoppedAt).toBeGreaterThan(0);
+  });
+
   it("an agent without permission blocks its step until the user allows it", async () => {
     const { store, deps } = setup({ permissions: { mortgage: { read_passport: false } } });
     const m = await startMission(deps, USER, "home_affordability", { priceCents: eur(220_000) }, "chat");

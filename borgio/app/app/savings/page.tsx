@@ -3,18 +3,20 @@ import Link from "next/link";
 import { MissionResult } from "@/components/missions/mission-result";
 import { StartMissionButton } from "@/components/missions/start-mission-button";
 import { PageContainer, PageHeader } from "@/components/page-header";
-import { AddCostDialog, AddGoalDialog, AddToGoalForm, ConfirmCancelledButton, DeleteCostButton } from "@/components/savings/savings-forms";
+import { AddCostDialog, AddGoalDialog, AddToGoalForm, ConfirmCancelledButton, ConfirmChangedDialog, DeleteCostButton } from "@/components/savings/savings-forms";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { listMissions } from "@/features/missions/queries";
+import { listMissions, listTodos } from "@/features/missions/queries";
 import { getGoals } from "@/features/passport/queries";
 import { getRecurringCosts } from "@/features/savings/queries";
+import { isAboutBill } from "@/features/savings/todos";
 import { requireOnboardedViewer } from "@/lib/auth";
 import { monthlyAmount, monthsToGoal } from "@/lib/calculators/savings";
 import { fmt, lookup } from "@/lib/i18n";
 import { formatEUR } from "@/lib/i18n/format";
 import { getI18n } from "@/lib/i18n/server";
+import { cn } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { m } = await getI18n();
@@ -23,12 +25,16 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SavingsPage() {
   await requireOnboardedViewer("/app/savings");
-  const [{ m, locale }, costs, goals, missions] = await Promise.all([
+  const [{ m, locale }, costs, goals, missions, todos] = await Promise.all([
     getI18n(),
     getRecurringCosts(),
     getGoals(),
     listMissions({ kinds: ["cut_spending", "emergency_fund"], limit: 4 }),
+    listTodos(),
   ]);
+  /** Bills to renegotiate or switch, rather than cancel. */
+  const changes = todos.filter((t) => t.status !== "done" && ["cuts.switch_gym", "cuts.renegotiate_telecom"].includes(t.titleKey));
+  const toChange = (bill: { id: string; name: string }) => changes.some((t) => isAboutBill(t.params, bill));
   const eur = (c: number) => formatEUR(c, locale);
   const active = costs.filter((c) => c.status !== "cancelled");
   const total = active.reduce((s, c) => s + monthlyAmount(c), 0);
@@ -59,7 +65,7 @@ export default async function SavingsPage() {
                       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         <span>{lookup(m, `costCategories.${c.category}`)}</span>
                         {c.essential && <Badge variant="outline">{m.savings.essential}</Badge>}
-                        {c.status === "to_cancel" && <Badge variant="warning">{m.savings.toCancel}</Badge>}
+                        {c.status === "to_cancel" && <Badge variant="warning">{toChange(c) ? m.savings.toChange : m.savings.toCancel}</Badge>}
                         {c.status === "cancelled" && <Badge variant="success">{m.savings.cancelled}</Badge>}
                       </div>
                     </div>
@@ -67,8 +73,13 @@ export default async function SavingsPage() {
                       {eur(c.amountCents)}
                       <span className="text-xs font-normal text-muted-foreground">{c.frequency === "yearly" ? m.common.perYear : m.common.perMonth}</span>
                     </p>
-                    <div className="flex items-center gap-1">
-                      {c.status === "to_cancel" && <ConfirmCancelledButton id={c.id} />}
+                    <div className={cn("flex items-center gap-1", c.status === "to_cancel" && "w-full justify-between sm:w-auto")}>
+                      {c.status === "to_cancel" &&
+                        (toChange(c) ? (
+                          <ConfirmChangedDialog id={c.id} name={c.name} currentCents={c.amountCents} perYear={c.frequency === "yearly"} />
+                        ) : (
+                          <ConfirmCancelledButton id={c.id} />
+                        ))}
                       <DeleteCostButton id={c.id} name={c.name} />
                     </div>
                   </li>

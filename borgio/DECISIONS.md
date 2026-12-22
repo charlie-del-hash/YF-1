@@ -273,6 +273,26 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D37. Home shows one next step first, and nothing empty.** Home used to open
+with the kill switch and four zeros, and a new user's first useful button sat
+under the tab bar. `lib/next-step.ts` now picks a single thing to do, in this
+order: an approval, a mission stopped by a permission, data a calculation
+can't run without, a mission in progress, the 90-day plan, a missing document,
+to-dos from approved cuts, spending data or spending cuts, nothing pending. If
+agents are paused and the next step needs them, it's "resume". Data someone
+declined in onboarding (age, region, tenure) isn't asked for again there. The
+plan comes before the documents, because the plan is what says which documents
+matter. Each approval appears once, with what it would do: the cuts, or the
+verdict and the gap, and the whole plan one tap away (`lib/missions/preview.ts`
+reads it from the finished steps, since a result is only stored at the end).
+Agent permissions moved to Settings, one tap away. The pause switch stays on
+home, one line tall. The board lists only the to-dos from approved cuts;
+agents' own steps are in the mission card, and a plan's tasks will be in the
+plan. A bill to renegotiate isn't a bill to cancel: people say what they pay
+now, and only the difference counts as confirmed savings.
+`scripts/ux-audit.mjs` measures every screen, so changes can be compared
+(ROADMAP.md).
+
 **D36. A daily cron does the housekeeping; server errors are kept on
 /admin.** Vercel Cron calls `/api/cron/daily` at 04:23 UTC (`vercel.json`;
 Hobby allows one run a day, at some point within that hour) with

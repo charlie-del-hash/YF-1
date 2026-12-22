@@ -84,7 +84,7 @@ export default async function PassportPage() {
                         </div>
                         <div className="flex items-center gap-1">
                           {rec && rec.confidence === "self_reported" && doc && (
-                            <VerifyWithDocument field={key} documentId={doc.id} docLabel={lookup(m, `docTypes.${doc.docType}`)} display={display} />
+                            <VerifyWithDocument field={key} documentId={doc.id} docLabel={lookup(m, `docTypes.${doc.docType}`)} fileName={doc.fileName} display={display} />
                           )}
                           <FieldEditor field={key} current={rec?.value} display={display} />
                         </div>
@@ -98,7 +98,7 @@ export default async function PassportPage() {
         </div>
 
         <div className="space-y-4">
-          <Card>
+          <Card id="documentos" className="scroll-mt-20">
             <CardHeader>
               <CardTitle>{m.passport.docsTitle}</CardTitle>
               <CardDescription>{m.passport.docsSubtitle}</CardDescription>

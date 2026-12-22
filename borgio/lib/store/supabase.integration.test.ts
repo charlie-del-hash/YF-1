@@ -67,6 +67,25 @@ describe.skipIf(!enabled)("SupabaseEngineStore (local stack)", () => {
     expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
   });
 
+  it("stops counting a cut the user approved and then dropped", async () => {
+    const store = new SupabaseEngineStore(userId);
+    const admin = createAdminClient();
+    const bill = { user_id: userId, category: "streaming", frequency: "monthly", essential: false, source: "self_reported" };
+    expect((await admin.from("recurring_costs").insert([{ ...bill, name: "Uno", amount_cents: 1_800 }, { ...bill, name: "Dos", amount_cents: 1_100 }])).error).toBeNull();
+    const m = await startMission({ store }, userId, "cut_spending", { targetMonthlyCents: 1_000 }, "chat");
+    const waiting = await runUntilSettled({ store }, userId, m.id);
+    expect(waiting.status).toBe("waiting");
+    const { data: approval } = await admin.from("approvals").select("id").eq("mission_id", m.id).single();
+    await decide({ store }, userId, approval!.id, "approved", "chat");
+    await runUntilSettled({ store }, userId, m.id);
+    expect((await store.loadData(userId)).approvedCutsMonthlyCents).toBe(1_100);
+
+    const { data: todo } = await admin.from("agent_tasks").select("id, params").eq("mission_id", m.id).like("title_key", "cuts.%").single();
+    expect(todo!.params).toMatchObject({ name: "Dos", costId: expect.any(String) });
+    await admin.from("agent_tasks").update({ status: "done", params: { ...(todo!.params as object), dropped: true } }).eq("id", todo!.id);
+    expect((await store.loadData(userId)).approvedCutsMonthlyCents).toBe(0);
+  });
+
   it("refuses to work for a different user than it was built for", async () => {
     const store = new SupabaseEngineStore(userId);
     await expect(store.loadData(otherId)).rejects.toThrow();

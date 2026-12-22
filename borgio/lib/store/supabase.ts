@@ -118,15 +118,21 @@ export class SupabaseEngineStore implements EngineStore {
 
   async loadData(userId: string): Promise<EngineData> {
     this.own(userId);
-    const [profile, passport, docs, costs, goals, cuts] = await Promise.all([
+    const [profile, passport, docs, costs, goals, cuts, dropped] = await Promise.all([
       this.db.from("profiles").select("locale, is_demo, agents_paused, agent_permissions").eq("id", userId).single(),
       this.db.from("financial_passports").select("fields").eq("user_id", userId).maybeSingle(),
       this.db.from("documents").select("doc_type").eq("user_id", userId),
       this.db.from("recurring_costs").select("*").eq("user_id", userId),
       this.db.from("savings_goals").select("*").eq("user_id", userId),
       this.db.from("missions").select("result").eq("user_id", userId).eq("kind", "cut_spending").eq("status", "completed"),
+      this.db.from("agent_tasks").select("params").eq("user_id", userId).like("title_key", "cuts.%").contains("params", { dropped: true }),
     ]);
     const p = check(profile);
+    // Cuts the user approved and later decided not to make aren't money to plan with.
+    const droppedCuts = (check(dropped) ?? []).reduce((sum, t) => {
+      const amount = (t.params as JsonObject | null)?.amount;
+      return typeof amount === "number" ? sum + amount : sum;
+    }, 0);
     const approvedCuts = (check(cuts) ?? []).reduce((sum, m) => {
       const r = m.result as JsonObject | null;
       return r?.applied === true && typeof r.totalMonthlyCents === "number" ? sum + r.totalMonthlyCents : sum;
@@ -159,7 +165,7 @@ export class SupabaseEngineStore implements EngineStore {
           monthlyContributionCents: g.monthly_contribution_cents,
         }),
       ),
-      approvedCutsMonthlyCents: approvedCuts,
+      approvedCutsMonthlyCents: Math.max(0, approvedCuts - droppedCuts),
     };
   }
 

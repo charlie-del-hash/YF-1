@@ -1,12 +1,16 @@
 import { notFound } from "next/navigation";
+import { ResumeButton } from "@/components/mission-control/resume-button";
+import { ApprovalButtons } from "@/components/missions/approval-buttons";
 import { MissionCard } from "@/components/missions/mission-card";
 import { MissionResult } from "@/components/missions/mission-result";
 import { PageContainer } from "@/components/page-header";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getMission } from "@/features/missions/queries";
 import { requireOnboardedViewer } from "@/lib/auth";
 import { lookup } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
+import { provisionalResult } from "@/lib/missions/preview";
 
 export default async function MissionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -14,20 +18,37 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
   const [viewer, { m, locale }] = await Promise.all([requireOnboardedViewer(), getI18n()]);
   const mission = await getMission(id);
   if (!mission) notFound();
+  const result = provisionalResult(mission);
+  const pending = mission.approvals.find((a) => a.status === "pending");
   return (
     <PageContainer className="max-w-3xl">
       <h1 className="text-2xl font-semibold">{lookup(m, `missionKinds.${mission.kind}`)}</h1>
-      {mission.result && (
-        <Card>
+      {viewer.agentsPaused && mission.status === "running" && (
+        <Alert variant="warning">
+          <AlertDescription className="space-y-2">
+            <p>{m.missionControl.pauseOn}</p>
+            <ResumeButton />
+          </AlertDescription>
+        </Alert>
+      )}
+      {result && (
+        <Card data-testid="mission-result">
           <CardHeader>
-            <CardTitle>{m.missionUi.resultTitle}</CardTitle>
+            <CardTitle>{mission.result ? m.missionUi.resultTitle : m.missionUi.previewTitle}</CardTitle>
           </CardHeader>
-          <CardContent>
-            <MissionResult kind={mission.kind} result={mission.result} m={m} locale={locale} />
+          <CardContent className="space-y-4">
+            <MissionResult kind={mission.kind} result={result} m={m} locale={locale} />
+            {pending && (
+              <div className="rounded-lg border border-warning/40 bg-warning-soft p-4" data-testid="approval-item">
+                <p className="font-medium">{lookup(m, `approvalActions.${pending.action}`)}</p>
+                <p className="mb-3 text-sm text-muted-foreground">{lookup(m, `approvalExplain.${pending.action}`)}</p>
+                <ApprovalButtons approvalId={pending.id} />
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
-      <MissionCard mission={mission} m={m} locale={locale} paused={viewer.agentsPaused} />
+      <MissionCard mission={mission} m={m} locale={locale} paused={viewer.agentsPaused} showApproval={!result} />
     </PageContainer>
   );
 }

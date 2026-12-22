@@ -99,6 +99,10 @@ export function phraseResult(kind: MissionKind, r: JsonObject, locale: Locale): 
     }
     case "emergency_fund": {
       if (num(r, "remainingCents") === 0) return { text: t.emergencyDone, facts: [] };
+      if (num(r, "monthlyCents") === 0) {
+        const target = eur(num(r, "targetCents"));
+        return { text: fmt(t.emergencyNoMargin, { target }), facts: [target] };
+      }
       const v = {
         monthly: eur(num(r, "monthlyCents")),
         target: eur(num(r, "targetCents")),
