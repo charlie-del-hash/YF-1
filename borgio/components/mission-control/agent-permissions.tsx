@@ -18,7 +18,8 @@ export function AgentPermissionsPanel({ permissions }: { permissions: AgentPermi
   const [local, show] = useOptimistic(permissions, (now, c: { agent: AgentId; cap: Capability; allowed: boolean }) => ({ ...now, [c.agent]: { ...(now[c.agent] ?? {}), [c.cap]: c.allowed } }));
   const [saving, setSaving] = useState<string[]>([]);
   const [, start] = useTransition();
-  const [error, setError] = useState(false);
+  /** By switch, so a tap on another one never hides it. */
+  const [problems, setProblems] = useState<Record<string, "refused" | "unsure">>({});
   // An agent with something turned off starts open: it may be what's holding up a mission.
   const [startOpen] = useState(() => AGENTS.filter((a) => AGENT_CAPABILITIES[a].some((cap) => !isAllowed(permissions, a, cap))));
 
@@ -26,17 +27,13 @@ export function AgentPermissionsPanel({ permissions }: { permissions: AgentPermi
     const all = AGENT_CAPABILITIES[agent];
     const on = all.filter((cap) => isAllowed(local, agent, cap)).length;
     if (all.length === 0) return m.missionControl.noCapabilities;
+    if (all.length === 1) return on ? m.missionControl.oneAllowed : m.missionControl.noneAllowed;
     return on === all.length ? m.missionControl.allAllowed : fmt(m.missionControl.someAllowed, { on, total: all.length });
   };
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{m.missionControl.agentsHint}</p>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {m.missionControl.permissionError}
-        </p>
-      )}
       <ul className="divide-y">
         {AGENTS.map((agent) => (
           <li key={agent}>
@@ -55,8 +52,8 @@ export function AgentPermissionsPanel({ permissions }: { permissions: AgentPermi
                   const id = `perm-${agent}-${cap}`;
                   const allowed = isAllowed(local, agent, cap);
                   return (
-                    <li key={cap} className="flex items-center justify-between gap-3">
-                      <label htmlFor={id} className="text-sm">
+                    <li key={cap} className="flex flex-wrap items-center justify-between gap-x-3">
+                      <label htmlFor={id} className="min-w-0 flex-1 text-sm">
                         {m.capabilities[cap]}
                       </label>
                       <Switch
@@ -66,19 +63,25 @@ export function AgentPermissionsPanel({ permissions }: { permissions: AgentPermi
                         aria-busy={saving.includes(id)}
                         onCheckedChange={(next) => {
                           if (saving.includes(id)) return;
-                          setError(false);
+                          setProblems(({ [id]: _solved, ...rest }) => rest);
                           setSaving((prev) => [...prev, id]);
                           start(async () => {
                             show({ agent, cap, allowed: next });
-                            const r = await setPermissionAction({ agent, capability: cap, allowed: next }).catch(() => ({ ok: false }));
+                            const r = await setPermissionAction({ agent, capability: cap, allowed: next }).catch(() => null);
                             start(() => {
-                              if (!r.ok) setError(true);
+                              // Without an answer, it may have been saved or not. The switch shows which.
+                              if (!r?.ok) setProblems((prev) => ({ ...prev, [id]: r ? "refused" : "unsure" }));
                               setSaving((prev) => prev.filter((x) => x !== id));
                               router.refresh();
                             });
                           });
                         }}
                       />
+                      {problems[id] && (
+                        <p role="alert" className="basis-full text-sm text-destructive">
+                          {problems[id] === "refused" ? m.missionControl.permissionError : m.common.saveUnsure}
+                        </p>
+                      )}
                     </li>
                   );
                 })}

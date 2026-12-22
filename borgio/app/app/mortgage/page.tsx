@@ -18,6 +18,7 @@ import { assumptionsFor, DEFAULT_ASSUMPTIONS } from "@/lib/calculators/assumptio
 import { effectiveTermYears } from "@/lib/calculators/mortgage";
 import { lookup } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
+import { missionNote } from "@/lib/missions/present";
 import { numberField } from "@/lib/passport/fields";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -51,16 +52,6 @@ export default async function MortgagePage() {
   };
   const mission = missions[0];
   const missionActive = mission && !["completed", "failed", "cancelled"].includes(mission.status);
-  // Say what the plan is really waiting for: the user, a permission, or the agents.
-  const missionNote = !missionActive
-    ? m.missionUi.noMissions
-    : mission.status === "waiting_approval"
-      ? m.mortgage.planReady
-      : mission.status === "blocked"
-        ? m.missionUi.blockedNotice
-        : viewer.agentsPaused
-          ? m.nextStep.resumeTitle
-          : m.mortgage.planPending;
 
   return (
     <PageContainer>
@@ -105,11 +96,9 @@ export default async function MortgagePage() {
                 <MissionResult kind="mortgage_ready_90" result={mission.result} m={m} locale={locale} />
               </>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                {missionNote}
-              </p>
+              <p className="text-sm text-muted-foreground" data-testid="mission-note">{missionNote(mission.status, viewer.agentsPaused, m)}</p>
             )}
-            {mission.status === "completed" && (
+            {!missionActive && (
               <StartMissionButton kind="mortgage_ready_90" label={m.mortgage.missionStart} variant="outline" size="sm" goTo />
             )}
           </CardContent>

@@ -274,7 +274,7 @@ token-hash template (D6) avoids the first two cases altogether.
 
 **D42. Each screen puts the question next to its data, and folds the rest.**
 Savings asks "¿Dónde puedo recortar?" above the bills and "¿Cuánto tardo en
-tener un colchón?" under the goals, instead of in a card below both. It shows
+reunir mi fondo de emergencia?" under the goals, instead of in a card below both. It shows
 the bills that need the user, then the dearest that could go, five in all; the
 rest are one tap away. Connected apps is one list, and each agent's
 permissions are one line until opened (already open when one is off, since
@@ -285,6 +285,10 @@ that may be what's holding up a mission). Nothing was removed.
 - *A switch shows what's in force.* A permission's position comes from the
   server, plus the change being saved right now. It can't stay in a position
   that was never stored.
+- *Bills people can't just cancel start as essential.* Transport, insurance
+  and supplies added from the usual bills are never proposed for cancelling.
+- *Interested isn't connected.* The screen is called "Conectar apps", and each
+  switch says "Me interesa" in full.
 - *One request at the end of the plan.* When the final check is due it asks
   for the savings figure, and the last savings check leaves it to it.
 - *No internal words on screen:* calculators by what they work out, no

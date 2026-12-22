@@ -144,10 +144,29 @@ test("a permission that couldn't be saved goes back to what it really is", async
   const saves = (url: URL) => url.pathname === "/app/settings";
   await page.route(saves, (route) => (route.request().method() === "POST" ? route.abort() : route.fallback()));
   await toggle.click();
-  await expect(page.getByText("No se ha podido guardar", { exact: false })).toBeVisible();
+  await expect(page.getByText("confirmar el cambio", { exact: false })).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await page.unroute(saves);
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByText("No se ha podido guardar", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("confirmar el cambio", { exact: false })).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-busy", "false");
+});
+
+test("when the answer to a saved permission gets lost, the switch shows what's in force and the message says so", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/app/settings");
+  await page.getByTestId("agent-savings").locator("summary").click();
+  const toggle = page.getByTestId("perm-savings-propose_actions");
+  await page.route(
+    (url) => url.pathname === "/app/settings",
+    async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await route.fetch(); // Saved on the server…
+      await route.abort(); // …but the phone never hears about it.
+    },
+  );
+  await toggle.click();
+  await expect(page.getByText("Aquí ves lo que está guardado", { exact: false })).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
 });

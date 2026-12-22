@@ -17,8 +17,9 @@ export function planSummary(view: PlanView, m: Messages, locale: Locale): string
   ];
   if (view.news.length) {
     // The latest ones: after a long pause there can be many, and the plan has them all.
+    const byDay = [...view.news].sort((a, b) => String(a.result?.on ?? "").localeCompare(String(b.result?.on ?? "")));
     const older = view.news.length - NEWS;
-    parts.push([t.news, ...view.news.slice(-NEWS).map(found), ...(older > 0 ? [`• ${older === 1 ? t.newsMoreOne : fmt(t.newsMore, { count: older })}`] : [])].join("\n"));
+    parts.push([t.news, ...byDay.slice(-NEWS).map(found), ...(older > 0 ? [`• ${older === 1 ? t.newsMoreOne : fmt(t.newsMore, { count: older })}`] : [])].join("\n"));
   }
   if (view.waiting.length) parts.push([t.waiting, ...view.waiting.map(found)].join("\n"));
 

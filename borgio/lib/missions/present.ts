@@ -3,7 +3,7 @@
  * Pure: used by server components and client components alike.
  */
 import { arr, num, optNum, str } from "@/lib/agents/missions/shared";
-import type { Evidence, JsonObject, StepRecord } from "@/lib/agents/types";
+import type { Evidence, JsonObject, MissionStatus, StepRecord } from "@/lib/agents/types";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
 import { formatDate, formatEUR, formatPercent } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/types";
@@ -52,6 +52,24 @@ export function evidenceLine(e: Evidence, m: Messages, locale: Locale): string {
 
 const verdictLabel = (v: string | null, m: Messages) =>
   v === "ready" ? m.mortgage.verdictReady : v === "stretch" ? m.mortgage.verdictStretch : m.mortgage.verdictNotYet;
+
+/** What a mission is really waiting for: the user, a permission, the pause switch, or the agents. Null once it's finished. */
+export function missionNote(status: MissionStatus, paused: boolean, m: Messages): string | null {
+  const t = m.missionUi;
+  switch (status) {
+    case "completed":
+      return null;
+    case "failed":
+    case "cancelled":
+      return t.failedNotice;
+    case "waiting_approval":
+      return t.proposalReady;
+    case "blocked":
+      return paused ? t.pausedNotice : t.blockedNotice;
+    default:
+      return paused ? t.pausedNotice : t.working;
+  }
+}
 
 /** One line describing what a finished step found. */
 export function stepSummary(step: StepRecord, m: Messages, locale: Locale): string | null {

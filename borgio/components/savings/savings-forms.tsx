@@ -8,12 +8,11 @@ import { fmt } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
 import { formatEUR } from "@/lib/i18n/format";
 import { parseEuroInput } from "@/lib/i18n/parse";
+import { COST_CATEGORIES, USUAL_BILLS, type CostCategory, type UsualBill } from "@/lib/savings/usual-bills";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-const CATEGORIES = ["streaming", "music", "software", "gym", "telecom", "utilities", "insurance", "transport", "delivery", "shopping", "loan", "other"] as const;
 
 function useAction() {
   const router = useRouter();
@@ -119,22 +118,19 @@ export function DeleteCostButton({ id, name }: { id: string; name: string }) {
   );
 }
 
-type Preset = { category: (typeof CATEGORIES)[number]; essential?: boolean };
-/** The usual bills, to start from. Name and type come filled in; the amount never does. */
-const USUAL: Preset[] = [{ category: "telecom" }, { category: "utilities", essential: true }, { category: "streaming" }, { category: "music" }, { category: "gym" }, { category: "insurance" }, { category: "transport" }];
-
-export function QuickAddCosts() {
+/** One button per usual bill not on the list yet. Name and type come filled in; the amount never does. */
+export function QuickAddCosts({ have = [], withOther }: { have?: string[]; withOther?: boolean }) {
   return (
     <div className="flex flex-wrap gap-2" data-testid="quick-costs">
-      {USUAL.map((preset) => (
+      {USUAL_BILLS.filter((b) => !have.includes(b.category)).map((preset) => (
         <AddCostDialog key={preset.category} preset={preset} />
       ))}
-      <AddCostDialog />
+      {withOther && <AddCostDialog />}
     </div>
   );
 }
 
-export function AddCostDialog({ preset }: { preset?: Preset }) {
+export function AddCostDialog({ preset }: { preset?: UsualBill }) {
   const { m } = useI18n();
   const [open, setOpen] = useState(false);
   const { pending, error, run, setError } = useAction();
@@ -161,7 +157,7 @@ export function AddCostDialog({ preset }: { preset?: Preset }) {
               () =>
                 addRecurringCost({
                   name: String(f.get("name") ?? ""),
-                  category: String(f.get("category")) as (typeof CATEGORIES)[number],
+                  category: String(f.get("category")) as CostCategory,
                   amountCents: amount,
                   frequency: f.get("frequency") === "yearly" ? "yearly" : "monthly",
                   essential: f.get("essential") === "on",
@@ -190,7 +186,7 @@ export function AddCostDialog({ preset }: { preset?: Preset }) {
           <div className="grid gap-1.5">
             <Label htmlFor="cost-category">{m.savings.costCategory}</Label>
             <select id="cost-category" name="category" defaultValue={preset?.category ?? "other"} className="h-10 rounded-md border border-input bg-card px-3 text-base md:text-sm">
-              {CATEGORIES.map((c) => (
+              {COST_CATEGORIES.map((c) => (
                 <option key={c} value={c}>{m.costCategories[c]}</option>
               ))}
             </select>

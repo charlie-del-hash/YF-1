@@ -1,43 +1,51 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { setAppInterest } from "@/features/savings/actions";
 import { fmt } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
 import { Switch } from "@/components/ui/switch";
 
+/** Says "interested" in full next to the switch: a green one on its own would look like a connection. */
 export function AppInterestSwitch({ appKey, initial, name }: { appKey: string; initial: boolean; name: string }) {
   const { m } = useI18n();
-  const [on, setOn] = useState(initial);
+  const router = useRouter();
+  const [on, show] = useOptimistic(initial);
   const [error, setError] = useState(false);
-  const [, start] = useTransition();
+  const [saving, start] = useTransition();
   const id = `interest-${appKey}`;
   return (
     <>
       <div className="flex min-h-9 items-center justify-between gap-3">
-        <label htmlFor={id} className="font-medium">
-          {name}
-        </label>
-      <Switch
-        id={id}
-        aria-label={fmt(m.connectedApps.interested, { name })}
-        checked={on}
-        onCheckedChange={(next) => {
-          setOn(next);
-          setError(false);
-          start(async () => {
-            const r = await setAppInterest({ appKey, interested: next }).catch(() => ({ ok: false }));
-            if (!r.ok) {
-              setOn(!next);
-              setError(true);
-            }
-          });
-        }}
-      />
+        <p className="font-medium">{name}</p>
+        <div className="flex shrink-0 items-center gap-2">
+          <label htmlFor={id} className="text-sm text-muted-foreground">
+            {m.connectedApps.interested}
+          </label>
+          <Switch
+            id={id}
+            aria-label={fmt(m.connectedApps.interestedIn, { name })}
+            aria-busy={saving}
+            checked={on}
+            onCheckedChange={(next) => {
+              if (saving) return;
+              setError(false);
+              start(async () => {
+                show(next);
+                const r = await setAppInterest({ appKey, interested: next }).catch(() => ({ ok: false }));
+                start(() => {
+                  if (!r.ok) setError(true);
+                  router.refresh();
+                });
+              });
+            }}
+          />
+        </div>
       </div>
       {error && (
         <p role="alert" className="text-sm text-destructive">
-          {m.connectedApps.saveError}
+          {m.common.saveUnsure}
         </p>
       )}
     </>

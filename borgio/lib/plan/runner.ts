@@ -51,6 +51,9 @@ export async function runPlanTasks(deps: EngineDeps, userId: string): Promise<Pl
   // One from before the plan counts too while it's open: two proposals for the same bills would add up twice.
   const cutsStarted = missions.some((m) => m.kind === "cut_spending" && (m.status !== "completed" || todayMadrid(new Date(m.createdAt)) >= plan.startedOn));
 
+  const last = AGENT_TASKS.finalCheck!;
+  const finalCheckDue = due.some((t) => planKey(t.titleKey) === "finalCheck") && isAllowed(data.permissions, last.agent, last.capability);
+
   for (const [i, task] of due.entries()) {
     const def = AGENT_TASKS[planKey(task.titleKey)];
     if (!def) continue;
@@ -59,8 +62,8 @@ export async function runPlanTasks(deps: EngineDeps, userId: string): Promise<Pl
     else if (!isAllowed(data.permissions, def.agent, def.capability)) outcome = waiting("permission", { capability: def.capability });
     else outcome = def.run(task.params, { data, plan: plan.result, today, cutsStarted, assumptions: deps.assumptions });
 
-    // The final check asks for the same figure, so it's the one to ask.
-    if (outcome.result.need === "savings" && planKey(task.titleKey) !== "finalCheck" && due.some((t) => planKey(t.titleKey) === "finalCheck")) outcome = superseded;
+    // The final check asks for the same figure, so it's the one to ask, as long as it's allowed to run.
+    if (outcome.result.need === "savings" && planKey(task.titleKey) !== "finalCheck" && finalCheckDue) outcome = superseded;
 
     // Still waiting for the same thing: nothing to write, and nothing to say again.
     if (outcome.status === "waiting" && task.status === "waiting" && sameResult(outcome.result, task.params.result)) continue;
