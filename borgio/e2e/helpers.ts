@@ -69,7 +69,6 @@ export async function startDemo(page: Page) {
   await expect(page.getByTestId("demo-banner")).toBeVisible();
 }
 
-/** Completes onboarding with the required answers and skips the rest. */
 /** One onboarding question at a time. Each step waits until its answer is on screen. */
 export function onboardingSteps(page: Page) {
   const input = page.getByTestId("onboarding-input");
@@ -91,6 +90,7 @@ export function onboardingSteps(page: Page) {
   };
 }
 
+/** Completes onboarding with the required answers and skips the rest. */
 export async function completeOnboarding(page: Page, answers: { name: string; income: string; essential: string; savings: string; debts: string; stopAtReview?: boolean }) {
   const { input, send, skip, choose } = onboardingSteps(page);
   await page.waitForURL("**/onboarding");

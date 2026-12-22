@@ -21,8 +21,8 @@ test("a new user onboards, sees a Passport score, uploads and verifies a documen
   await page.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
   await expect(missing.locator("[data-field='personal.age']")).toHaveCount(0);
   await expect(page.getByTestId("value-personal.age")).toHaveText("34");
-  // Its row moved to its section, and the focus went with it.
-  await expect(page.getByTestId("edit-personal.age")).toBeFocused();
+  // Its row moved to its section. The focus goes on to the next thing missing, without jumping down the page.
+  await expect(missing.getByRole("button").first()).toBeFocused();
   await page.getByText("Seguros (3)").click();
   await expect(page.locator("[data-field='insurance.life']")).toBeVisible();
 

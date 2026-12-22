@@ -55,6 +55,7 @@ export function MissionCard({
   compact = false,
   brief = false,
   showApproval = !brief,
+  planRunning = false,
   via = "mission_control",
 }: {
   mission: MissionWithSteps;
@@ -66,6 +67,8 @@ export function MissionCard({
   brief?: boolean;
   /** Off wherever the same approval already appears next to the card. */
   showApproval?: boolean;
+  /** This mission's 90-day plan is the current one and still running. */
+  planRunning?: boolean;
   via?: "mission_control" | "chat";
 }) {
   const firstOpen = mission.steps.find((s) => s.status === "pending");
@@ -73,7 +76,9 @@ export function MissionCard({
   const pending = mission.approvals.find((a) => a.status === "pending");
   const started = mission.steps.filter((s) => s.status !== "pending" || (isRunning && firstOpen?.id === s.id));
   const steps = brief ? started.slice(-2) : compact ? started : mission.steps;
-  const statusLabel = paused && mission.status === "running" ? m.missionStatus.paused : lookup(m, `missionStatus.${mission.status}`);
+  // The mission that prepared an approved plan is over, but the plan has just begun.
+  const planApproved = mission.kind === "mortgage_ready_90" && mission.status === "completed" && mission.result?.activated === true;
+  const statusLabel = planApproved ? (planRunning ? m.planView.badge : m.planView.badgeApproved) : paused && mission.status === "running" ? m.missionStatus.paused : lookup(m, `missionStatus.${mission.status}`);
 
   return (
     <article className="rounded-xl border bg-card p-4 shadow-sm" data-testid="mission-card" data-mission-status={mission.status}>

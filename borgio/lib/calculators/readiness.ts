@@ -171,14 +171,14 @@ export function ninetyDayPlan(r: Readiness, opts: { cutsMonthlyCents?: number } 
   const cuts = Math.max(0, opts.cutsMonthlyCents ?? 0);
   const capacity = Math.max(0, r.monthlySurplusCents) + cuts;
 
-  add(1, { key: "confirmPassport", owner: "you" });
+  add(1, { key: "confirmPassport", owner: "you", agent: "passport" });
   const data = gap("data");
-  if (data?.fields?.length) add(1, { key: "completeData", params: { count: data.fields.length }, owner: "you" });
-  for (const d of r.missingDocs) add(1, { key: "uploadDoc", params: { doc: d }, owner: "you" });
+  if (data?.fields?.length) add(1, { key: "completeData", params: { count: data.fields.length }, owner: "you", agent: "passport" });
+  for (const d of r.missingDocs) add(1, { key: "uploadDoc", params: { doc: d }, owner: "you", agent: "documents" });
   if (r.missingDocs.length > 0) add(1, { key: "trackDocs", owner: "agent", agent: "documents" });
 
-  add(2, { key: "requestCirbe", owner: "you" });
-  if (gap("credit")) add(2, { key: "fixCredit", owner: "you" });
+  add(2, { key: "requestCirbe", owner: "you", agent: "mortgage" });
+  if (gap("credit")) add(2, { key: "fixCredit", owner: "you", agent: "mortgage" });
 
   let monthlyNeeded = 0;
   let closable = true;
@@ -188,12 +188,12 @@ export function ninetyDayPlan(r: Readiness, opts: { cutsMonthlyCents?: number } 
     monthlyNeeded = roundUpTo(Math.ceil(deposit.amountCents / 3), 1000);
     closable = capacity * 3 >= deposit.amountCents;
     projectedGap = Math.max(0, deposit.amountCents - capacity * 3);
-    add(2, { key: "automateSaving", params: { amount: monthlyNeeded }, owner: "you" });
+    add(2, { key: "automateSaving", params: { amount: monthlyNeeded }, owner: "you", agent: "savings" });
     if (Math.max(0, r.monthlySurplusCents) < monthlyNeeded && cuts === 0) {
       add(2, { key: "runCutSpending", params: { amount: roundUpTo(monthlyNeeded - Math.max(0, r.monthlySurplusCents), 5000) }, owner: "agent", agent: "savings" });
     }
     if (!closable && r.affordability) {
-      add(3, { key: "considerLowerPrice", params: { price: r.affordability.maxPriceCents }, owner: "you" });
+      add(3, { key: "considerLowerPrice", params: { price: r.affordability.maxPriceCents }, owner: "you", agent: "mortgage" });
     }
     add(4, { key: "checkSavings", params: { amount: monthlyNeeded }, owner: "agent", agent: "savings" });
     add(8, { key: "checkSavings", params: { amount: monthlyNeeded * 2 }, owner: "agent", agent: "savings" });
@@ -201,15 +201,15 @@ export function ninetyDayPlan(r: Readiness, opts: { cutsMonthlyCents?: number } 
   }
 
   const dti = gap("dti");
-  if (dti && r.affordability) add(3, { key: "reduceDti", params: { price: r.affordability.maxPriceByIncomeCents }, owner: "you" });
+  if (dti && r.affordability) add(3, { key: "reduceDti", params: { price: r.affordability.maxPriceByIncomeCents }, owner: "you", agent: "mortgage" });
   if (gap("stress")) add(5, { key: "compareRates", owner: "agent", agent: "mortgage" });
   const tenure = gap("tenure");
-  if (tenure?.months) add(3, { key: "tenureWait", params: { months: tenure.months }, owner: "you" });
-  if (gap("employment")) add(3, { key: "employmentEvidence", owner: "you" });
+  if (tenure?.months) add(3, { key: "tenureWait", params: { months: tenure.months }, owner: "you", agent: "mortgage" });
+  if (gap("employment")) add(3, { key: "employmentEvidence", owner: "you", agent: "documents" });
 
   add(6, { key: "reviewInsurance", owner: "agent", agent: "insurance" });
   add(9, { key: "prepareSummary", owner: "agent", agent: "passport" });
-  add(10, { key: "shareWithBroker", owner: "you" });
+  add(10, { key: "shareWithBroker", owner: "you", agent: "passport" });
   add(13, { key: "finalCheck", owner: "agent", agent: "mortgage" });
 
   return {

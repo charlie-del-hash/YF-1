@@ -5,6 +5,7 @@
 import type { MissionKind } from "./agents/types";
 import { ASSESSMENT_FIELDS, requiredDocuments } from "./calculators/readiness";
 import { stringField, type DocType, type PassportFieldKey, type PassportFields } from "./passport/fields";
+import type { PlanItem } from "./plan/state";
 
 export type NextStep =
   | { kind: "approve"; count: number }
@@ -13,6 +14,7 @@ export type NextStep =
   | { kind: "complete_data"; fields: PassportFieldKey[] }
   | { kind: "wait"; mission: MissionKind; missionId: string }
   | { kind: "start_plan" }
+  | { kind: "plan_task"; task: PlanItem; more: number }
   | { kind: "upload_document"; doc: DocType; missing: number }
   | { kind: "todos"; count: number }
   | { kind: "add_costs" }
@@ -36,6 +38,8 @@ export type NextStepInput = {
   hasSpendingData: boolean;
   /** The latest 90-day plan: none yet, approved, or turned down. */
   plan: "none" | "active" | "declined";
+  /** The user's own plan tasks for now, late ones first. */
+  planTasks: PlanItem[];
   /** Whether a "cut spending" mission has already finished. */
   cutsReviewed: boolean;
 };
@@ -66,6 +70,9 @@ function unpausedStep(i: NextStepInput): NextStep {
 
   const wantsHome = stringField(i.passport, "goals.home_intent") !== "none";
   if (wantsHome && i.plan === "none") return { kind: "start_plan" };
+
+  const [task] = i.planTasks;
+  if (task) return { kind: "plan_task", task, more: i.planTasks.length - 1 };
 
   if (wantsHome && i.canUpload) {
     const docs = requiredDocuments(stringField(i.passport, "employment.status")).filter((d) => !i.documentTypes.includes(d));

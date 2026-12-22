@@ -15,8 +15,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { latestOutcomes, listAudit, listMissions, listTodos, pendingApprovals } from "@/features/missions/queries";
 import { valueMetrics } from "@/features/missions/value";
 import { getDocuments, getPassport } from "@/features/passport/queries";
+import { currentPlan } from "@/features/plan/queries";
 import { getRecurringCosts } from "@/features/savings/queries";
 import { MissionResult } from "@/components/missions/mission-result";
+import { Progress } from "@/components/ui/progress";
+import { PLAN_WEEKS, planPercent } from "@/lib/plan/state";
 import { requireOnboardedViewer } from "@/lib/auth";
 import { fmt, lookup } from "@/lib/i18n";
 import { formatDate, formatEUR, formatNumber } from "@/lib/i18n/format";
@@ -49,7 +52,7 @@ function Stat({ label, value, hint, testId }: { label: string; value: string; hi
  */
 export default async function MissionControlPage() {
   const viewer = await requireOnboardedViewer("/app");
-  const [{ m, locale }, passport, documents, active, recent, approvals, tasks, audit, outcomes, costs] = await Promise.all([
+  const [{ m, locale }, passport, documents, active, recent, approvals, tasks, audit, outcomes, costs, plan] = await Promise.all([
     getI18n(),
     getPassport(viewer.id),
     getDocuments(),
@@ -60,8 +63,10 @@ export default async function MissionControlPage() {
     listAudit({ limit: 5 }),
     latestOutcomes(),
     getRecurringCosts(),
+    currentPlan(),
   ]);
   const value = await valueMetrics(passport);
+  const runningPlan = plan && !plan.view.finished ? plan.view : null;
   const mc = m.missionControl;
   const missionById = new Map(active.map((x) => [x.id, x]));
   const inStatus = (status: string) => active.filter((x) => x.status === status).map((x) => ({ id: x.id, kind: x.kind }));
@@ -77,7 +82,10 @@ export default async function MissionControlPage() {
     blocked: inStatus("blocked"),
     openTodos,
     hasSpendingData: costs.length > 0 || (numberField(passport, "expenses.discretionary_monthly") ?? 0) > 0,
+    planTasks: runningPlan?.mine ?? [],
     ...outcomes,
+    // After 13 weeks it's time to check again.
+    ...(plan?.view.finished && { plan: "none" as const }),
   });
   const targetPrice = numberField(passport, "goals.target_home_price");
   const others = [
@@ -88,7 +96,8 @@ export default async function MissionControlPage() {
     { kind: "document_collection", label: mc.startDocuments },
   ] as const;
   const proposed = step.kind === "start_plan" ? "mortgage_ready_90" : step.kind === "cut_spending" ? "cut_spending" : null;
-  const busyKinds = new Set<string>(active.map((x) => x.kind));
+  // A running plan is followed, not started again.
+  const busyKinds = new Set<string>([...active.map((x) => x.kind), ...(runningPlan ? ["mortgage_ready_90"] : [])]);
   const hasValue = value.foundMonthlyCents > 0 || value.missionsCompleted > 0;
 
   return (
@@ -150,6 +159,17 @@ export default async function MissionControlPage() {
             <MessageCircle aria-hidden className="size-5 text-primary" />
             {mc.askPlaceholder}
           </Link>
+
+          {runningPlan && (
+            <Link href="/app/mortgage" className="block space-y-2 rounded-xl border bg-card p-4 shadow-sm hover:border-primary/40" data-testid="plan-status">
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold">{m.mortgage.planTitle}</span>
+                <span className="text-sm text-muted-foreground">{fmt(m.planView.weekShort, { n: runningPlan.week, total: PLAN_WEEKS })}</span>
+              </span>
+              <Progress value={planPercent(runningPlan)} aria-hidden />
+              <span className="block text-sm text-muted-foreground">{fmt(m.planView.progress, { done: runningPlan.done, total: runningPlan.total })}</span>
+            </Link>
+          )}
 
           {active.length > 0 && (
             <section aria-labelledby="missions-title" className="space-y-2">

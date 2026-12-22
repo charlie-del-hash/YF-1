@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { ResumeButton } from "@/components/mission-control/resume-button";
+import { PlanTaskLink } from "@/components/plan/plan-task-link";
+import { TaskDoneButton } from "@/components/plan/task-done-button";
 import { StartMissionButton } from "@/components/missions/start-mission-button";
 import { Button } from "@/components/ui/button";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
 import { formatEUR } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/types";
 import type { NextStep } from "@/lib/next-step";
+import { planTaskHref, planTaskText } from "@/lib/plan/text";
 
 type Shown = Exclude<NextStep, { kind: "approve" }>;
 
@@ -63,6 +66,29 @@ export function NextStepCard({ step, targetPriceCents, m, locale }: { step: Show
           body: t.planBody,
           action: <StartMissionButton kind="mortgage_ready_90" label={t.planCta} goTo />,
         };
+      case "plan_task": {
+        const href = planTaskHref(step.task.key);
+        const text = planTaskText(step.task.key, step.task.params, m, locale);
+        return {
+          title: text,
+          body: step.task.state === "late" ? fmt(m.planView.late, { n: step.task.week }) : fmt(t.taskBody, { n: step.task.week }),
+          action: (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {href && (
+                <Button asChild>
+                  <PlanTaskLink href={href} label={lookup(m, `planView.go.${step.task.key}`)} m={m} />
+                </Button>
+              )}
+              {step.task.tickable && <TaskDoneButton id={step.task.id} variant={href ? "outline" : "default"} />}
+              {step.more > 0 && (
+                <Link href="/app/mortgage" className="py-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
+                  {step.more === 1 ? t.taskMoreOne : fmt(t.taskMore, { count: step.more })}
+                </Link>
+              )}
+            </div>
+          ),
+        };
+      }
       case "upload_document":
         return {
           title: fmt(t.docTitle, { doc: lookup(m, `docTypes.${step.doc}`) }),

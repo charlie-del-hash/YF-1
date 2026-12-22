@@ -5,17 +5,7 @@ import type { JsonObject, MissionKind } from "@/lib/agents/types";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
 import { formatEUR, formatPercent } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/types";
-
-export function planTaskText(task: JsonObject, m: Messages, locale: Locale): string {
-  const params = (task.params as JsonObject | undefined) ?? {};
-  const vars: Record<string, string | number> = {};
-  for (const [k, v] of Object.entries(params)) {
-    if (k === "amount" || k === "price") vars[k] = formatEUR(Number(v), locale);
-    else if (k === "doc") vars[k] = lookup(m, `docTypes.${String(v)}`);
-    else vars[k] = typeof v === "number" ? v : String(v);
-  }
-  return fmt(lookup(m, `plan.${str(task, "key")}`), vars);
-}
+import { planTaskText } from "@/lib/plan/text";
 
 export function PlanWeeks({ plan, m, locale }: { plan: JsonObject; m: Messages; locale: Locale }) {
   return (
@@ -33,7 +23,7 @@ export function PlanWeeks({ plan, m, locale }: { plan: JsonObject; m: Messages; 
                     <Badge variant={str(task, "owner") === "you" ? "outline" : "secondary"} className="mt-0.5">
                       {str(task, "owner") === "you" ? m.plan.owner_you : m.plan.owner_agent}
                     </Badge>
-                    <span>{planTaskText(task, m, locale)}</span>
+                    <span>{planTaskText(str(task, "key") ?? "", (task.params as JsonObject | undefined) ?? {}, m, locale)}</span>
                   </li>
                 );
               })}

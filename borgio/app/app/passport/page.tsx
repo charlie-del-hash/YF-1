@@ -49,6 +49,88 @@ export default async function PassportPage() {
     </li>
   );
 
+  const documentsCard = (
+    <Card id="documentos" key="documents" className="scroll-mt-20 gap-2 lg:col-start-2 lg:row-start-1 lg:row-end-3">
+      <CardHeader>
+        <CardTitle>{missingDocs.length === 0 ? m.passport.docsTitle : missingDocs.length === 1 ? m.passport.docsTitleMissingOne : fmt(m.passport.docsTitleMissing, { count: missingDocs.length })}</CardTitle>
+        <CardDescription>{m.passport.docsSubtitle}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DocumentsPanel userId={viewer.id} required={required} documents={documents} canUpload={!viewer.isAnonymous} />
+      </CardContent>
+    </Card>
+  );
+
+  const dataCards = (
+    <div key="data" className={cn("space-y-4 lg:col-start-1 lg:row-end-4", missing.length > 0 ? "lg:row-start-2" : "lg:row-start-1")}>
+      {started.map((section) => (
+        <Card key={section} className="gap-1" data-testid={`section-${section}`}>
+          <CardHeader>
+            <CardTitle>{lookup(m, `sections.${section}`)}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y">
+              {filled(section).map((key) => {
+                const rec = fields[key]!;
+                const def = PASSPORT_FIELDS[key];
+                const display = formatFieldValue(key, rec.value, m, locale);
+                const verifier = "verifiedBy" in def ? def.verifiedBy : undefined;
+                const doc = verifier ? documents.find((d) => d.docType === verifier) : undefined;
+                const unverified = rec.confidence === "self_reported" && verifier !== undefined;
+                return (
+                  <li key={key} className="space-y-1 py-2.5" data-field={key}>
+                    <div className="flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm text-muted-foreground">{lookup(m, `fields.${key}`)}</p>
+                        <p className="font-medium tabular-nums" data-testid={`value-${key}`}>
+                          {display}
+                        </p>
+                      </div>
+                      <FieldEditor field={key} current={rec.value} display={display} />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                      <ProvenanceBadge confidence={rec.confidence} label={lookup(m, `confidence.${rec.confidence}`)} />
+                      <span>{lookup(m, `sources.${rec.source}`)}</span>
+                      <span aria-hidden>·</span>
+                      <time dateTime={rec.as_of}>{formatDate(rec.as_of, locale)}</time>
+                    </div>
+                    {unverified &&
+                      (doc ? (
+                        <VerifyWithDocument field={key} documentId={doc.id} docLabel={lookup(m, `docTypes.${doc.docType}`)} fileName={doc.fileName} display={display} />
+                      ) : (
+                        !viewer.isAnonymous &&
+                        required.includes(verifier) && (
+                          <a href="#documentos" className="inline-block text-xs text-primary underline-offset-4 hover:underline">
+                            {fmt(m.passport.canVerify, { doc: lookup(m, `docTypes.${verifier}`) })}
+                          </a>
+                        )
+                      ))}
+                  </li>
+                );
+              })}
+            </ul>
+            {empty(section).length > 0 && <AddMore label={fmt(m.passport.addMore, { count: empty(section).length })}>{empty(section).map(addRow)}</AddMore>}
+          </CardContent>
+        </Card>
+      ))}
+      {untouched.length > 0 && (
+        <Card className="gap-1" data-testid="passport-optional">
+          <CardHeader>
+            <CardTitle>{m.passport.optionalTitle}</CardTitle>
+            <CardDescription>{m.passport.optionalBody}</CardDescription>
+          </CardHeader>
+          <CardContent className="divide-y">
+            {untouched.map((section) => (
+              <AddMore key={section} label={`${lookup(m, `sections.${section}`)} (${empty(section).length})`}>
+                {empty(section).map(addRow)}
+              </AddMore>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+
   return (
     <PageContainer>
       <PageHeader title={m.passport.title} description={m.passport.subtitle} />
@@ -62,11 +144,10 @@ export default async function PassportPage() {
         </p>
       </div>
 
-      {/* On a phone: what's missing, documents, data, summary. On a wide screen, documents and summary sit beside the data. */}
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start">
-        <div className="contents lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:block lg:space-y-6">
+      {/* Written in reading order for a phone. On a wide screen, documents and summary sit beside the data. */}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start">
         {missing.length > 0 && (
-          <Card className="order-1 gap-2 border-primary/30 bg-accent" data-testid="passport-missing">
+          <Card className="gap-2 lg:col-start-1 lg:row-start-1 border-primary/30 bg-accent" data-testid="passport-missing">
             <CardHeader>
               <CardTitle>{m.passport.missingTitle}</CardTitle>
               <CardDescription>{m.passport.missingBody}</CardDescription>
@@ -76,87 +157,9 @@ export default async function PassportPage() {
             </CardContent>
           </Card>
         )}
-
-        <div className="order-3 space-y-4">
-          {started.map((section) => (
-            <Card key={section} className="gap-1" data-testid={`section-${section}`}>
-              <CardHeader>
-                <CardTitle>{lookup(m, `sections.${section}`)}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="divide-y">
-                  {filled(section).map((key) => {
-                    const rec = fields[key]!;
-                    const def = PASSPORT_FIELDS[key];
-                    const display = formatFieldValue(key, rec.value, m, locale);
-                    const verifier = "verifiedBy" in def ? def.verifiedBy : undefined;
-                    const doc = verifier ? documents.find((d) => d.docType === verifier) : undefined;
-                    const unverified = rec.confidence === "self_reported" && verifier !== undefined;
-                    return (
-                      <li key={key} className="space-y-1 py-2.5" data-field={key}>
-                        <div className="flex items-center gap-3">
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm text-muted-foreground">{lookup(m, `fields.${key}`)}</p>
-                            <p className="font-medium tabular-nums" data-testid={`value-${key}`}>
-                              {display}
-                            </p>
-                          </div>
-                          <FieldEditor field={key} current={rec.value} display={display} />
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                          <ProvenanceBadge confidence={rec.confidence} label={lookup(m, `confidence.${rec.confidence}`)} />
-                          <span>{lookup(m, `sources.${rec.source}`)}</span>
-                          <span aria-hidden>·</span>
-                          <time dateTime={rec.as_of}>{formatDate(rec.as_of, locale)}</time>
-                        </div>
-                        {unverified &&
-                          (doc ? (
-                            <VerifyWithDocument field={key} documentId={doc.id} docLabel={lookup(m, `docTypes.${doc.docType}`)} fileName={doc.fileName} display={display} />
-                          ) : (
-                            !viewer.isAnonymous &&
-                            required.includes(verifier) && (
-                              <a href="#documentos" className="inline-block text-xs text-primary underline-offset-4 hover:underline">
-                                {fmt(m.passport.canVerify, { doc: lookup(m, `docTypes.${verifier}`) })}
-                              </a>
-                            )
-                          ))}
-                      </li>
-                    );
-                  })}
-                </ul>
-                {empty(section).length > 0 && <AddMore label={fmt(m.passport.addMore, { count: empty(section).length })}>{empty(section).map(addRow)}</AddMore>}
-              </CardContent>
-            </Card>
-          ))}
-          {untouched.length > 0 && (
-            <Card className="gap-1" data-testid="passport-optional">
-              <CardHeader>
-                <CardTitle>{m.passport.optionalTitle}</CardTitle>
-                <CardDescription>{m.passport.optionalBody}</CardDescription>
-              </CardHeader>
-              <CardContent className="divide-y">
-                {untouched.map((section) => (
-                  <AddMore key={section} label={`${lookup(m, `sections.${section}`)} (${empty(section).length})`}>
-                    {empty(section).map(addRow)}
-                  </AddMore>
-                ))}
-              </CardContent>
-            </Card>
-          )}
-        </div>
-        </div>
-
-        <Card id="documentos" className={cn("scroll-mt-20 gap-2 lg:col-start-2 lg:row-start-1", viewer.isAnonymous ? "order-4" : "order-2")}>
-          <CardHeader>
-            <CardTitle>{missingDocs.length === 0 ? m.passport.docsTitle : missingDocs.length === 1 ? m.passport.docsTitleMissingOne : fmt(m.passport.docsTitleMissing, { count: missingDocs.length })}</CardTitle>
-            <CardDescription>{m.passport.docsSubtitle}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <DocumentsPanel userId={viewer.id} required={required} documents={documents} canUpload={!viewer.isAnonymous} />
-          </CardContent>
-        </Card>
-
-        <Card className="order-5 lg:col-start-2 lg:row-start-2">
+        {/* Demo visitors can't upload, so their data comes first. */}
+        {viewer.isAnonymous ? [dataCards, documentsCard] : [documentsCard, dataCards]}
+        <Card className="lg:col-start-2 lg:row-start-3">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <FileDown aria-hidden className="size-4 text-primary" />

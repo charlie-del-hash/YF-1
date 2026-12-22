@@ -7,7 +7,8 @@ import { purchaseCash } from "../../calculators/mortgage";
 import { mortgageReadiness, ninetyDayPlan, requiredDocuments, type Readiness } from "../../calculators/readiness";
 import { findSpendingCuts } from "../../calculators/savings";
 import { numberField, stringField } from "../../passport/fields";
-import type { Evidence, JsonObject, MissionDef, StepContext, StepDef, StepOutcome } from "../types";
+import { todayMadrid } from "../../i18n/format";
+import type { AgentId, Evidence, JsonObject, MissionDef, StepContext, StepDef, StepOutcome } from "../types";
 import { arr, asJson, emergencyReserve, gatherFinancials, needsData, num, optNum, str } from "./shared";
 
 const gatherStep: StepDef = {
@@ -314,18 +315,27 @@ export const mortgageReady90: MissionDef = {
       capability: null,
       run: (ctx): StepOutcome => {
         if (str(ctx.outputs.activate, "decision") !== "approved") return { output: { activated: false } };
+        // Everyone's tasks, the user's included: the plan view follows them all (D39).
         const tasks = arr(ctx.outputs.plan, "weeks").flatMap((w) => {
           const week = w as JsonObject;
           return arr(week, "tasks")
             .map((t) => t as JsonObject)
-            .filter((t) => str(t, "owner") === "agent")
             .map((t) => ({
-              agent: (str(t, "agent") ?? "mortgage") as "mortgage",
+              agent: (str(t, "agent") ?? "coordinator") as AgentId,
               titleKey: `plan.${str(t, "key")}`,
-              params: { ...((t.params as JsonObject | undefined) ?? {}), week: num(week, "week") },
+              params: { ...((t.params as JsonObject | undefined) ?? {}), week: num(week, "week"), owner: str(t, "owner") === "you" ? "you" : "agent" },
             }));
-        });
-        return { output: { activated: true, tasks: tasks.length }, effects: [{ type: "create_tasks", tasks }] };
+        }).map((t, order) => ({ ...t, params: { ...t.params, order } }));
+        return {
+          output: {
+            activated: true,
+            tasks: tasks.length,
+            startedOn: todayMadrid(ctx.now),
+            // What later savings checks compare against.
+            startingSavingsCents: num(ctx.outputs.gather, "liquidCents"),
+          },
+          effects: [{ type: "create_tasks", tasks }],
+        };
       },
     },
   ],
@@ -338,6 +348,8 @@ export const mortgageReady90: MissionDef = {
       ...ctx.outputs.capacity,
       plan: ctx.outputs.plan ?? null,
       activated: ctx.outputs.tasks?.activated === true,
+      startedOn: str(ctx.outputs.tasks, "startedOn"),
+      startingSavingsCents: optNum(ctx.outputs.tasks, "startingSavingsCents"),
       missingDocs: arr(ctx.outputs.docs, "missing"),
     });
   },
