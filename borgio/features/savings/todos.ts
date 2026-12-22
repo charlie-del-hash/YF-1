@@ -30,17 +30,22 @@ export async function closeBillTodos(userId: string, bill: CutBill & { essential
   if (error) return { ok: false };
   const mine = (data ?? []).map((t) => ({ id: t.id, params: (t.params ?? {}) as Todo["params"] })).filter((t) => isAboutBill(t.params, bill));
   if (mine.length === 0) return { ok: true };
-  const spendingWas = outcome.dropped ? null : await spendingNow(userId, bill.essential);
+  const kept = outcome.dropped ? {} : await spendingNow(userId, bill.essential);
   for (const [i, t] of mine.entries()) {
-    const params = { ...t.params, ...(outcome.dropped && { dropped: true }), ...(spendingWas !== null && { spendingWas }), ...(i === 0 && outcome.savedMonthlyCents !== undefined && { saved: outcome.savedMonthlyCents }) };
+    const params = { ...t.params, ...(outcome.dropped && { dropped: true }), ...kept, ...(i === 0 && outcome.savedMonthlyCents !== undefined && { saved: outcome.savedMonthlyCents }) };
     const { error: updErr } = await admin.from("agent_tasks").update({ status: "done", params }).eq("id", t.id).eq("user_id", userId);
     if (updErr) return { ok: false };
   }
   return { ok: true };
 }
 
-/** The Passport's essential or variable spending right now, or null if they haven't given it. */
-export async function spendingNow(userId: string, essential: boolean): Promise<number | null> {
-  const { data } = await createAdminClient().from("financial_passports").select("fields").eq("user_id", userId).maybeSingle();
-  return numberField(parsePassportFields(data?.fields ?? {}), spendingField(essential)) ?? null;
+/**
+ * The Passport's essential or variable spending right now, to keep in a to-do
+ * that's being closed: null if they haven't given it. Nothing is kept if it
+ * can't be read, since "no figure" would later pass for a change.
+ */
+export async function spendingNow(userId: string, essential: boolean): Promise<{ spendingWas?: number | null }> {
+  const { data, error } = await createAdminClient().from("financial_passports").select("fields").eq("user_id", userId).maybeSingle();
+  if (error) return {};
+  return { spendingWas: numberField(parsePassportFields(data?.fields ?? {}), spendingField(essential)) ?? null };
 }

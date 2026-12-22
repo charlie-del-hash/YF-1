@@ -96,8 +96,21 @@ test("a cut that's already in the spending figure isn't added again, even on the
   await page.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByTestId("value-expenses.discretionary_monthly")).toContainText("495");
 
-  // 2.650 − 1.490 − 495 − 180 = 485 € left, plus 77,88 € of cuts still to make. Not another 125 €.
+  // The same with a bill: it goes from 72 € to 45 €, and essential spending from 1.490 € to 1.463 €.
+  await page.goto("/app/savings");
+  const phone = page.locator('[data-cost="Fibra + móvil"]');
+  await phone.getByTestId("confirm-changed").click();
+  await page.getByLabel(/Precio nuevo/).fill("45");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(phone).toHaveAttribute("data-status", "active");
+  await page.goto("/app/passport");
+  await page.getByTestId("edit-expenses.essential_monthly").click();
+  await page.getByRole("dialog").getByRole("textbox").fill("1463");
+  await page.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByTestId("value-expenses.essential_monthly")).toContainText("1.463");
+
+  // 2.650 − 1.463 − 495 − 180 = 512 € left, plus 45,88 € of cuts still to make. Not another 125 € or 27 €.
   await page.goto("/app/savings");
   await page.getByTestId("start-emergency_fund").click();
-  await expect(page.getByTestId("mission-result")).toContainText(/562,88\s€/, { timeout: 30_000 });
+  await expect(page.getByTestId("mission-result")).toContainText(/557,88\s€/, { timeout: 30_000 });
 });

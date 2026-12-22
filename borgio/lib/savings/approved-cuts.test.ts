@@ -45,6 +45,11 @@ describe("approved cuts that aren't in the Passport's spending yet", () => {
     expect(total(done, passport({ variableOn: "2026-12-12", variable: 60_901 }))).toBe(0);
   });
 
+  it("notices a figure given for the first time after the cut was made", () => {
+    const done = [todo({ ...hbo, spendingWas: null }, { done: "2026-12-12T09:00" })];
+    expect(total(done, passport({ variableOn: "2026-12-12", variable: 60_901 }))).toBe(0);
+  });
+
   it("counts nothing on a spending figure they never gave: the surplus already takes it as 0 €", () => {
     expect(total([todo(hbo)], passport({ variable: null }))).toBe(0);
     expect(total([todo(phone)], passport({ variable: null }))).toBe(3_200);
@@ -100,6 +105,8 @@ describe("approved cuts that aren't in the Passport's spending yet", () => {
     const first = approve(search(false), "2026-12-19T10:00");
     // 125 + 32 + 24,90 + 10,99 + 9,99
     expect(approvedCuts({ todos: first, bills: costs, passport: lucia })).toEqual({ monthlyCents: 20_288, spendingCapped: true });
+    // If that limit is dropped, the next one is still 25% of what isn't a listed bill, cancelled or about to be.
+    expect(search(false).allCandidates.find((c) => c.kind === "cap_discretionary")!.monthlySavingCents).toBe(12_500);
     const second = approve(search(true), "2026-12-19T11:00");
     // Glovo Prime and Uber One, 5,99 each, and Amazon Prime, 49,90 a year. No second limit.
     expect(second.map((t) => t.params.amount)).toEqual([599, 599, 416]);

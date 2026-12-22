@@ -285,6 +285,10 @@ to-do each approved cut leaves:
 - There's one limit on variable spending at a time, and it isn't proposed again
   while it's running.
 - With no spending figure the surplus takes it as 0 €, so a cut adds nothing.
+- An old proposal is checked again when it's approved: only what can still be
+  cut becomes a to-do, for what it saves with today's bills and never for more
+  than was approved. To-dos are created before the bills are marked, with ids
+  that don't change, so a step that fails half-way loses and repeats nothing.
 
 One case is still counted twice, because nothing in the data tells it apart:
 lowering the spending figure first, and marking the cut as done afterwards or

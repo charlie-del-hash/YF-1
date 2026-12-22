@@ -405,6 +405,7 @@ export const en: Messages = {
     cuts: "I found {total} a month in {count} concrete cuts.",
     cutsShort: "I only found {total} a month of the {target} you were after.",
     cutsNone: "I found no clear cuts in your recurring costs.",
+    cutsOutdated: "But they're already on your to-do list, you've made them or your spending has changed, so I'm not creating new ones.",
     cutsApplied: "Done: each cut is now a to-do for you. I don't cancel anything.",
     emergency: "At {monthly} a month you reach {target} in {months} months.",
     emergencyAfterDeposit: "Deposit first (about {after} months); then at {monthly} a month you reach {target} in {months} more months.",

@@ -5,7 +5,6 @@ import "server-only";
  * user id the caller verified with requireViewer(). Never construct this with
  * an id that came from the request body.
  */
-import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EngineStore, MissionPatch, NewStep, PlanTaskRecord, StepPatch } from "@/lib/agents/store";
 import type {
@@ -35,6 +34,7 @@ import type { DocType } from "@/lib/passport/fields";
 import { parsePassportFields } from "@/lib/passport/schema";
 import { approvedCuts } from "@/lib/savings/approved-cuts";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { idFrom, taskId } from "./ids";
 import type { Database } from "@/lib/supabase/database.types";
 
 type Admin = SupabaseClient<Database>;
@@ -117,12 +117,6 @@ const toPlanTask = (r: { id: string; title_key: string; agent: string; status: s
   params: (r.params ?? {}) as JsonObject,
   updatedAt: r.updated_at,
 });
-
-/** The same key always gives the same id (a version 8 UUID). */
-function idFrom(key: string): string {
-  const h = createHash("sha256").update(key).digest("hex");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
 
 export class SupabaseEngineStore implements EngineStore {
   constructor(
@@ -307,7 +301,10 @@ export class SupabaseEngineStore implements EngineStore {
     maybe(
       await this.db
         .from("agent_tasks")
-        .insert(tasks.map((t) => ({ user_id: userId, agent: t.agent, mission_id: missionId, title_key: t.titleKey, params: t.params ?? {}, status: "queued" }))),
+        .upsert(
+          tasks.map((t, i) => ({ id: taskId(missionId, t, i), user_id: userId, agent: t.agent, mission_id: missionId, title_key: t.titleKey, params: t.params ?? {}, status: "queued" })),
+          { onConflict: "id", ignoreDuplicates: true },
+        ),
     );
   }
 
