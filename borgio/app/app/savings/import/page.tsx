@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: m.statementImport.title };
 }
 
-/** The file is read in the browser (D44): this page only sends down the bills already on the list and three figures to compare. */
+/** The file is read in the browser (D44): this page only sends down the bills already on the list and four figures to compare. */
 export default async function StatementImportPage() {
   const viewer = await requireOnboardedViewer("/app/savings/import");
   const [{ m }, costs, passport] = await Promise.all([getI18n(), getRecurringCosts(), getPassport(viewer.id)]);
@@ -32,7 +32,7 @@ export default async function StatementImportPage() {
         {m.savings.title}
       </Link>
       <PageHeader title={m.statementImport.title} description={m.statementImport.subtitle} />
-      <StatementImport known={known} current={current} sample={viewer.isDemo} />
+      <StatementImport known={known} current={current} debtsCents={numberField(passport, "debts.monthly_payments") ?? 0} sample={viewer.isDemo} />
     </PageContainer>
   );
 }

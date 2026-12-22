@@ -23,16 +23,19 @@ const TRANSFER = /\bTRANSF(ERENCIAS?|ER)?\b|\bTRANS\b|\bTRF\b|\bORDEN PERMANENTE
 /** The text the rules read. Santander adds "comisión 0,00" to every purchase: that isn't a fee. */
 export const ruleText = (m: Movement) => upper(m.description).replace(/\bCOMISION(ES)? 0( 0+)?\b/g, " ").replace(/\s+/g, " ").trim();
 
+export const withoutRefund = (text: string) => text.replace(new RegExp(REFUND, "g"), " ").replace(/\s+/g, " ").trim();
+
 export function kindOf(text: string, type: string): Kind {
   const all = `${type} ${text}`;
   if (/\bBIZUM\b/.test(all)) return "bizum";
   if (OWN_MONEY.test(all)) return "own_money";
   if (REFUND.test(all)) return "refund";
   if (CASH.test(all)) return "cash";
+  if (CARD_FEE.test(text)) return "fee";
+  // Before the shops: "Carrefour Pass" is a card.
+  if (CARD_TOTAL.test(text) && !/\bCOMPRA\b/.test(text)) return "card_total";
   if (GROCERIES.test(text)) return "groceries";
   if (FUEL.test(text)) return "fuel";
-  if (CARD_FEE.test(text)) return "fee";
-  if (CARD_TOTAL.test(text) && !/\bCOMPRA\b/.test(text)) return "card_total";
   // A note such as "compra semanal" doesn't turn a transfer into a purchase; a card's number does.
   if (PURCHASE.test(type) || (PURCHASE.test(text) && (!TRANSFER.test(`${type} ${text}`) || /\bTARJ(ETA)?\b/.test(text)))) return "card";
   if (/\b(PRESTAMO|PTMO|HIPOTECA|HIPOTECARIO)\b/.test(text) && !/\bSEGUROS?\b/.test(text)) return "loan";

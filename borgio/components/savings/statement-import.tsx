@@ -17,9 +17,9 @@ import { formatDate, formatEUR, todayMadrid } from "@/lib/i18n/format";
 import { parseEuroInput } from "@/lib/i18n/parse";
 import { COST_CATEGORIES, type CostCategory } from "@/lib/savings/usual-bills";
 import type { Found, FoundBill, KnownBill } from "@/lib/statements/recurring";
-import type { Spending } from "@/lib/statements/spending";
+import type { MonthBase, Said } from "@/lib/statements/spending";
 import { MAX_FILE_BYTES, type ReadError } from "@/lib/statements/types";
-import { StatementMonth, type CurrentFigures, type Said } from "./statement-month";
+import { StatementMonth, type CurrentFigures } from "./statement-month";
 
 /** What phones and computers call the files we read. Some don't know Norma 43, so the last ones stay open. */
 const ACCEPT = ".csv,.txt,.tsv,.xlsx,.xls,.n43,.q43,.c43,.aeb,.pdf,text/csv,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream";
@@ -33,11 +33,11 @@ const offline = (): never => {
 type Step =
   | { at: "choose"; error?: ReadError | "offline" }
   | { at: "reading" }
-  | { at: "review"; found: Omit<Found, "bills">; rows: Row[]; skipped: number; month: Spending | null }
-  | { at: "saved"; count: number; month: Spending | null; said: Said }
-  | { at: "month"; month: Spending; said: Said };
+  | { at: "review"; found: Omit<Found, "bills">; rows: Row[]; skipped: number; month: MonthBase | null }
+  | { at: "saved"; count: number; month: MonthBase | null; said: Said }
+  | { at: "month"; month: MonthBase; said: Said };
 
-export function StatementImport({ known, current, sample }: { known: KnownBill[]; current: CurrentFigures; sample: boolean }) {
+export function StatementImport({ known, current, debtsCents, sample }: { known: KnownBill[]; current: CurrentFigures; debtsCents: number; sample: boolean }) {
   const { m, locale } = useI18n();
   const t = m.statementImport;
   const router = useRouter();
@@ -92,7 +92,7 @@ export function StatementImport({ known, current, sample }: { known: KnownBill[]
       return new TextEncoder().encode(luciaStatement(todayMadrid()));
     });
 
-  if (step.at === "month") return <StatementMonth spending={step.month} current={current} said={step.said} />;
+  if (step.at === "month") return <StatementMonth month={step.month} current={current} debtsCents={debtsCents} said={step.said} />;
 
   if (step.at === "saved")
     return (
@@ -193,8 +193,8 @@ export function StatementImport({ known, current, sample }: { known: KnownBill[]
         chosen.map((c) => ({ name: c.text.trim() || nameOf(c), category: c.category, amountCents: parseEuroInput(c.money)!, frequency: c.frequency, essential: c.essential })),
       ).catch(() => null);
       if (!r?.ok) return setFailed(r ? "refused" : "unsure");
-      // What they've just said about each bill isn't asked again.
-      const said: Said = Object.fromEntries(chosen.map((c) => [`bill-${c.id}`, { name: c.text.trim() || nameOf(c), use: c.essential ? "essential" : "variable" }]));
+      // As they've just left it: how much, what kind, whether it's essential. The month counts that, and doesn't ask again.
+      const said: Said = Object.fromEntries(chosen.map((c) => [c.id, { name: c.text.trim() || nameOf(c), monthlyCents: Math.round(perMonth(c)), category: c.category, essential: c.essential }]));
       setStep({ at: "saved", count: chosen.length, month, said });
       router.refresh();
     });
@@ -305,7 +305,8 @@ export function StatementImport({ known, current, sample }: { known: KnownBill[]
         </details>
       )}
 
-      {month && fresh.length + look.length === 0 && (
+      {/* With bills still ticked it comes after saving them, so that none is lost. */}
+      {month && chosen.length === 0 && (
         <Card>
           <CardContent className="space-y-3">
             <p className="text-sm">{m.statementMonth.offer}</p>

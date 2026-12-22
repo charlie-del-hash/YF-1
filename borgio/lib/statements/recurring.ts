@@ -44,8 +44,8 @@ export type FoundBill = {
 };
 export type Found = {
   bills: FoundBill[];
-  /** Charges of bills that have stopped coming. */
-  stopped: number[];
+  /** Bills that have stopped coming: their charges, and what they cost a month. */
+  stopped: { rows: number[]; monthlyCents: number }[];
   from: string;
   to: string;
   days: number;
@@ -71,7 +71,8 @@ type Who = {
 
 function whoIs(text: string, kind: Kind): Who {
   // "DIGI" on its own is the phone company; in a longer text it could be anything.
-  const company = kind === "transfer" ? null : companyIn(text, kind === "debit" || (kind === "other" && ALONE.test(text)));
+  // And a bar called like an insurance company is a bar.
+  const company = kind === "transfer" || (kind !== "debit" && VISITS.test(text)) ? null : companyIn(text, kind === "debit" || (kind === "other" && ALONE.test(text)));
   if (company) {
     // A phone bought in the company's shop isn't part of its bill.
     const apart = kind === "card" && ["telecom", "utilities", "insurance"].includes(company.category);
@@ -201,13 +202,13 @@ export function findBills(movements: Movement[], known: KnownBill[] = []): Found
   }
 
   const bills: FoundBill[] = [];
-  const stopped: number[] = [];
+  const stopped: Found["stopped"] = [];
   /** The ones from a company we know: their name is the company's. */
   const ofCompany = new Set<FoundBill>();
   const add = (who: Who, charges: Charge[], every: FoundBill["every"], sure: boolean) => {
     const last = charges.at(-1)!;
     // It has stopped coming.
-    if (last.day + 1.5 * DAYS[every] < end) return void stopped.push(...charges.flatMap((c) => c.rows));
+    if (last.day + 1.5 * DAYS[every] < end) return void stopped.push({ rows: charges.flatMap((c) => c.rows), monthlyCents: Math.round(last.cents / every) });
     const { cents: chargeCents, average } = priceOf(charges, who.category === "utilities");
     const frequency = every === 12 ? "yearly" : "monthly";
     const amountCents = every === 12 ? chargeCents : Math.round(chargeCents / every);
