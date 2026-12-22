@@ -9,7 +9,10 @@ test("a new user's home shows one next step without scrolling, and leaves out wh
   const step = page.getByTestId("next-step");
   await expect(step).toHaveAttribute("data-step-kind", "start_plan");
   await expect(step).toContainText(/200\.000\s€/);
-  await expect(step.getByRole("button")).toBeInViewport();
+  // Fully visible, and not under the tab bar.
+  const button = (await step.getByRole("button").boundingBox())!;
+  const tabs = (await page.locator("nav").last().boundingBox())!;
+  expect(button.y + button.height).toBeLessThan(tabs.y);
   await expect(page.getByTestId("value-found")).toHaveCount(0);
   await expect(page.getByTestId("task-board")).toHaveCount(0);
   // The same mission isn't offered twice.
@@ -28,12 +31,74 @@ test("home shows what the agents are doing, then each approval once", async ({ p
   await expect(page.getByTestId("approval-item")).toHaveCount(1, { timeout: 30_000 });
   await expect(page.getByTestId("approve")).toHaveCount(1);
   await expect(page.getByTestId("next-step")).toHaveCount(0);
+  // The cuts can be read before approving them.
+  await expect(page.getByTestId("approval-preview")).toContainText("HBO Max");
+  await expect(page.getByTestId("approval-preview")).toContainText(/202,88\s€/);
   await page.getByTestId("approve").click();
-
-  // Approved cuts become the user's to-dos, and lead to where they're confirmed.
   await expect(page.getByTestId("task-board")).toBeVisible({ timeout: 15_000 });
+
+  // A to-do with no bill behind it is closed right there.
+  const before = await page.getByTestId("task-board").locator("li").count();
+  await page.getByTestId("todo-done").click();
+  await expect(page.getByTestId("todo-done")).toHaveCount(0);
+  await expect(page.getByTestId("task-board").locator("li")).toHaveCount(before);
+
+  // The rest lead to Savings, where a renegotiated bill keeps its new price and only the difference counts.
   await page.getByTestId("task-board").getByRole("link").first().click();
   await page.waitForURL("**/app/savings");
+  const phone = page.locator('[data-cost="Fibra + móvil"]');
+  await expect(phone).toContainText("Para cambiar");
+  await phone.getByTestId("confirm-changed").click();
+  await page.getByLabel(/Precio nuevo/).fill("80");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "más bajo" })).toBeVisible();
+  await page.getByLabel(/Precio nuevo/).fill("45");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(phone).toContainText(/45\s€/);
+  await expect(phone).toHaveAttribute("data-status", "active");
+  await page.goto("/app");
+  await expect(page.getByTestId("value-found")).toContainText(/27\s€ confirmado por ti/);
+});
+
+test("with to-dos left, home never says there is nothing pending", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/app/mortgage");
+  await page.getByTestId("start-mortgage_ready_90").click();
+  await page.waitForURL("**/app/missions/**");
+  // The whole plan can be read before deciding on it.
+  await expect(page.getByTestId("reject")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("mission-result")).toContainText("Todavía no");
+  await expect(page.getByTestId("plan-weeks").locator("> li")).not.toHaveCount(0);
+  await page.getByTestId("reject").click();
+  await expect(page.locator("[data-mission-status=completed]")).toBeVisible({ timeout: 20_000 });
+
+  await page.goto("/app");
+  await expect(page.getByTestId("next-step")).toHaveAttribute("data-step-kind", "cut_spending");
+  await page.getByTestId("next-step").getByRole("button").click();
+  await page.getByTestId("approve").click({ timeout: 30_000 });
+  await expect(page.getByTestId("next-step")).toHaveAttribute("data-step-kind", "todos", { timeout: 20_000 });
+  await expect(page.getByTestId("next-step")).toContainText("Tienes 5 tareas por hacer");
+});
+
+test("paused agents can be resumed from the top of home", async ({ page }) => {
+  await startDemo(page);
+  await page.getByTestId("pause-all").click();
+  await expect(page.getByTestId("next-step")).toHaveAttribute("data-step-kind", "resume");
+  await page.getByTestId("resume-agents").click();
+  await expect(page.getByTestId("next-step")).toHaveAttribute("data-step-kind", "start_plan");
+  await expect(page.getByTestId("pause-panel")).toHaveAttribute("data-paused", "false");
+});
+
+test("a mission stopped by a permission says so, and leads to it", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/app/settings");
+  await page.getByTestId("perm-savings-propose_actions").click();
+  await page.waitForLoadState("networkidle");
+  await page.goto("/app");
+  await page.getByTestId("start-cut_spending").click();
+  await expect(page.getByTestId("next-step")).toHaveAttribute("data-step-kind", "blocked", { timeout: 30_000 });
+  await page.getByTestId("next-step").getByRole("link").click();
+  await page.waitForURL("**/app/settings#agentes");
 });
 
 test("agent permissions live in Settings, one tap from home", async ({ page }) => {

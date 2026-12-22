@@ -9,10 +9,13 @@ import { stringField, type DocType, type PassportFieldKey, type PassportFields }
 export type NextStep =
   | { kind: "approve"; count: number }
   | { kind: "resume" }
+  | { kind: "blocked"; mission: MissionKind; missionId: string }
   | { kind: "complete_data"; fields: PassportFieldKey[] }
   | { kind: "wait"; mission: MissionKind; missionId: string }
   | { kind: "start_plan" }
   | { kind: "upload_document"; doc: DocType; missing: number }
+  | { kind: "todos"; count: number }
+  | { kind: "add_costs" }
   | { kind: "cut_spending" }
   | { kind: "all_set" };
 
@@ -25,6 +28,12 @@ export type NextStepInput = {
   pendingApprovals: number;
   /** Missions the agents are still working on, newest first. */
   working: { id: string; kind: MissionKind }[];
+  /** Missions stopped because an agent lacks a permission, newest first. */
+  blocked: { id: string; kind: MissionKind }[];
+  /** To-dos from approved spending cuts, still open. */
+  openTodos: number;
+  /** Bills or variable spending the Savings agent could look at. */
+  hasSpendingData: boolean;
   /** The latest 90-day plan: none yet, approved, or turned down. */
   plan: "none" | "active" | "declined";
   /** Whether a "cut spending" mission has already finished. */
@@ -38,7 +47,16 @@ export type NextStepInput = {
  */
 export function nextStep(i: NextStepInput): NextStep {
   if (i.pendingApprovals > 0) return { kind: "approve", count: i.pendingApprovals };
-  if (i.paused && i.working.length > 0) return { kind: "resume" };
+  const step = unpausedStep(i);
+  // Paused agents can't do any of these, so the first thing is to resume them.
+  return i.paused && NEEDS_AGENTS.has(step.kind) ? { kind: "resume" } : step;
+}
+
+const NEEDS_AGENTS = new Set<NextStep["kind"]>(["wait", "blocked", "start_plan", "cut_spending"]);
+
+function unpausedStep(i: NextStepInput): NextStep {
+  const [stuck] = i.blocked;
+  if (stuck) return { kind: "blocked", mission: stuck.kind, missionId: stuck.id };
 
   const missing = ASSESSMENT_FIELDS.filter((k) => i.passport[k] === undefined);
   if (missing.length > 0) return { kind: "complete_data", fields: missing };
@@ -53,6 +71,7 @@ export function nextStep(i: NextStepInput): NextStep {
     const docs = requiredDocuments(stringField(i.passport, "employment.status")).filter((d) => !i.documentTypes.includes(d));
     if (docs.length > 0) return { kind: "upload_document", doc: docs[0], missing: docs.length };
   }
-  if (!i.cutsReviewed) return { kind: "cut_spending" };
+  if (i.openTodos > 0) return { kind: "todos", count: i.openTodos };
+  if (!i.cutsReviewed) return { kind: i.hasSpendingData ? "cut_spending" : "add_costs" };
   return { kind: "all_set" };
 }

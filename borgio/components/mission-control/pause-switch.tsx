@@ -1,7 +1,7 @@
 "use client";
 
 import { useOptimistic, useState, useTransition } from "react";
-import { PauseCircle, PlayCircle } from "lucide-react";
+import { PauseCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setPausedAction } from "@/features/missions/actions";
@@ -23,11 +23,7 @@ export function PauseSwitch({ paused, permissionsLink = false }: { paused: boole
       data-paused={optimistic}
     >
       <div className="flex items-center gap-3">
-        {optimistic ? (
-          <PauseCircle aria-hidden className="size-5 shrink-0 text-destructive" />
-        ) : (
-          <PlayCircle aria-hidden className="size-5 shrink-0 text-success" />
-        )}
+        <PauseCircle aria-hidden className={cn("size-5 shrink-0", optimistic ? "text-destructive" : "text-muted-foreground")} />
         <label htmlFor="pause-all" className="flex-1 text-sm font-medium">
           {m.missionControl.pauseTitle}
         </label>

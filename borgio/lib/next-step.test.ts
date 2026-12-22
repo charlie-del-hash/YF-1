@@ -10,6 +10,9 @@ const base = (over: Partial<NextStepInput> = {}): NextStepInput => ({
   paused: false,
   pendingApprovals: 0,
   working: [],
+  blocked: [],
+  openTodos: 0,
+  hasSpendingData: true,
   plan: "none",
   cutsReviewed: false,
   ...over,
@@ -27,9 +30,26 @@ describe("nextStep", () => {
     expect(step).toEqual({ kind: "approve", count: 2 });
   });
 
-  it("says agents are paused only when that is holding a mission up", () => {
+  it("offers to resume whenever the next step needs agents, and only then", () => {
     expect(nextStep(base({ paused: true, working: [running] }))).toEqual({ kind: "resume" });
-    expect(nextStep(base({ paused: true })).kind).toBe("start_plan");
+    expect(nextStep(base({ paused: true })).kind).toBe("resume"); // would have proposed the plan
+    expect(nextStep(base({ paused: true, plan: "active" })).kind).toBe("upload_document"); // needs no agent
+    expect(nextStep(base({ paused: true, passport: without("accounts.liquid_savings") })).kind).toBe("complete_data");
+  });
+
+  it("points to the permission when a mission is stuck on one, instead of proposing it again", () => {
+    const stuck = { id: "m2", kind: "mortgage_ready_90" as const };
+    expect(nextStep(base({ blocked: [stuck] }))).toEqual({ kind: "blocked", mission: "mortgage_ready_90", missionId: "m2" });
+  });
+
+  it("never says there's nothing pending while there are to-dos", () => {
+    const settled = { plan: "declined" as const, canUpload: false, cutsReviewed: true };
+    expect(nextStep(base({ ...settled, openTodos: 5 }))).toEqual({ kind: "todos", count: 5 });
+    expect(nextStep(base(settled)).kind).toBe("all_set");
+  });
+
+  it("asks for spending data before looking for cuts in nothing", () => {
+    expect(nextStep(base({ plan: "active", canUpload: false, hasSpendingData: false })).kind).toBe("add_costs");
   });
 
   it("asks for data only when a calculation can't run without it", () => {

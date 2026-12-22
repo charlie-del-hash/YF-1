@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AgentAvatar } from "@/components/agents/agent-avatar";
+import { CompleteTodoButton } from "@/components/savings/savings-forms";
 import type { TaskRow } from "@/features/missions/queries";
 import { AGENTS, type AgentId } from "@/lib/agents/types";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
@@ -27,11 +28,19 @@ const COLUMNS: { status: TaskRow["status"]; label: (m: Messages) => string }[] =
 
 /** Spending cuts are carried out, and confirmed, on the Savings screen: those cards lead there. */
 function TaskBody({ task, children }: { task: TaskRow; children: React.ReactNode }) {
-  const className = "flex gap-2 p-2";
+  const row = "flex gap-2 p-2";
+  if (task.titleKey === "cuts.cap_discretionary") {
+    return (
+      <div className="space-y-2 p-2">
+        <div className="flex gap-2">{children}</div>
+        {task.status !== "done" && <CompleteTodoButton id={task.id} />}
+      </div>
+    );
+  }
   return task.titleKey.startsWith("cuts.") ? (
-    <Link href="/app/savings" className={`${className} rounded-md hover:bg-muted`}>{children}</Link>
+    <Link href="/app/savings" className={`${row} rounded-md hover:bg-muted`}>{children}</Link>
   ) : (
-    <div className={className}>{children}</div>
+    <div className={row}>{children}</div>
   );
 }
 
@@ -39,7 +48,7 @@ export function TaskBoard({ tasks, m, locale }: { tasks: TaskRow[]; m: Messages;
   const cols = COLUMNS.map((c) => ({ ...c, items: tasks.filter((t) => t.status === c.status) })).filter((c) => c.items.length > 0);
   if (!cols.length) return <p className="text-sm text-muted-foreground">{m.missionControl.boardEmpty}</p>;
   return (
-    <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2" data-testid="task-board">
+    <div id="tareas" className="-mx-1 flex scroll-mt-20 snap-x gap-3 overflow-x-auto px-1 pb-2" data-testid="task-board">
       {cols.map((col) => (
         <section key={col.status} className="w-64 shrink-0 snap-start rounded-lg bg-muted/50 p-2" aria-label={col.label(m)}>
           <h3 className="mb-2 flex items-center justify-between px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">

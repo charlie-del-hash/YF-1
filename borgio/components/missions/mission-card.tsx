@@ -54,6 +54,7 @@ export function MissionCard({
   paused,
   compact = false,
   brief = false,
+  showApproval = !brief,
   via = "mission_control",
 }: {
   mission: MissionWithSteps;
@@ -61,8 +62,10 @@ export function MissionCard({
   locale: Locale;
   paused: boolean;
   compact?: boolean;
-  /** Home only: the two latest steps, and no approval (home shows approvals once, at the top). */
+  /** Home only: the two latest steps. */
   brief?: boolean;
+  /** Off wherever the same approval already appears next to the card. */
+  showApproval?: boolean;
   via?: "mission_control" | "chat";
 }) {
   const firstOpen = mission.steps.find((s) => s.status === "pending");
@@ -126,7 +129,7 @@ export function MissionCard({
         })}
       </ol>
 
-      {pending && !brief && (
+      {pending && showApproval && (
         <div className="mt-4 rounded-lg border border-warning/40 bg-warning-soft p-3">
           <p className="text-sm font-medium">{lookup(m, `approvalActions.${pending.action}`)}</p>
           <p className="mb-3 text-xs text-muted-foreground">{lookup(m, `approvalExplain.${pending.action}`)}</p>

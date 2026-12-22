@@ -75,7 +75,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 /** The structured verdict card for a finished mission. Every number is from the mission's stored result. */
-export function MissionResult({ kind, result, m, locale }: { kind: MissionKind; result: JsonObject | null; m: Messages; locale: Locale }) {
+export function MissionResult({ kind, result, m, locale, brief = false }: { kind: MissionKind; result: JsonObject | null; m: Messages; locale: Locale; /** Leaves out the week-by-week plan. */ brief?: boolean }) {
   if (!result) return null;
   const eur = (c: number) => formatEUR(c, locale);
   const status = str(result, "status");
@@ -135,7 +135,7 @@ export function MissionResult({ kind, result, m, locale }: { kind: MissionKind; 
               );
             })}
           </ul>
-          {plan && <PlanWeeks plan={plan} m={m} locale={locale} />}
+          {plan && !brief && <PlanWeeks plan={plan} m={m} locale={locale} />}
         </div>
       );
     }

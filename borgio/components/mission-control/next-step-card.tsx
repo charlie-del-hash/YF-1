@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Loader2 } from "lucide-react";
+import { ResumeButton } from "@/components/mission-control/resume-button";
 import { StartMissionButton } from "@/components/missions/start-mission-button";
 import { Button } from "@/components/ui/button";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
@@ -41,7 +42,13 @@ export function NextStepCard({ step, targetPriceCents, m, locale }: { step: Show
   function content(): { title: string; body: string; action: React.ReactNode } {
     switch (step.kind) {
       case "resume":
-        return { title: t.resumeTitle, body: t.resumeBody, action: null };
+        return { title: t.resumeTitle, body: t.resumeBody, action: <ResumeButton /> };
+      case "blocked":
+        return { title: t.blockedTitle, body: fmt(t.blockedBody, { mission: lookup(m, `missionKinds.${step.mission}`) }), action: link("/app/settings#agentes", t.blockedCta) };
+      case "todos":
+        return { title: step.count === 1 ? t.todosTitleOne : fmt(t.todosTitle, { count: step.count }), body: t.todosBody, action: link("#tareas", t.todosCta) };
+      case "add_costs":
+        return { title: t.costsTitle, body: t.costsBody, action: link("/app/savings", t.costsCta) };
       case "complete_data":
         return {
           title: t.dataTitle,

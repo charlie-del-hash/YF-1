@@ -170,6 +170,20 @@ describe("trust controls", () => {
     expect((await runUntilSettled(deps, USER, m.id)).status).toBe("completed");
   });
 
+  it("tells an open screen when a mission stops on a permission, once", async () => {
+    const { store, deps } = setup({ permissions: { mortgage: { read_passport: false } } });
+    await startMission(deps, USER, "home_affordability", { priceCents: eur(220_000) }, "chat");
+    const moved: number[] = [];
+    for (let i = 0; i < 6; i++) moved.push((await tickAll(deps, USER)).advanced);
+    expect([...store.missions.values()][0].status).toBe("blocked");
+    const stoppedAt = moved.lastIndexOf(1);
+    expect(stoppedAt).toBeGreaterThan(0);
+    // The stop itself counted as a change; staying stopped doesn't.
+    expect(moved.slice(0, stoppedAt + 1).every((n) => n === 1)).toBe(true);
+    expect(moved.slice(stoppedAt + 1).every((n) => n === 0)).toBe(true);
+    expect(moved.length - 1 - stoppedAt).toBeGreaterThan(0);
+  });
+
   it("an agent without permission blocks its step until the user allows it", async () => {
     const { store, deps } = setup({ permissions: { mortgage: { read_passport: false } } });
     const m = await startMission(deps, USER, "home_affordability", { priceCents: eur(220_000) }, "chat");

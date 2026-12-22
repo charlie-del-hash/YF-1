@@ -1,5 +1,5 @@
 import "server-only";
-import type { ApprovalRecord, MissionRecord, StepRecord } from "@/lib/agents/types";
+import type { ApprovalRecord, JsonObject, MissionRecord, StepRecord } from "@/lib/agents/types";
 import { toApproval, toMission, toStep } from "@/lib/store/supabase";
 import { ownData } from "@/lib/auth";
 
@@ -57,10 +57,23 @@ export type TaskRow = {
   updatedAt: string;
 };
 
-/** To-dos the missions left behind. The agents' own steps are tasks too, but they're shown in the mission itself. */
+/**
+ * How the latest 90-day plan and spending review ended, however many missions
+ * came after. A plan that stopped for lack of data doesn't count.
+ */
+export async function latestOutcomes(): Promise<{ plan: "none" | "active" | "declined"; cutsReviewed: boolean }> {
+  const { supabase, userId } = await ownData();
+  const done = (kind: string) =>
+    supabase.from("missions").select("result").eq("user_id", userId).eq("kind", kind).eq("status", "completed").order("completed_at", { ascending: false }).limit(5);
+  const [plans, cuts] = await Promise.all([done("mortgage_ready_90"), done("cut_spending")]);
+  const last = (plans.data ?? []).map((x) => (x.result ?? {}) as JsonObject).find((r) => r.status === "ok");
+  return { plan: !last ? "none" : last.activated === true ? "active" : "declined", cutsReviewed: (cuts.data ?? []).length > 0 };
+}
+
+/** The user's to-dos from approved cuts. Agents' steps are shown in the mission itself, and a plan's tasks in the plan. */
 export async function listTodos(limit = 60): Promise<TaskRow[]> {
   const { supabase, userId } = await ownData();
-  const { data } = await supabase.from("agent_tasks").select("*").eq("user_id", userId).is("step_id", null).order("updated_at", { ascending: false }).limit(limit);
+  const { data } = await supabase.from("agent_tasks").select("*").eq("user_id", userId).is("step_id", null).like("title_key", "cuts.%").order("updated_at", { ascending: false }).limit(limit);
   return (data ?? []).map((t) => ({
     id: t.id,
     agent: t.agent,

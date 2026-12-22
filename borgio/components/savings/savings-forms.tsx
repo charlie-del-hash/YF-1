@@ -3,12 +3,13 @@
 import { useState, useTransition } from "react";
 import { CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { addGoal, addRecurringCost, addToGoal, confirmCancelled, deleteRecurringCost } from "@/features/savings/actions";
+import { addGoal, addRecurringCost, addToGoal, completeTodo, confirmCancelled, confirmChanged, deleteRecurringCost } from "@/features/savings/actions";
 import { fmt } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
+import { formatEUR } from "@/lib/i18n/format";
 import { parseEuroInput } from "@/lib/i18n/parse";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -41,6 +42,64 @@ export function ConfirmCancelledButton({ id }: { id: string }) {
       <CheckCircle2 />
       {m.savings.confirmCancelled}
     </Button>
+  );
+}
+
+/** For a bill to renegotiate or switch: asks what it costs now, so only the difference counts. */
+export function ConfirmChangedDialog({ id, name, currentCents, perYear }: { id: string; name: string; currentCents: number; perYear: boolean }) {
+  const { m, locale } = useI18n();
+  const [open, setOpen] = useState(false);
+  const { pending, error, run, setError } = useAction();
+  const inputId = `new-amount-${id}`;
+  const unit = perYear ? m.common.perYear : m.common.perMonth;
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline" data-testid="confirm-changed">
+          <CheckCircle2 />
+          {m.savings.confirmChanged}
+        </Button>
+      </DialogTrigger>
+      <DialogContent closeLabel={m.common.close}>
+        <DialogHeader>
+          <DialogTitle>{fmt(m.savings.changedTitle, { name })}</DialogTitle>
+          <DialogDescription>{fmt(m.savings.changedBody, { amount: `${formatEUR(currentCents, locale)}${unit}` })}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const amount = parseEuroInput(String(new FormData(e.currentTarget).get("amount") ?? ""));
+            if (amount === null || amount <= 0 || amount >= currentCents) return setError(true);
+            run(() => confirmChanged({ id, newAmountCents: amount }), () => setOpen(false));
+          }}
+        >
+          <div className="grid gap-1.5">
+            <Label htmlFor={inputId}>{fmt(m.savings.changedLabel, { unit })}</Label>
+            <Input id={inputId} name="amount" inputMode="decimal" required autoFocus aria-invalid={error} />
+          </div>
+          {error && <p role="alert" className="text-sm text-destructive">{m.savings.changedError}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>{m.common.cancel}</Button>
+            <Button type="submit" disabled={pending}>{pending ? m.common.saving : m.common.save}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function CompleteTodoButton({ id }: { id: string }) {
+  const { m } = useI18n();
+  const { pending, error, run } = useAction();
+  return (
+    <span className="block">
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => completeTodo(id))} data-testid="todo-done">
+        <CheckCircle2 />
+        {m.missionControl.markDone}
+      </Button>
+      {error && <span role="alert" className="block text-xs text-destructive">{m.common.errorGeneric}</span>}
+    </span>
   );
 }
 

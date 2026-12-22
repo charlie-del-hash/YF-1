@@ -12,19 +12,22 @@ import { StartMissionButton } from "@/components/missions/start-mission-button";
 import { PageContainer } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { listAudit, listMissions, listTodos, pendingApprovals } from "@/features/missions/queries";
+import { latestOutcomes, listAudit, listMissions, listTodos, pendingApprovals } from "@/features/missions/queries";
 import { valueMetrics } from "@/features/missions/value";
 import { getDocuments, getPassport } from "@/features/passport/queries";
+import { getRecurringCosts } from "@/features/savings/queries";
+import { MissionResult } from "@/components/missions/mission-result";
 import { requireOnboardedViewer } from "@/lib/auth";
 import { fmt, lookup } from "@/lib/i18n";
 import { formatDate, formatEUR, formatNumber } from "@/lib/i18n/format";
 import { getI18n } from "@/lib/i18n/server";
+import { provisionalResult } from "@/lib/missions/preview";
 import { nextStep } from "@/lib/next-step";
 import { numberField } from "@/lib/passport/fields";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { m } = await getI18n();
-  return { title: m.nav.missionControl };
+  return { title: m.nav.home };
 }
 
 function Stat({ label, value, hint, testId }: { label: string; value: string; hint: string; testId: string }) {
@@ -46,7 +49,7 @@ function Stat({ label, value, hint, testId }: { label: string; value: string; hi
  */
 export default async function MissionControlPage() {
   const viewer = await requireOnboardedViewer("/app");
-  const [{ m, locale }, passport, documents, missions, approvals, tasks, audit] = await Promise.all([
+  const [{ m, locale }, passport, documents, missions, approvals, tasks, audit, outcomes, costs] = await Promise.all([
     getI18n(),
     getPassport(viewer.id),
     getDocuments(),
@@ -54,13 +57,16 @@ export default async function MissionControlPage() {
     pendingApprovals(),
     listTodos(),
     listAudit({ limit: 5 }),
+    latestOutcomes(),
+    getRecurringCosts(),
   ]);
   const value = await valueMetrics(passport);
   const mc = m.missionControl;
   const active = missions.filter((x) => ["running", "waiting_approval", "blocked"].includes(x.status));
-  const recent = missions.filter((x) => x.status === "completed").slice(0, 3);
-  const missionKindById = new Map(missions.map((x) => [x.id, x.kind]));
-  const lastPlan = missions.find((x) => x.kind === "mortgage_ready_90" && x.status === "completed" && x.result?.status !== "needs_data");
+  const recent = missions.filter((x) => x.status === "completed" || x.status === "failed").slice(0, 3);
+  const missionById = new Map(missions.map((x) => [x.id, x]));
+  const inStatus = (status: string) => active.filter((x) => x.status === status).map((x) => ({ id: x.id, kind: x.kind }));
+  const openTodos = tasks.filter((t) => t.status !== "done").length;
 
   const step = nextStep({
     passport,
@@ -68,9 +74,11 @@ export default async function MissionControlPage() {
     canUpload: !viewer.isAnonymous,
     paused: viewer.agentsPaused,
     pendingApprovals: approvals.length,
-    working: active.filter((x) => x.status === "running").map((x) => ({ id: x.id, kind: x.kind })),
-    plan: !lastPlan ? "none" : lastPlan.result?.activated === true ? "active" : "declined",
-    cutsReviewed: missions.some((x) => x.kind === "cut_spending" && x.status === "completed"),
+    working: inStatus("running"),
+    blocked: inStatus("blocked"),
+    openTodos,
+    hasSpendingData: costs.length > 0 || (numberField(passport, "expenses.discretionary_monthly") ?? 0) > 0,
+    ...outcomes,
   });
   const targetPrice = numberField(passport, "goals.target_home_price");
   const others = [
@@ -78,12 +86,11 @@ export default async function MissionControlPage() {
     { kind: "mortgage_readiness", label: m.missionKinds.mortgage_readiness },
     { kind: "cut_spending", label: mc.startCut, inputs: { targetMonthlyCents: 20_000 } },
     { kind: "emergency_fund", label: mc.startEmergency, inputs: { targetCents: 1_000_000 } },
-    { kind: "document_collection", label: m.missionKinds.document_collection },
+    { kind: "document_collection", label: mc.startDocuments },
   ] as const;
   const proposed = step.kind === "start_plan" ? "mortgage_ready_90" : step.kind === "cut_spending" ? "cut_spending" : null;
   const busyKinds = new Set<string>(active.map((x) => x.kind));
   const hasValue = value.foundMonthlyCents > 0 || value.missionsCompleted > 0;
-  const openTasks = tasks.some((t) => t.status !== "done");
 
   return (
     <PageContainer>
@@ -94,6 +101,7 @@ export default async function MissionControlPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="space-y-6">
+          <div aria-live="polite">
           {step.kind === "approve" ? (
             <section aria-labelledby="approvals-title" className="space-y-2" data-testid="approvals-inbox">
               <h2 id="approvals-title" className="flex items-center gap-2 text-lg font-semibold">
@@ -101,29 +109,39 @@ export default async function MissionControlPage() {
                 <Badge variant="warning">{approvals.length}</Badge>
               </h2>
               <ul className="space-y-3">
-                {approvals.map((a) => (
+                {approvals.map((a) => {
+                  const mission = a.missionId ? missionById.get(a.missionId) : undefined;
+                  const preview = mission ? provisionalResult(mission) : null;
+                  return (
                   <li key={a.id} className="rounded-2xl border border-warning/40 bg-warning-soft p-5" data-testid="approval-item">
                     <p className="text-xs font-medium text-muted-foreground">
                       {lookup(m, `agents.${a.agent}.name`)}
-                      {a.missionId && missionKindById.get(a.missionId) ? ` · ${lookup(m, `missionKinds.${missionKindById.get(a.missionId)}`)}` : ""}
+                      {mission ? ` · ${lookup(m, `missionKinds.${mission.kind}`)}` : ""}
                     </p>
                     <p className="font-semibold">{lookup(m, `approvalActions.${a.action}`)}</p>
                     <p className="mb-3 text-sm text-muted-foreground">{lookup(m, `approvalExplain.${a.action}`)}</p>
+                    {mission && preview && (
+                      <div className="mb-3 rounded-lg bg-card p-3" data-testid="approval-preview">
+                        <MissionResult kind={mission.kind} result={preview} m={m} locale={locale} brief />
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <ApprovalButtons approvalId={a.id} />
                       {a.missionId && (
                         <Link href={`/app/missions/${a.missionId}`} className="py-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
-                          {m.missionUi.viewMission}
+                          {mission?.kind === "mortgage_ready_90" ? m.missionUi.readPlan : m.missionUi.viewMission}
                         </Link>
                       )}
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </section>
           ) : (
             <NextStepCard step={step} targetPriceCents={targetPrice} m={m} locale={locale} />
           )}
+          </div>
 
           <Link
             href="/app/chat"
@@ -175,7 +193,7 @@ export default async function MissionControlPage() {
             </Card>
           )}
 
-          {openTasks && (
+          {openTodos > 0 && (
             <section aria-labelledby="board-title" className="space-y-2">
               <h2 id="board-title" className="text-lg font-semibold">{mc.boardTitle}</h2>
               <TaskBoard tasks={tasks} m={m} locale={locale} />
@@ -207,6 +225,7 @@ export default async function MissionControlPage() {
                         <span className="block text-sm font-medium">{lookup(m, `missionKinds.${x.kind}`)}</span>
                         <span className="text-xs text-muted-foreground">{formatDate(x.completedAt ?? x.createdAt, locale)}</span>
                       </span>
+                      {x.status === "failed" && <Badge variant="destructive">{m.missionStatus.failed}</Badge>}
                       <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
                     </Link>
                   </li>

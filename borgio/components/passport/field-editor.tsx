@@ -112,6 +112,9 @@ export function VerifyWithDocument({ field, documentId, docLabel, fileName, disp
           <DialogTitle>{fmt(m.passport.verifyTitle, { field: label, doc: docLabel })}</DialogTitle>
           <DialogDescription>{fmt(m.passport.verifyBody, { value: display, file: fileName })}</DialogDescription>
         </DialogHeader>
+        <a href={`/api/documents/${documentId}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-primary underline underline-offset-4">
+          {fmt(m.passport.openFile, { file: fileName })}
+        </a>
         {error && <p role="alert" className="text-sm text-destructive">{m.passport.verifyError}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>{m.common.cancel}</Button>

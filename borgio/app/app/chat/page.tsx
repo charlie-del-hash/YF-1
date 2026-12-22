@@ -15,6 +15,7 @@ import { AGENTS, type AgentId } from "@/lib/agents/types";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
 import { formatTime } from "@/lib/i18n/format";
 import { getI18n } from "@/lib/i18n/server";
+import { provisionalResult } from "@/lib/missions/preview";
 import type { Locale } from "@/lib/i18n/types";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -31,6 +32,8 @@ function Card({ msg, data, m, locale, paused }: { msg: ChatMessage; data: Awaite
     const mission = data.missions.get(card.missionId);
     if (!mission) return null;
     // Show the live card on the latest message about a mission; the result on the completion message.
+    // The approval has its own message, with what it would do.
+    const asksInChat = data.messages.some((x) => x.card?.type === "approval" && x.card.missionId === mission.id);
     const isResult = mission.status === "completed" && msg.body && msg.id === lastMessageFor(data.messages, mission.id)?.id;
     return (
       <div className="mt-2 space-y-2">
@@ -42,7 +45,7 @@ function Card({ msg, data, m, locale, paused }: { msg: ChatMessage; data: Awaite
             </Link>
           </div>
         ) : msg.id === firstMessageFor(data.messages, mission.id)?.id && mission.status !== "completed" ? (
-          <MissionCard mission={mission} m={m} locale={locale} paused={paused} compact via="chat" />
+          <MissionCard mission={mission} m={m} locale={locale} paused={paused} compact via="chat" showApproval={!asksInChat} />
         ) : null}
       </div>
     );
@@ -50,10 +53,20 @@ function Card({ msg, data, m, locale, paused }: { msg: ChatMessage; data: Awaite
   if (card.type === "approval") {
     const approval = data.approvals.get(card.approvalId);
     if (!approval) return null;
+    const mission = approval.missionId ? data.missions.get(approval.missionId) : undefined;
+    const preview = mission ? provisionalResult(mission) : null;
     return (
       <div className="mt-2 rounded-lg border border-warning/40 bg-warning-soft p-3" data-testid="chat-approval">
         <p className="text-sm font-medium">{lookup(m, `approvalActions.${approval.action}`)}</p>
         <p className="mb-2 text-xs text-muted-foreground">{lookup(m, `approvalExplain.${approval.action}`)}</p>
+        {approval.status === "pending" && mission && preview && (
+          <div className="mb-2 rounded-lg bg-card p-3" data-testid="approval-preview">
+            <MissionResult kind={mission.kind} result={preview} m={m} locale={locale} brief />
+            <Link href={`/app/missions/${mission.id}`} className="mt-2 inline-block py-1 text-xs font-medium text-primary underline-offset-4 hover:underline">
+              {mission.kind === "mortgage_ready_90" ? m.missionUi.readPlan : m.missionUi.viewMission}
+            </Link>
+          </div>
+        )}
         {approval.status === "pending" ? (
           <ApprovalButtons approvalId={approval.id} via="chat" />
         ) : (

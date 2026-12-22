@@ -25,11 +25,12 @@ export type ValueMetrics = {
  */
 export async function valueMetrics(passport: PassportFields): Promise<ValueMetrics> {
   const { supabase, userId } = await ownData();
-  const [cuts, steps, missions, costs] = await Promise.all([
+  const [cuts, steps, missions, costs, changed] = await Promise.all([
     supabase.from("missions").select("result").eq("user_id", userId).eq("kind", "cut_spending").eq("status", "completed"),
     supabase.from("mission_steps").select("kind, status").eq("user_id", userId).in("status", ["done", "approved", "rejected"]),
     supabase.from("missions").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "completed"),
     supabase.from("recurring_costs").select("amount_cents, frequency").eq("user_id", userId).eq("status", "cancelled"),
+    supabase.from("agent_tasks").select("params").eq("user_id", userId).like("title_key", "cuts.%").eq("status", "done"),
   ]);
   let found = 0;
   let approved = 0;
@@ -40,10 +41,16 @@ export async function valueMetrics(passport: PassportFields): Promise<ValueMetri
     if (r.applied === true) approved = Math.max(approved, total);
   }
   const minutes = (steps.data ?? []).reduce((s, st) => s + (st.status === "done" ? (MINUTES_SAVED_BY_STEP[st.kind] ?? 0) : 0), 0);
-  const confirmed = (costs.data ?? []).reduce(
+  // Cancelled bills in full, plus what the user says they now pay less on the ones they changed.
+  const cancelled = (costs.data ?? []).reduce(
     (s, c) => s + monthlyAmount({ amountCents: c.amount_cents, frequency: c.frequency as "monthly" | "yearly" }),
     0,
   );
+  const lowered = (changed.data ?? []).reduce((s, t) => {
+    const saved = ((t.params ?? {}) as JsonObject).saved;
+    return s + (typeof saved === "number" ? saved : 0);
+  }, 0);
+  const confirmed = cancelled + lowered;
   const comp = completeness(passport);
   return {
     foundMonthlyCents: found,

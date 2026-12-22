@@ -86,6 +86,75 @@ export async function confirmCancelled(id: string): Promise<SavingsResult> {
   return { ok: true };
 }
 
+/**
+ * The user renegotiated a bill, or switched to a cheaper one, and says what
+ * they pay now. The bill keeps going at the new price, and only the
+ * difference counts as confirmed.
+ */
+export async function confirmChanged(input: { id: string; newAmountCents: number }): Promise<SavingsResult> {
+  const viewer = await requireViewer("/app/savings");
+  const p = z.object({ id: z.string().uuid(), newAmountCents: cents }).safeParse(input);
+  if (!p.success) return { ok: false, error: "invalid" };
+  const supabase = await createClient();
+  const { data: cost } = await supabase.from("recurring_costs").select("id, name, amount_cents, frequency, status").eq("id", p.data.id).eq("user_id", viewer.id).maybeSingle();
+  if (!cost || cost.status !== "to_cancel" || p.data.newAmountCents >= cost.amount_cents) return { ok: false, error: "invalid" };
+  const { error } = await supabase
+    .from("recurring_costs")
+    .update({ amount_cents: p.data.newAmountCents, status: "active" })
+    .eq("id", cost.id)
+    .eq("user_id", viewer.id)
+    .eq("status", "to_cancel");
+  if (error) return { ok: false, error: "failed" };
+
+  const saved = cost.amount_cents - p.data.newAmountCents;
+  const monthly = cost.frequency === "yearly" ? Math.round(saved / 12) : saved;
+  const admin = createAdminClient();
+  const { data: todos } = await admin
+    .from("agent_tasks")
+    .select("id, params")
+    .eq("user_id", viewer.id)
+    .like("title_key", "cuts.%")
+    .eq("params->>name", cost.name)
+    .neq("status", "done");
+  for (const t of todos ?? []) {
+    await admin
+      .from("agent_tasks")
+      .update({ status: "done", params: { ...(t.params as Record<string, string | number>), saved: monthly } })
+      .eq("id", t.id)
+      .eq("user_id", viewer.id);
+  }
+  await new SupabaseEngineStore(viewer.id).audit(viewer.id, {
+    actor: "user",
+    event: "cost.changed",
+    entityType: "recurring_cost",
+    entityId: cost.id,
+    details: { name: cost.name, amountCents: monthly },
+  });
+  refresh();
+  return { ok: true };
+}
+
+/** Closes a to-do that has no bill behind it, such as a cap on variable spending. */
+export async function completeTodo(id: string): Promise<SavingsResult> {
+  const viewer = await requireViewer("/app");
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "invalid" };
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("agent_tasks")
+    .update({ status: "done" })
+    .eq("id", id)
+    .eq("user_id", viewer.id)
+    .in("title_key", ["cuts.cap_discretionary"])
+    .neq("status", "done")
+    .select("title_key, params")
+    .maybeSingle();
+  if (error) return { ok: false, error: "failed" };
+  if (!data) return { ok: false, error: "invalid" };
+  await new SupabaseEngineStore(viewer.id).audit(viewer.id, { actor: "user", event: "todo.done", details: { task: data.title_key } });
+  refresh();
+  return { ok: true };
+}
+
 const goalSchema = z.object({
   name: z.string().trim().min(1).max(80),
   targetCents: cents,
