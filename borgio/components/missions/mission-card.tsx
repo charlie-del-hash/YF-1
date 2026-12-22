@@ -53,6 +53,7 @@ export function MissionCard({
   locale,
   paused,
   compact = false,
+  brief = false,
   via = "mission_control",
 }: {
   mission: MissionWithSteps;
@@ -60,11 +61,15 @@ export function MissionCard({
   locale: Locale;
   paused: boolean;
   compact?: boolean;
+  /** Home only: the two latest steps, and no approval (home shows approvals once, at the top). */
+  brief?: boolean;
   via?: "mission_control" | "chat";
 }) {
   const firstOpen = mission.steps.find((s) => s.status === "pending");
   const isRunning = mission.status === "running" && !paused;
   const pending = mission.approvals.find((a) => a.status === "pending");
+  const started = mission.steps.filter((s) => s.status !== "pending" || (isRunning && firstOpen?.id === s.id));
+  const steps = brief ? started.slice(-2) : compact ? started : mission.steps;
   const statusLabel = paused && mission.status === "running" ? m.missionStatus.paused : lookup(m, `missionStatus.${mission.status}`);
 
   return (
@@ -77,12 +82,16 @@ export function MissionCard({
         <Badge variant={paused && mission.status === "running" ? "secondary" : statusTone[mission.status]}>{statusLabel}</Badge>
       </header>
       <Progress value={missionProgress(mission)} className="my-3" aria-label={m.missionUi.stepsTitle} />
+      {brief && (
+        <p className="mb-2 text-xs text-muted-foreground">
+          {fmt(m.missionUi.stepCount, { done: mission.steps.filter((s) => ["done", "approved", "rejected", "skipped"].includes(s.status)).length, total: mission.steps.length })}
+        </p>
+      )}
 
       <ol className="space-y-2" aria-label={m.missionUi.stepsTitle}>
-        {mission.steps.map((step) => {
+        {steps.map((step) => {
           const working = isRunning && firstOpen?.id === step.id;
           const summary = stepSummary(step, m, locale);
-          if (compact && step.status === "pending" && !working) return null;
           return (
             <li key={step.id} className="flex gap-3" data-step={step.key} data-step-status={step.status}>
               <div className="mt-0.5 flex flex-col items-center">
@@ -101,7 +110,7 @@ export function MissionCard({
                   )}
                 </div>
                 {summary && <p className="text-sm text-muted-foreground">{summary}</p>}
-                {step.evidence.length > 0 && !compact && (
+                {step.evidence.length > 0 && !compact && !brief && (
                   <details className="text-xs text-muted-foreground">
                     <summary className="cursor-pointer select-none underline-offset-2 hover:underline">{m.evidence.title}</summary>
                     <ul className="mt-1 list-disc space-y-0.5 pl-5">
@@ -117,7 +126,7 @@ export function MissionCard({
         })}
       </ol>
 
-      {pending && (
+      {pending && !brief && (
         <div className="mt-4 rounded-lg border border-warning/40 bg-warning-soft p-3">
           <p className="text-sm font-medium">{lookup(m, `approvalActions.${pending.action}`)}</p>
           <p className="mb-3 text-xs text-muted-foreground">{lookup(m, `approvalExplain.${pending.action}`)}</p>
@@ -125,7 +134,7 @@ export function MissionCard({
         </div>
       )}
       {mission.status === "blocked" && <p className="mt-3 text-sm text-destructive">{m.missionUi.blockedNotice}</p>}
-      {compact && (
+      {(compact || brief) && (
         <Link href={`/app/missions/${mission.id}`} className="mt-3 inline-block text-sm font-medium text-primary underline-offset-4 hover:underline">
           {m.missionUi.viewMission}
         </Link>

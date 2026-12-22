@@ -51,7 +51,8 @@ export function requiredDocuments(employmentStatus: string | undefined): DocType
   }
 }
 
-const ASSESSMENT_FIELDS: PassportFieldKey[] = [
+/** Without these there is no verdict at all. */
+export const ASSESSMENT_FIELDS: PassportFieldKey[] = [
   "employment.net_monthly_income",
   "accounts.liquid_savings",
   "debts.monthly_payments",

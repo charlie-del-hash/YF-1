@@ -12,7 +12,8 @@ consequential step waits for the user's approval. The flagship mission is
 > simulation or estimate produced by tested calculator functions. The LLM never
 > produces numbers.
 
-See `PLAN.md` for milestones, `DECISIONS.md` for the choices made along the way,
+See `ROADMAP.md` for what is next, `PLAN.md` for the original milestones,
+`DECISIONS.md` for the choices made along the way,
 and `HANDOVER.md` for going live.
 
 ## Run it locally

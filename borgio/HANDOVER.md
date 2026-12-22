@@ -176,8 +176,12 @@ Vercel's Hobby plan is for personal, non-commercial projects. Move to Pro before
 - Google sign-in is wired but not tested end to end: it needs your Google Cloud client.
 - The legal pages are drafts with placeholders.
 
-## Recommended next three steps
+## What's next
 
-1. **Finish going live:** run the rest of the smoke test on production (section 3, steps 4–5). Then set up SMTP (it needs a domain to send from) and paste the custom email templates (steps 1.7–1.8), and add Turnstile in the order in step 1.6.
-2. **Before inviting anyone outside:** check the first cron run (section 3, step 8) and fill in the operator details in the legal pages. Move Vercel to Pro before launching.
-3. **Validate, then line up Phase 2:** put the demo and the 90-day mission in front of five people buying a home in Madrid, check the assumptions with a mortgage broker, then start conversations with a PSD2 aggregator and a registered broker, with the legal review in parallel.
+`ROADMAP.md` has the current plan, its progress and the usability measurements.
+These still need you:
+
+1. **SMTP and a domain to send from** (steps 1.7–1.8), so people outside your Supabase organisation can sign up. Then Turnstile, in the order in step 1.6.
+2. **The operator's details in the legal pages**, and a lawyer's review. Vercel Pro before launching.
+3. **Real people:** five home buyers in Madrid, and a mortgage broker to check the assumptions. Then a PSD2 aggregator and a registered broker.
+4. **The account-deletion test in production** (section 3, step 5).

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AgentAvatar } from "@/components/agents/agent-avatar";
 import type { TaskRow } from "@/features/missions/queries";
 import { AGENTS, type AgentId } from "@/lib/agents/types";
@@ -24,11 +25,19 @@ const COLUMNS: { status: TaskRow["status"]; label: (m: Messages) => string }[] =
   { status: "done", label: (m) => m.missionControl.colDone },
 ];
 
-export function TaskBoard({ tasks, m, locale }: { tasks: TaskRow[]; m: Messages; locale: Locale }) {
-  if (!tasks.length) return <p className="text-sm text-muted-foreground">{m.missionControl.boardEmpty}</p>;
-  const cols = COLUMNS.map((c) => ({ ...c, items: tasks.filter((t) => t.status === c.status) })).filter(
-    (c) => c.items.length > 0 || c.status !== "blocked",
+/** Spending cuts are carried out, and confirmed, on the Savings screen: those cards lead there. */
+function TaskBody({ task, children }: { task: TaskRow; children: React.ReactNode }) {
+  const className = "flex gap-2 p-2";
+  return task.titleKey.startsWith("cuts.") ? (
+    <Link href="/app/savings" className={`${className} rounded-md hover:bg-muted`}>{children}</Link>
+  ) : (
+    <div className={className}>{children}</div>
   );
+}
+
+export function TaskBoard({ tasks, m, locale }: { tasks: TaskRow[]; m: Messages; locale: Locale }) {
+  const cols = COLUMNS.map((c) => ({ ...c, items: tasks.filter((t) => t.status === c.status) })).filter((c) => c.items.length > 0);
+  if (!cols.length) return <p className="text-sm text-muted-foreground">{m.missionControl.boardEmpty}</p>;
   return (
     <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2" data-testid="task-board">
       {cols.map((col) => (
@@ -39,9 +48,11 @@ export function TaskBoard({ tasks, m, locale }: { tasks: TaskRow[]; m: Messages;
           </h3>
           <ul className="space-y-2">
             {col.items.slice(0, col.status === "done" ? 8 : 20).map((t) => (
-              <li key={t.id} className="flex gap-2 rounded-md border bg-card p-2 text-sm shadow-xs">
-                {(AGENTS as readonly string[]).includes(t.agent) && <AgentAvatar agent={t.agent as AgentId} size="sm" />}
-                <span className="min-w-0">{taskTitle(t, m, locale)}</span>
+              <li key={t.id} className="rounded-md border bg-card text-sm shadow-xs">
+                <TaskBody task={t}>
+                  {(AGENTS as readonly string[]).includes(t.agent) && <AgentAvatar agent={t.agent as AgentId} size="sm" />}
+                  <span className="min-w-0">{taskTitle(t, m, locale)}</span>
+                </TaskBody>
               </li>
             ))}
           </ul>

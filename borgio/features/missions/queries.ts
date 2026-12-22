@@ -57,9 +57,10 @@ export type TaskRow = {
   updatedAt: string;
 };
 
-export async function listTasks(limit = 60): Promise<TaskRow[]> {
+/** To-dos the missions left behind. The agents' own steps are tasks too, but they're shown in the mission itself. */
+export async function listTodos(limit = 60): Promise<TaskRow[]> {
   const { supabase, userId } = await ownData();
-  const { data } = await supabase.from("agent_tasks").select("*").eq("user_id", userId).order("updated_at", { ascending: false }).limit(limit);
+  const { data } = await supabase.from("agent_tasks").select("*").eq("user_id", userId).is("step_id", null).order("updated_at", { ascending: false }).limit(limit);
   return (data ?? []).map((t) => ({
     id: t.id,
     agent: t.agent,
