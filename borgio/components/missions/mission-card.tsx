@@ -55,6 +55,7 @@ export function MissionCard({
   compact = false,
   brief = false,
   showApproval = !brief,
+  planRunning = false,
   via = "mission_control",
 }: {
   mission: MissionWithSteps;
@@ -66,6 +67,8 @@ export function MissionCard({
   brief?: boolean;
   /** Off wherever the same approval already appears next to the card. */
   showApproval?: boolean;
+  /** This mission's 90-day plan is the current one and still running. */
+  planRunning?: boolean;
   via?: "mission_control" | "chat";
 }) {
   const firstOpen = mission.steps.find((s) => s.status === "pending");
@@ -73,7 +76,9 @@ export function MissionCard({
   const pending = mission.approvals.find((a) => a.status === "pending");
   const started = mission.steps.filter((s) => s.status !== "pending" || (isRunning && firstOpen?.id === s.id));
   const steps = brief ? started.slice(-2) : compact ? started : mission.steps;
-  const statusLabel = paused && mission.status === "running" ? m.missionStatus.paused : lookup(m, `missionStatus.${mission.status}`);
+  // The mission that prepared an approved plan is over, but the plan has just begun.
+  const planApproved = mission.kind === "mortgage_ready_90" && mission.status === "completed" && mission.result?.activated === true;
+  const statusLabel = planApproved ? (planRunning ? m.planView.badge : m.planView.badgeApproved) : paused && mission.status === "running" ? m.missionStatus.paused : lookup(m, `missionStatus.${mission.status}`);
 
   return (
     <article className="rounded-xl border bg-card p-4 shadow-sm" data-testid="mission-card" data-mission-status={mission.status}>
@@ -84,7 +89,8 @@ export function MissionCard({
         </div>
         <Badge variant={paused && mission.status === "running" ? "secondary" : statusTone[mission.status]}>{statusLabel}</Badge>
       </header>
-      <Progress value={missionProgress(mission)} className="my-3" aria-label={m.missionUi.stepsTitle} />
+      {/* An approved plan has its own progress: a full bar here would say it's finished. */}
+      {planApproved ? <div className="h-3" /> : <Progress value={missionProgress(mission)} className="my-3" aria-label={m.missionUi.stepsTitle} />}
       {brief && (
         <p className="mb-2 text-xs text-muted-foreground">
           {fmt(m.missionUi.stepCount, { done: mission.steps.filter((s) => ["done", "approved", "rejected", "skipped"].includes(s.status)).length, total: mission.steps.length })}

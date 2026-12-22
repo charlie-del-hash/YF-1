@@ -3,7 +3,7 @@ import { DEFAULT_ASSUMPTIONS } from "@/lib/calculators/assumptions";
 import { mortgageReadiness } from "@/lib/calculators/readiness";
 import { luciaPassportAsOf } from "@/lib/demo/lucia";
 import { completeness } from "./completeness";
-import type { PassportFields } from "./fields";
+import { PASSPORT_FIELD_KEYS, type PassportFields } from "./fields";
 
 const lucia = luciaPassportAsOf(new Date("2026-12-19T12:00:00Z"));
 const retired = (tenure?: number): PassportFields => {
@@ -19,6 +19,12 @@ describe("months in the job, without a job", () => {
     const employed = { ...lucia };
     delete employed["employment.tenure_months"];
     expect(completeness(employed).missingCritical).toEqual(["employment.tenure_months"]);
+  });
+
+  it("doesn't keep someone retired from completing their Passport", () => {
+    const all = retired();
+    for (const k of PASSPORT_FIELD_KEYS) if (k !== "employment.tenure_months") all[k] ??= lucia["personal.age"];
+    expect(completeness(all).score).toBe(100);
   });
 
   it("never becomes a gap in the mortgage check", () => {

@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { ResumeButton } from "@/components/mission-control/resume-button";
+import { PlanTaskLink } from "@/components/plan/plan-task-link";
+import { NextTaskButtons } from "@/components/plan/next-task";
 import { StartMissionButton } from "@/components/missions/start-mission-button";
 import { Button } from "@/components/ui/button";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
 import { formatEUR } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/types";
 import type { NextStep } from "@/lib/next-step";
+import { planTaskHref, planTaskText } from "@/lib/plan/text";
 
 type Shown = Exclude<NextStep, { kind: "approve" }>;
 
@@ -18,7 +21,7 @@ export function NextStepCard({ step, targetPriceCents, m, locale }: { step: Show
     <section aria-labelledby="next-step-title" className="space-y-3 rounded-2xl border border-primary/30 bg-accent p-5" data-testid="next-step" data-step-kind={step.kind}>
       <div className="space-y-1">
         <p className="text-xs font-semibold uppercase tracking-wide text-primary">{t.label}</p>
-        <h2 id="next-step-title" className="flex items-center gap-2 text-lg font-semibold leading-snug">
+        <h2 id="next-step-title" tabIndex={-1} className="outline-none flex items-center gap-2 text-lg font-semibold leading-snug">
           {step.kind === "wait" && <Loader2 aria-hidden className="size-5 shrink-0 animate-spin text-primary motion-reduce:animate-none" />}
           {title}
         </h2>
@@ -63,6 +66,31 @@ export function NextStepCard({ step, targetPriceCents, m, locale }: { step: Show
           body: t.planBody,
           action: <StartMissionButton kind="mortgage_ready_90" label={t.planCta} goTo />,
         };
+      case "plan_finished":
+        return { title: t.finishedTitle, body: t.finishedBody, action: <StartMissionButton kind="mortgage_ready_90" label={m.planView.again} goTo /> };
+      case "plan_task": {
+        const href = planTaskHref(step.task.key);
+        const text = planTaskText(step.task.key, step.task.params, m, locale);
+        return {
+          title: text,
+          body: step.task.state === "late" ? fmt(m.planView.late, { n: step.task.week }) : fmt(t.taskBody, { n: step.task.week }),
+          action: (
+            <div className="flex flex-wrap items-center gap-2">
+              {href && (
+                <Button asChild>
+                  <PlanTaskLink href={href} label={lookup(m, `planView.go.${step.task.key}`)} m={m} />
+                </Button>
+              )}
+              <NextTaskButtons key={step.task.id} id={step.task.id} text={text} tickable={step.task.tickable} variant={href ? "outline" : "default"} />
+              {step.more > 0 && (
+                <Link href="/app/mortgage" className="py-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
+                  {step.more === 1 ? t.taskMoreOne : fmt(t.taskMore, { count: step.more })}
+                </Link>
+              )}
+            </div>
+          ),
+        };
+      }
       case "upload_document":
         return {
           title: fmt(t.docTitle, { doc: lookup(m, `docTypes.${step.doc}`) }),

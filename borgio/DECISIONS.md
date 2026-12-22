@@ -273,6 +273,23 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D39. The 90-day plan runs on real dates.**
+Approving the plan used to be the end of it: tasks were text, and nothing
+advanced. Now every task, the user's included, is a row in `agent_tasks` with
+its owner and week in `params` (no migration). `lib/plan/state.ts` works out
+the rest from the approval date, in calendar days in Madrid: the current week,
+what's late, and what's done. Nothing stores "week 3", so nothing can drift.
+Uploads and "complete your data" follow the documents and the Passport, and
+can't be ticked by hand; the user ticks the rest, and can undo it. A newer
+approved plan replaces the older one. Plans approved before this change have
+no user tasks and keep the static view.
+The plan never asks for more than people have. The transfer is capped at what
+is left each month, and the savings checks follow it, not the gap. When the
+gap can't close in 90 days even with cuts, the plan says so and suggests a
+lower price in week 1 (never below 20.000 €: that isn't a home). When their
+spending isn't known, it asks for it instead of assuming zero. Any task can be skipped: it then neither counts nor
+comes back, so nobody has to claim they did something to move on.
+
 **D38. Onboarding ends with a review, and the Passport shows what's there.**
 A wrong figure typed in onboarding (5.000 € of savings instead of 25.000)
 went unnoticed for a day, and every calculation started from it. After the

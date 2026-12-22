@@ -24,6 +24,7 @@ export function completeness(fields: PassportFields): Completeness {
   let weightFilled = 0;
   let weightVerified = 0;
   let filled = 0;
+  let total = 0;
   const missingCritical: PassportFieldKey[] = [];
   const bySection = Object.fromEntries(
     PASSPORT_SECTIONS.map((s) => [s, { filled: 0, total: 0 }]),
@@ -32,6 +33,9 @@ export function completeness(fields: PassportFields): Completeness {
   for (const key of PASSPORT_FIELD_KEYS) {
     const def = PASSPORT_FIELDS[key];
     const rec = fields[key];
+    // Nobody is asked for what doesn't apply to them, so it can't hold their score down.
+    if (rec === undefined && !appliesTo(key, fields)) continue;
+    total += 1;
     weightTotal += def.weight;
     bySection[def.section].total += 1;
     if (rec !== undefined) {
@@ -39,7 +43,7 @@ export function completeness(fields: PassportFields): Completeness {
       weightFilled += def.weight;
       bySection[def.section].filled += 1;
       if (rec.confidence !== "self_reported") weightVerified += def.weight;
-    } else if ("mortgageCritical" in def && def.mortgageCritical && appliesTo(key, fields)) {
+    } else if ("mortgageCritical" in def && def.mortgageCritical) {
       missingCritical.push(key);
     }
   }
@@ -47,7 +51,7 @@ export function completeness(fields: PassportFields): Completeness {
   return {
     score: Math.round((weightFilled / weightTotal) * 100),
     filled,
-    total: PASSPORT_FIELD_KEYS.length,
+    total,
     verifiedScore: weightFilled === 0 ? 0 : Math.round((weightVerified / weightFilled) * 100),
     missingCritical,
     bySection,

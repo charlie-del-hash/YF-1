@@ -7,7 +7,8 @@ import { purchaseCash } from "../../calculators/mortgage";
 import { mortgageReadiness, ninetyDayPlan, requiredDocuments, type Readiness } from "../../calculators/readiness";
 import { findSpendingCuts } from "../../calculators/savings";
 import { numberField, stringField } from "../../passport/fields";
-import type { Evidence, JsonObject, MissionDef, StepContext, StepDef, StepOutcome } from "../types";
+import { todayMadrid } from "../../i18n/format";
+import type { AgentId, Evidence, JsonObject, MissionDef, StepContext, StepDef, StepOutcome } from "../types";
 import { arr, asJson, emergencyReserve, gatherFinancials, needsData, num, optNum, str } from "./shared";
 
 const gatherStep: StepDef = {
@@ -219,6 +220,15 @@ export const mortgageReadinessMission: MissionDef = {
   },
 };
 
+function buildPlan(ctx: StepContext): JsonObject {
+  return asJson(
+    ninetyDayPlan(readinessFor(ctx, targetPrice(ctx)), {
+      cutsMonthlyCents: ctx.data.approvedCutsMonthlyCents,
+      potentialCutsMonthlyCents: num(ctx.outputs.capacity, "potentialCutsMonthlyCents"),
+    }),
+  );
+}
+
 export const mortgageReady90: MissionDef = {
   kind: "mortgage_ready_90",
   steps: [
@@ -285,9 +295,7 @@ export const mortgageReady90: MissionDef = {
       kind: "plan",
       capability: "read_passport",
       run: (ctx): StepOutcome => {
-        const r = readinessFor(ctx, targetPrice(ctx));
-        const plan = ninetyDayPlan(r, { cutsMonthlyCents: ctx.data.approvedCutsMonthlyCents });
-        return { output: asJson(plan), evidence: [{ kind: "calculator", name: "ninetyDayPlan" }] };
+        return { output: buildPlan(ctx), evidence: [{ kind: "calculator", name: "ninetyDayPlan" }] };
       },
     },
     {
@@ -314,18 +322,31 @@ export const mortgageReady90: MissionDef = {
       capability: null,
       run: (ctx): StepOutcome => {
         if (str(ctx.outputs.activate, "decision") !== "approved") return { output: { activated: false } };
-        const tasks = arr(ctx.outputs.plan, "weeks").flatMap((w) => {
+        // Everyone's tasks, the user's included: the plan view follows them all (D39).
+        // A plan prepared before 2026-12-22 could ask for more than the user earns: work it out again.
+        const rebuilt = "monthlyTransferCents" in (ctx.outputs.plan ?? {}) ? null : buildPlan(ctx);
+        const plan = rebuilt ?? ctx.outputs.plan;
+        const tasks = arr(plan, "weeks").flatMap((w) => {
           const week = w as JsonObject;
           return arr(week, "tasks")
             .map((t) => t as JsonObject)
-            .filter((t) => str(t, "owner") === "agent")
             .map((t) => ({
-              agent: (str(t, "agent") ?? "mortgage") as "mortgage",
+              agent: (str(t, "agent") ?? "coordinator") as AgentId,
               titleKey: `plan.${str(t, "key")}`,
-              params: { ...((t.params as JsonObject | undefined) ?? {}), week: num(week, "week") },
+              params: { ...((t.params as JsonObject | undefined) ?? {}), week: num(week, "week"), owner: str(t, "owner") === "you" ? "you" : "agent" },
             }));
-        });
-        return { output: { activated: true, tasks: tasks.length }, effects: [{ type: "create_tasks", tasks }] };
+        }).map((t, order) => ({ ...t, params: { ...t.params, order } }));
+        return {
+          output: {
+            activated: true,
+            tasks: tasks.length,
+            ...(rebuilt && { plan: rebuilt }),
+            startedOn: todayMadrid(ctx.now),
+            // What later savings checks compare against.
+            startingSavingsCents: num(ctx.outputs.gather, "liquidCents"),
+          },
+          effects: [{ type: "create_tasks", tasks }],
+        };
       },
     },
   ],
@@ -336,8 +357,10 @@ export const mortgageReady90: MissionDef = {
       status: "ok",
       ...ctx.outputs.assess,
       ...ctx.outputs.capacity,
-      plan: ctx.outputs.plan ?? null,
+      plan: ctx.outputs.tasks?.plan ?? ctx.outputs.plan ?? null,
       activated: ctx.outputs.tasks?.activated === true,
+      startedOn: str(ctx.outputs.tasks, "startedOn"),
+      startingSavingsCents: optNum(ctx.outputs.tasks, "startingSavingsCents"),
       missingDocs: arr(ctx.outputs.docs, "missing"),
     });
   },

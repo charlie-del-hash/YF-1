@@ -30,6 +30,8 @@ export type Readiness = {
   targetPriceCents: number | null;
   availableSavingsCents: number;
   monthlySurplusCents: number;
+  /** Without both kinds of spending, the surplus is only an upper limit. */
+  spendingKnown: boolean;
   termYears: number;
   affordability: Affordability | null;
   assessment: PurchaseAssessment | null;
@@ -134,6 +136,7 @@ export function mortgageReadiness(i: {
     targetPriceCents: target,
     availableSavingsCents: available,
     monthlySurplusCents: surplus,
+    spendingKnown: f["expenses.essential_monthly"] !== undefined && f["expenses.discretionary_monthly"] !== undefined,
     termYears,
     affordability: aff,
     assessment,
@@ -153,70 +156,88 @@ export type PlanWeek = { week: number; tasks: PlanTask[] };
 
 export type NinetyDayPlan = {
   weeks: PlanWeek[];
+  /** What would close the deposit gap in three months, affordable or not. */
   monthlySavingNeededCents: number;
+  /** What the plan asks them to save: never more than they have left. */
+  monthlyTransferCents: number;
   /** Can the deposit gap close in three months with the surplus (+ any approved cuts)? */
   depositClosable: boolean;
   /** Cash gap left after 90 days at the current surplus plus cuts. */
   projectedGapAt90Cents: number;
+  /** Can it close with the cuts the Savings agent has seen, too? True when their spending isn't known. */
+  reachable: boolean;
+  /** How long it takes at today's rate. Null when nothing is left to save, or spending isn't known. */
+  monthsToClose: number | null;
 };
 
 const roundUpTo = (cents: number, step: number) => Math.ceil(cents / step) * step;
+/** A price to aim for, down to the thousand euros: cents would claim a precision it doesn't have. */
+const roundPrice = (cents: number) => Math.floor(cents / 100_000) * 100_000;
+/** Below this it isn't a home's price, so it isn't advice. */
+const LOWEST_PRICE = 2_000_000;
 
 /** A week-by-week plan built from the actual gaps. Deterministic. */
-export function ninetyDayPlan(r: Readiness, opts: { cutsMonthlyCents?: number } = {}): NinetyDayPlan {
+export function ninetyDayPlan(r: Readiness, opts: { cutsMonthlyCents?: number; potentialCutsMonthlyCents?: number } = {}): NinetyDayPlan {
   const weeks = new Map<number, PlanTask[]>();
   const add = (week: number, task: PlanTask) => weeks.set(week, [...(weeks.get(week) ?? []), task]);
 
   const gap = (k: GapKind) => r.gaps.find((g) => g.kind === k);
   const cuts = Math.max(0, opts.cutsMonthlyCents ?? 0);
-  const capacity = Math.max(0, r.monthlySurplusCents) + cuts;
+  const potential = Math.max(0, opts.potentialCutsMonthlyCents ?? 0);
+  // Cuts fill the hole of someone who overspends before they count as saving.
+  const left = r.monthlySurplusCents + cuts;
+  const capacity = Math.max(0, left);
+  const deposit = gap("deposit")?.amountCents ?? 0;
+  const monthlyNeeded = roundUpTo(Math.ceil(deposit / 3), 1000);
+  const closable = capacity * 3 >= deposit;
+  const reachable = !r.spendingKnown || Math.max(0, left + potential) * 3 >= deposit;
+  const transfer = r.spendingKnown ? Math.min(monthlyNeeded, Math.floor(capacity / 1000) * 1000) : 0;
+  const lowerPrice = closable ? 0 : roundPrice(r.affordability?.maxPriceCents ?? 0);
+  const considerLowerPrice: PlanTask = { key: "considerLowerPrice", params: { price: lowerPrice }, owner: "you", agent: "mortgage" };
 
-  add(1, { key: "confirmPassport", owner: "you" });
+  add(1, { key: "confirmPassport", owner: "you", agent: "passport" });
+  // Out of reach in 90 days even with cuts: that comes before anything else.
+  if (!reachable && lowerPrice >= LOWEST_PRICE) add(1, considerLowerPrice);
+  if (deposit > 0 && !r.spendingKnown) add(1, { key: "addSpending", owner: "you", agent: "savings" });
   const data = gap("data");
-  if (data?.fields?.length) add(1, { key: "completeData", params: { count: data.fields.length }, owner: "you" });
-  for (const d of r.missingDocs) add(1, { key: "uploadDoc", params: { doc: d }, owner: "you" });
+  if (data?.fields?.length) add(1, { key: "completeData", params: { count: data.fields.length }, owner: "you", agent: "passport" });
+  for (const d of r.missingDocs) add(1, { key: "uploadDoc", params: { doc: d }, owner: "you", agent: "documents" });
   if (r.missingDocs.length > 0) add(1, { key: "trackDocs", owner: "agent", agent: "documents" });
 
-  add(2, { key: "requestCirbe", owner: "you" });
-  if (gap("credit")) add(2, { key: "fixCredit", owner: "you" });
+  add(2, { key: "requestCirbe", owner: "you", agent: "mortgage" });
+  if (gap("credit")) add(2, { key: "fixCredit", owner: "you", agent: "mortgage" });
 
-  let monthlyNeeded = 0;
-  let closable = true;
-  let projectedGap = 0;
-  const deposit = gap("deposit");
-  if (deposit?.amountCents) {
-    monthlyNeeded = roundUpTo(Math.ceil(deposit.amountCents / 3), 1000);
-    closable = capacity * 3 >= deposit.amountCents;
-    projectedGap = Math.max(0, deposit.amountCents - capacity * 3);
-    add(2, { key: "automateSaving", params: { amount: monthlyNeeded }, owner: "you" });
-    if (Math.max(0, r.monthlySurplusCents) < monthlyNeeded && cuts === 0) {
-      add(2, { key: "runCutSpending", params: { amount: roundUpTo(monthlyNeeded - Math.max(0, r.monthlySurplusCents), 5000) }, owner: "agent", agent: "savings" });
+  if (deposit > 0) {
+    if (!r.spendingKnown) add(2, { key: "automateWhatsLeft", owner: "you", agent: "savings" });
+    if (transfer > 0) add(2, { key: "automateSaving", params: { amount: transfer }, owner: "you", agent: "savings" });
+    if (capacity < monthlyNeeded && cuts === 0) {
+      // No more than the agent has seen it could find, or 200 € to start looking.
+      const amount = Math.min(roundUpTo(monthlyNeeded - capacity, 5000), Math.max(20_000, Math.floor(potential / 1000) * 1000));
+      add(2, { key: "runCutSpending", params: { amount }, owner: "agent", agent: "savings" });
     }
-    if (!closable && r.affordability) {
-      add(3, { key: "considerLowerPrice", params: { price: r.affordability.maxPriceCents }, owner: "you" });
-    }
-    add(4, { key: "checkSavings", params: { amount: monthlyNeeded }, owner: "agent", agent: "savings" });
-    add(8, { key: "checkSavings", params: { amount: monthlyNeeded * 2 }, owner: "agent", agent: "savings" });
-    add(12, { key: "checkSavings", params: { amount: monthlyNeeded * 3 }, owner: "agent", agent: "savings" });
+    if (reachable && lowerPrice >= LOWEST_PRICE) add(3, considerLowerPrice);
+    if (transfer > 0) for (const month of [1, 2, 3]) add(month * 4, { key: "checkSavings", params: { amount: transfer * month }, owner: "agent", agent: "savings" });
   }
 
-  const dti = gap("dti");
-  if (dti && r.affordability) add(3, { key: "reduceDti", params: { price: r.affordability.maxPriceByIncomeCents }, owner: "you" });
+  const incomePrice = roundPrice(r.affordability?.maxPriceByIncomeCents ?? 0);
+  if (gap("dti") && incomePrice >= LOWEST_PRICE) add(3, { key: "reduceDti", params: { price: incomePrice }, owner: "you", agent: "mortgage" });
   if (gap("stress")) add(5, { key: "compareRates", owner: "agent", agent: "mortgage" });
-  const tenure = gap("tenure");
-  if (tenure?.months) add(3, { key: "tenureWait", params: { months: tenure.months }, owner: "you" });
-  if (gap("employment")) add(3, { key: "employmentEvidence", owner: "you" });
+  // Months still to go in a new job are shown as a gap: waiting isn't a task.
+  if (gap("employment")) add(3, { key: "employmentEvidence", owner: "you", agent: "documents" });
 
   add(6, { key: "reviewInsurance", owner: "agent", agent: "insurance" });
   add(9, { key: "prepareSummary", owner: "agent", agent: "passport" });
-  add(10, { key: "shareWithBroker", owner: "you" });
+  add(10, { key: "shareWithBroker", owner: "you", agent: "passport" });
   add(13, { key: "finalCheck", owner: "agent", agent: "mortgage" });
 
   return {
     weeks: [...weeks.entries()].sort(([x], [y]) => x - y).map(([week, tasks]) => ({ week, tasks })),
     monthlySavingNeededCents: monthlyNeeded,
+    monthlyTransferCents: transfer,
     depositClosable: closable,
-    projectedGapAt90Cents: projectedGap,
+    projectedGapAt90Cents: Math.max(0, deposit - capacity * 3),
+    reachable,
+    monthsToClose: deposit > 0 && r.spendingKnown && capacity > 0 ? Math.ceil(deposit / capacity) : null,
   };
 }
 

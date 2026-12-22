@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { listMissions } from "@/features/missions/queries";
 import { getGoals, getPassport } from "@/features/passport/queries";
+import { PlanProgress } from "@/components/plan/plan-progress";
+import { currentPlan } from "@/features/plan/queries";
 import { requireOnboardedViewer } from "@/lib/auth";
 import { availableForPurchase } from "@/lib/calculators/affordability";
 import { DEFAULT_ASSUMPTIONS } from "@/lib/calculators/assumptions";
@@ -25,11 +27,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function MortgagePage() {
   const viewer = await requireOnboardedViewer("/app/mortgage");
-  const [{ m, locale }, passport, goals, missions] = await Promise.all([
+  const [{ m, locale }, passport, goals, missions, plan] = await Promise.all([
     getI18n(),
     getPassport(viewer.id),
     getGoals(),
     listMissions({ kinds: ["mortgage_ready_90"], limit: 1 }),
+    currentPlan(),
   ]);
 
   const reserve = goals.find((g) => g.kind === "emergency_fund")?.savedCents ?? 0;
@@ -62,6 +65,10 @@ export default async function MortgagePage() {
         </Alert>
       )}
 
+      {/* A newer mission still being worked out comes before the plan it would replace. */}
+      {plan && !missionActive ? (
+        <PlanProgress plan={plan} m={m} locale={locale} />
+      ) : (
       <Card className="border-primary/30 bg-accent/40">
         <CardHeader className="gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
@@ -95,8 +102,11 @@ export default async function MortgagePage() {
           </CardContent>
         )}
       </Card>
+      )}
 
-      <MortgageSimulator initial={initial} />
+      <div id="simulador" className="scroll-mt-20">
+        <MortgageSimulator initial={initial} />
+      </div>
     </PageContainer>
   );
 }
