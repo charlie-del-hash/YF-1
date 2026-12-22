@@ -272,6 +272,27 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D43. A cut counts once, and nobody is told to drop their insurance.**
+Approved cuts are added to the monthly surplus, which comes from the spending
+in the Passport. `lib/savings/approved-cuts.ts` works out how much, from the
+to-do each approved cut leaves:
+
+- A cut stops being added once it's done and the spending figure it lowers has
+  changed since, or is from a later day: by then it's in the figure. Closing
+  the to-do keeps the figure of that moment, so a change on the same day counts.
+- Approved in two searches while it was still to do, a bill counts once. A
+  further cut to a bill that had already gone down adds up.
+- There's one limit on variable spending at a time, and it isn't proposed again
+  while it's running.
+- With no spending figure the surplus takes it as 0 €, so a cut adds nothing.
+
+One case is still counted twice, because nothing in the data tells it apart:
+lowering the spending figure first, and marking the cut as done afterwards or
+never.
+
+Bills people can't simply cancel start as essential however they're added, and
+insurance is never proposed for dropping, whatever it's marked as.
+
 **D42. Each screen puts the question next to its data, and folds the rest.**
 Savings asks "¿Dónde puedo recortar?" above the bills and "¿Cuánto tardo en
 reunir mi fondo de emergencia?" under the goals, instead of in a card below both. It shows

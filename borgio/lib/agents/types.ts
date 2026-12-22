@@ -145,8 +145,10 @@ export type EngineData = {
   documentTypes: DocType[];
   recurringCosts: RecurringCostInput[];
   goals: GoalRecord[];
-  /** Monthly savings from spending cuts the user already approved. */
+  /** Monthly savings from approved spending cuts that aren't in the Passport's spending yet. */
   approvedCutsMonthlyCents: number;
+  /** They already agreed to a limit on variable spending, and it isn't in that figure yet. */
+  spendingCapped: boolean;
 };
 
 export type Effect =

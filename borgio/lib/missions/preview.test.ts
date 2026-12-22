@@ -16,6 +16,7 @@ const data: EngineData = {
   recurringCosts: LUCIA_RECURRING_COSTS.map((c, i) => ({ id: `c${i}`, name: c.name, category: c.category, amountCents: c.amount_cents, frequency: c.frequency, essential: c.essential, status: "active" })),
   goals: [],
   approvedCutsMonthlyCents: 0,
+  spendingCapped: false,
 };
 
 async function upToApproval(kind: MissionKind) {

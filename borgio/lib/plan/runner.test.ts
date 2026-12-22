@@ -26,6 +26,7 @@ function data(over: Partial<EngineData> = {}): EngineData {
     recurringCosts: LUCIA_RECURRING_COSTS.map((c, i) => ({ id: `cost-${i}`, name: c.name, category: c.category, amountCents: c.amount_cents, frequency: c.frequency, essential: c.essential, status: "active" as const })),
     goals: LUCIA_GOALS.map((g, i) => ({ id: `goal-${i}`, kind: g.kind, name: g.name_es, targetCents: g.target_cents, savedCents: g.saved_cents, monthlyContributionCents: g.monthly_contribution_cents })),
     approvedCutsMonthlyCents: 0,
+    spendingCapped: false,
     ...over,
   };
 }

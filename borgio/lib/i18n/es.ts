@@ -708,7 +708,7 @@ export const es = {
     recurringEmpty: "¿Qué pagas todos los meses o todos los años? Empieza por aquí:",
     recurringNone: "¿No pagas nada de esto? Dinos cuánto gastas al mes en ocio, compras y comer fuera. Si no gastas nada, pon 0.",
     recurringAnyElse: "¿Te falta alguno?",
-    variableAsk: "¿Y en lo que cambia cada mes: ocio, compras y comer fuera?",
+    variableAsk: "¿Cuánto gastas en lo que cambia cada mes: ocio, compras y comer fuera?",
     recurringMore: "Ver los {count} restantes",
     cutsTitle: "¿Dónde puedo recortar?",
     cutsBody: "El agente Ahorro busca 200 € al mes entre tus gastos. Nada cambia sin tu aprobación.",

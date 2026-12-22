@@ -38,10 +38,10 @@ live only in Vercel's environment settings.
 
 All run in this environment on the final commit:
 
-- `pnpm test`: **143 unit tests** pass: calculators (reference payments checked independently to 50 digits), the engine (approvals, rejection, pause, permissions, concurrent ticks), intents and the Coordinator's direct answers, the LLM number guard, the money parser, i18n parity, the webhook signature check.
-- `pnpm test:integration`: **3** tests run real missions through the Supabase store; parallel approvals resolve exactly once.
+- `pnpm test`: **331 unit tests** pass: calculators (reference payments checked independently to 50 digits), the engine (approvals, rejection, pause, permissions, concurrent ticks), intents and the Coordinator's direct answers, the LLM number guard, the money parser, i18n parity, the webhook signature check.
+- `pnpm test:integration`: **5** tests run real missions through the Supabase store; parallel approvals resolve exactly once, and an approved cut counts for what it saves.
 - `pnpm test:sql`: the RLS suite passes as user A, user B, an admin, anon and a demo visitor. It checks reads, writes, column grants, the provenance trigger, the append-only audit log, the function privileges and the storage folder rule.
-- `pnpm test:e2e`: **16 Playwright tests** pass against a production build and the local stack. They cover:
+- `pnpm test:e2e`: **38 Playwright tests** pass against a production build and the local stack. They cover:
   - a link built like Supabase's default email, opened in another browser (it says so), then twice in the browser that asked (signed in both times);
   - a magic-link sign-up through the local inbox, onboarding, the Passport score, upload, verification and the PDF;
   - "¿Puedo comprar una casa de 220.000 €?", answered with €59,400 needed, €1,500 short and €732.56/month;

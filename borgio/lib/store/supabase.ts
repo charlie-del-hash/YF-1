@@ -29,9 +29,11 @@ import type {
   TaskStatus,
 } from "@/lib/agents/types";
 import type { RecurringCostInput } from "@/lib/calculators/savings";
+import { todayMadrid } from "@/lib/i18n/format";
 import { isLocale } from "@/lib/i18n/types";
 import type { DocType } from "@/lib/passport/fields";
 import { parsePassportFields } from "@/lib/passport/schema";
+import { approvedCuts } from "@/lib/savings/approved-cuts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -134,31 +136,33 @@ export class SupabaseEngineStore implements EngineStore {
 
   async loadData(userId: string): Promise<EngineData> {
     this.own(userId);
-    const [profile, passport, docs, costs, goals, cuts, dropped] = await Promise.all([
+    const [profile, passport, docs, costs, goals, todos] = await Promise.all([
       this.db.from("profiles").select("locale, is_demo, agents_paused, agent_permissions").eq("id", userId).single(),
       this.db.from("financial_passports").select("fields").eq("user_id", userId).maybeSingle(),
       this.db.from("documents").select("doc_type").eq("user_id", userId),
       this.db.from("recurring_costs").select("*").eq("user_id", userId),
       this.db.from("savings_goals").select("*").eq("user_id", userId),
-      this.db.from("missions").select("result").eq("user_id", userId).eq("kind", "cut_spending").eq("status", "completed"),
-      this.db.from("agent_tasks").select("params").eq("user_id", userId).like("title_key", "cuts.%").contains("params", { dropped: true }),
+      this.db.from("agent_tasks").select("title_key, status, params, created_at, updated_at").eq("user_id", userId).like("title_key", "cuts.%"),
     ]);
     const p = check(profile);
-    // Cuts the user approved and later decided not to make aren't money to plan with.
-    const droppedCuts = (check(dropped) ?? []).reduce((sum, t) => {
-      const amount = (t.params as JsonObject | null)?.amount;
-      return typeof amount === "number" ? sum + amount : sum;
-    }, 0);
-    const approvedCuts = (check(cuts) ?? []).reduce((sum, m) => {
-      const r = m.result as JsonObject | null;
-      return r?.applied === true && typeof r.totalMonthlyCents === "number" ? sum + r.totalMonthlyCents : sum;
-    }, 0);
+    const fields = parsePassportFields(maybe(passport)?.fields ?? {});
+    // Every approved cut leaves a to-do that says what became of it.
+    const cuts = approvedCuts({
+      todos: (check(todos) ?? []).map((t) => ({
+        titleKey: t.title_key,
+        params: (t.params ?? {}) as JsonObject,
+        createdAt: t.created_at,
+        done: t.status === "done" ? { at: t.updated_at, day: todayMadrid(new Date(t.updated_at)) } : null,
+      })),
+      bills: check(costs) ?? [],
+      passport: fields,
+    });
     return {
       locale: isLocale(p.locale) ? p.locale : "es",
       isDemo: p.is_demo,
       paused: p.agents_paused,
       permissions: (p.agent_permissions ?? {}) as AgentPermissions,
-      passport: parsePassportFields(maybe(passport)?.fields ?? {}),
+      passport: fields,
       documentTypes: [...new Set((check(docs) ?? []).map((d) => d.doc_type as DocType))],
       recurringCosts: (check(costs) ?? []).map(
         (c): RecurringCostInput => ({
@@ -181,7 +185,8 @@ export class SupabaseEngineStore implements EngineStore {
           monthlyContributionCents: g.monthly_contribution_cents,
         }),
       ),
-      approvedCutsMonthlyCents: Math.max(0, approvedCuts - droppedCuts),
+      approvedCutsMonthlyCents: cuts.monthlyCents,
+      spendingCapped: cuts.spendingCapped,
     };
   }
 

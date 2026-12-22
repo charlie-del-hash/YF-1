@@ -90,7 +90,7 @@ const MEMBERSHIP_CATEGORIES = new Set(["delivery", "transport"]);
  */
 export function findSpendingCuts(
   costs: RecurringCostInput[],
-  opts: { targetMonthlyCents: number; discretionaryMonthlyCents: number },
+  opts: { targetMonthlyCents: number; discretionaryMonthlyCents: number; /** They already agreed to a limit on it. */ alreadyCapped?: boolean },
 ): { actions: SpendingAction[]; allCandidates: SpendingAction[]; totalMonthlyCents: number; reachedTarget: boolean } {
   const active = costs.filter((c) => c.status === "active" && c.category !== "loan");
   const candidates: SpendingAction[] = [];
@@ -114,16 +114,18 @@ export function findSpendingCuts(
       });
     } else if (!c.essential && MEMBERSHIP_CATEGORIES.has(c.category)) {
       candidates.push({ kind: "cancel_membership", costId: c.id, costName: c.name, monthlySavingCents: m });
-    } else if (!c.essential && c.frequency === "yearly" && c.category !== "streaming") {
+    } else if (!c.essential && c.frequency === "yearly" && c.category !== "streaming" && c.category !== "insurance") {
+      // Not insurance: it may be compulsory, or something the mortgage needs.
       candidates.push({ kind: "review_yearly", costId: c.id, costName: c.name, monthlySavingCents: m });
     }
   }
 
   // 2. A cap on the discretionary spending that isn't already a listed subscription.
-  const listedNonEssential = active.filter((c) => !c.essential).reduce((s, c) => s + monthlyAmount(c), 0);
+  //    Bills waiting to be cancelled are listed too: cutting them isn't part of the cap.
+  const listedNonEssential = costs.filter((c) => c.status !== "cancelled" && c.category !== "loan" && !c.essential).reduce((s, c) => s + monthlyAmount(c), 0);
   const looseDiscretionary = Math.max(0, opts.discretionaryMonthlyCents - listedNonEssential);
   const cap = Math.round(looseDiscretionary * SPENDING_BENCHMARKS.discretionaryCapShare);
-  if (cap > 0) candidates.push({ kind: "cap_discretionary", monthlySavingCents: cap });
+  if (cap > 0 && !opts.alreadyCapped) candidates.push({ kind: "cap_discretionary", monthlySavingCents: cap });
 
   const sorted = candidates.filter((c) => c.monthlySavingCents > 0).sort((x, y) => y.monthlySavingCents - x.monthlySavingCents);
   const actions: SpendingAction[] = [];
