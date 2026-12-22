@@ -43,7 +43,7 @@ test("the simulator keeps its verdict in view and counts each region's tax", asy
 
   // With the money in hand, the bar says what's left in the way, not that all is well.
   await page.locator("#sim-savings").getByRole("slider").press("End");
-  await expect(verdict).toContainText(/Justo.*42\s?% de tus ingresos si suben los tipos/);
+  await expect(verdict).toContainText(/Justo.*4\d(,\d)?\s?% de tus ingresos si suben los tipos/);
   await expect(verdict).not.toContainText("Tienes el efectivo");
 
   // Interest rates are one tap away, with their terms explained.

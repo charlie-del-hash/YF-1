@@ -2,23 +2,25 @@
 
 import { useState, useTransition } from "react";
 import { setAppInterest } from "@/features/savings/actions";
+import { fmt } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
 import { Switch } from "@/components/ui/switch";
 
-export function AppInterestSwitch({ appKey, initial, label }: { appKey: string; initial: boolean; label: string }) {
+export function AppInterestSwitch({ appKey, initial, name }: { appKey: string; initial: boolean; name: string }) {
   const { m } = useI18n();
   const [on, setOn] = useState(initial);
   const [error, setError] = useState(false);
   const [, start] = useTransition();
   const id = `interest-${appKey}`;
   return (
-    <div className="flex items-center justify-between gap-3">
-      <label htmlFor={id} className="text-sm font-medium">
-        {m.connectedApps.interested}
-        <span className="sr-only">: {label}</span>
-      </label>
+    <>
+      <div className="flex min-h-9 items-center justify-between gap-3">
+        <label htmlFor={id} className="font-medium">
+          {name}
+        </label>
       <Switch
         id={id}
+        aria-label={fmt(m.connectedApps.interested, { name })}
         checked={on}
         onCheckedChange={(next) => {
           setOn(next);
@@ -32,7 +34,12 @@ export function AppInterestSwitch({ appKey, initial, label }: { appKey: string; 
           });
         }}
       />
-      {error && <span role="alert" className="sr-only">{m.common.errorGeneric}</span>}
-    </div>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {m.connectedApps.saveError}
+        </p>
+      )}
+    </>
   );
 }

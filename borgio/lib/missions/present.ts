@@ -31,7 +31,7 @@ export function evidenceLine(e: Evidence, m: Messages, locale: Locale): string {
     case "missing_field":
       return fmt(m.evidence.missing, { field: lookup(m, `fields.${e.field}`) });
     case "calculator":
-      return fmt(m.evidence.calculator, { name: e.name });
+      return fmt(m.evidence.calculator, { name: lookup(m, `evidence.calculators.${e.name}`) });
     case "assumption": {
       const isAge = e.key === "maxAgeAtEnd" || e.key === "defaultTermYears";
       return fmt(m.evidence.assumption, { name: lookup(m, `evidence.assumptions.${e.key}`), value: isAge ? String(e.value) : formatPercent(e.value, locale, 2) });

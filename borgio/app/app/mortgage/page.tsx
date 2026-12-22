@@ -51,6 +51,16 @@ export default async function MortgagePage() {
   };
   const mission = missions[0];
   const missionActive = mission && !["completed", "failed", "cancelled"].includes(mission.status);
+  // Say what the plan is really waiting for: the user, a permission, or the agents.
+  const missionNote = !missionActive
+    ? m.missionUi.noMissions
+    : mission.status === "waiting_approval"
+      ? m.mortgage.planReady
+      : mission.status === "blocked"
+        ? m.missionUi.blockedNotice
+        : viewer.agentsPaused
+          ? m.nextStep.resumeTitle
+          : m.mortgage.planPending;
 
   return (
     <PageContainer>
@@ -95,7 +105,9 @@ export default async function MortgagePage() {
                 <MissionResult kind="mortgage_ready_90" result={mission.result} m={m} locale={locale} />
               </>
             ) : (
-              <p className="text-sm text-muted-foreground">{missionActive ? m.mortgage.planPending : m.missionUi.noMissions}</p>
+              <p className="text-sm text-muted-foreground">
+                {missionNote}
+              </p>
             )}
             {mission.status === "completed" && (
               <StartMissionButton kind="mortgage_ready_90" label={m.mortgage.missionStart} variant="outline" size="sm" goTo />

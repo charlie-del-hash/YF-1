@@ -78,21 +78,26 @@ export default async function PassportPage() {
                 const doc = verifier ? documents.find((d) => d.docType === verifier) : undefined;
                 const unverified = rec.confidence === "self_reported" && verifier !== undefined;
                 return (
-                  <li key={key} className="space-y-1 py-2.5" data-field={key}>
-                    <div className="flex items-center gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm text-muted-foreground">{lookup(m, `fields.${key}`)}</p>
-                        <p className="font-medium tabular-nums" data-testid={`value-${key}`}>
-                          {display}
-                        </p>
+                  <li key={key} className="py-2" data-field={key}>
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <p className="text-sm text-muted-foreground">{lookup(m, `fields.${key}`)}</p>
+                      <p className="ml-auto text-right font-medium tabular-nums" data-testid={`value-${key}`}>
+                        {display}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <ProvenanceBadge confidence={rec.confidence} label={lookup(m, `confidence.${rec.confidence}`)} />
+                        {/* The badge already says where most data came from. A sample "verified by the bank" has to say it's a sample. */}
+                        {(rec.source === "agent" || (rec.source === "demo" && rec.confidence !== "self_reported")) && (
+                          <>
+                            <span>{lookup(m, `sources.${rec.source}`)}</span>
+                            <span aria-hidden>·</span>
+                          </>
+                        )}
+                        <time dateTime={rec.as_of}>{formatDate(rec.as_of, locale)}</time>
                       </div>
                       <FieldEditor field={key} current={rec.value} display={display} />
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      <ProvenanceBadge confidence={rec.confidence} label={lookup(m, `confidence.${rec.confidence}`)} />
-                      <span>{lookup(m, `sources.${rec.source}`)}</span>
-                      <span aria-hidden>·</span>
-                      <time dateTime={rec.as_of}>{formatDate(rec.as_of, locale)}</time>
                     </div>
                     {unverified &&
                       (doc ? (

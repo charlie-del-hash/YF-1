@@ -106,6 +106,7 @@ test("paused agents can be resumed from the top of home", async ({ page }) => {
 test("a mission stopped by a permission says so, and leads to it", async ({ page }) => {
   await startDemo(page);
   await page.goto("/app/settings");
+  await page.getByTestId("agent-savings").locator("summary").click();
   await page.getByTestId("perm-savings-propose_actions").click();
   await expect(page.getByTestId("perm-savings-propose_actions")).toHaveAttribute("aria-checked", "false");
   await expect(page.getByTestId("perm-savings-propose_actions")).toHaveAttribute("aria-busy", "false"); // Saved.
@@ -114,12 +115,17 @@ test("a mission stopped by a permission says so, and leads to it", async ({ page
   await expect(page.getByTestId("next-step")).toHaveAttribute("data-step-kind", "blocked", { timeout: 30_000 });
   await page.getByTestId("next-step").getByRole("link").click();
   await page.waitForURL("**/app/settings#agentes");
+  // The agent with a permission off is already open; the others aren't.
+  await expect(page.getByTestId("perm-savings-propose_actions")).toBeVisible();
+  await expect(page.getByTestId("agent-savings")).toContainText("1 de 2 permisos activos");
+  await expect(page.getByTestId("perm-mortgage-propose_actions")).toBeHidden();
 });
 
 test("agent permissions live in Settings, one tap from home", async ({ page }) => {
   await startDemo(page);
   await page.getByRole("link", { name: "Elegir qué puede hacer cada agente" }).click();
   await page.waitForURL("**/app/settings#agentes");
+  await page.getByTestId("agent-savings").locator("summary").click();
   const toggle = page.getByTestId("perm-savings-propose_actions");
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await toggle.click();
@@ -132,6 +138,7 @@ test("agent permissions live in Settings, one tap from home", async ({ page }) =
 test("a permission that couldn't be saved goes back to what it really is", async ({ page }) => {
   await startDemo(page);
   await page.goto("/app/settings");
+  await page.getByTestId("agent-savings").locator("summary").click();
   const toggle = page.getByTestId("perm-savings-propose_actions");
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   const saves = (url: URL) => url.pathname === "/app/settings";

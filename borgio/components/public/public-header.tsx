@@ -22,7 +22,7 @@ export async function PublicHeader() {
           <LanguageSwitch compact />
           {viewer ? (
             <Button asChild size="sm">
-              <Link href="/app">{m.nav.missionControl}</Link>
+              <Link href="/app">{m.nav.openApp}</Link>
             </Button>
           ) : (
             <>

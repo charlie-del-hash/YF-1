@@ -186,6 +186,38 @@ describe("the agents' part of the plan", () => {
     expect([...p.store.missions.values()].filter((m) => m.kind === "cut_spending")).toHaveLength(1);
   });
 
+  it("at the end, asks for the savings figure once, and skipping it doesn't bring up another request", async () => {
+    const p = await withPlan();
+    p.day(84); // Week 13, with the figure from day 0.
+    await p.run();
+    const waiting = p.store.tasks.filter((t) => t.status === "waiting" && (t.params.result as { need?: string }).need === "savings");
+    expect(waiting.map((t) => t.titleKey)).toEqual(["plan.finalCheck"]);
+  });
+
+  it("after a long pause, the check-in has the latest three results and says there are more", async () => {
+    const p = await withPlan();
+    p.day(75);
+    p.save(62_400);
+    await p.run();
+    const { view } = (await planToday(p.deps, USER, p.store.data))!;
+    expect(view.news.length).toBeGreaterThan(3);
+    await postCheckin(p.deps, USER);
+    const news = p.checkins()[0].body.split("\n\n").find((x) => x.startsWith("Esto han hecho"))!;
+    expect(news.match(/^• /gm)).toHaveLength(4);
+    expect(news).toMatch(new RegExp(`• Y (un resultado|${view.news.length - 3} resultados) más, en tu plan\\.$`));
+  });
+
+  it("takes 0 € of spending as an answer, instead of waiting for bills that don't exist", async () => {
+    const p = await withPlan();
+    p.store.data.recurringCosts = [];
+    p.store.data.passport["expenses.discretionary_monthly"]!.value = 0;
+    p.day(30);
+    await p.run();
+    expect(p.task("runCutSpending").status).toBe("done");
+    expect(p.result("runCutSpending")).toMatchObject({ outcome: "cuts_none" });
+    expect(agentResultText(p.result("runCutSpending")!, getMessages("es"), "es")).toMatch(/no tienes gastos/i);
+  });
+
   it("ends with a check that says what the calculator says", async () => {
     const p = await withPlan();
     p.day(84);

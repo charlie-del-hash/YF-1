@@ -33,4 +33,6 @@ test("demo sessions see why they can't upload, and get no upload controls", asyn
   await expect(page.locator("[data-testid^=file-]")).toHaveCount(0);
   // The sample payslip the server attached is still listed.
   await expect(page.locator("[data-doc=payslip][data-has=true]")).toBeVisible();
+  // Sample data that looks verified says it's a sample.
+  await expect(page.locator('[data-field="accounts.liquid_savings"]')).toContainText(/Verificado con el banco\s*Demo/);
 });

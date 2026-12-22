@@ -272,6 +272,25 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D42. Each screen puts the question next to its data, and folds the rest.**
+Savings asks "¿Dónde puedo recortar?" above the bills and "¿Cuánto tardo en
+tener un colchón?" under the goals, instead of in a card below both. It shows
+the bills that need the user, then the dearest that could go, five in all; the
+rest are one tap away. Connected apps is one list, and each agent's
+permissions are one line until opened (already open when one is off, since
+that may be what's holding up a mission). Nothing was removed.
+
+- *"Nothing" is an answer.* Someone with no bills and 0 € of variable spending
+  isn't asked again, by home or by the plan's Savings agent.
+- *A switch shows what's in force.* A permission's position comes from the
+  server, plus the change being saved right now. It can't stay in a position
+  that was never stored.
+- *One request at the end of the plan.* When the final check is due it asks
+  for the savings figure, and the last savings check leaves it to it.
+- *No internal words on screen:* calculators by what they work out, no
+  "phase 2", "PSD2", "marketplace" or "Mission Control". The pricing page
+  keeps its text, because changing it is the owner's decision.
+
 **D41. Purchase costs follow the region, at its general rate.** A flat 10%
 was wrong almost everywhere: the transfer tax (ITP) on a resale home goes from
 3% in Ceuta to 10% and more in Cataluña. `lib/calculators/purchase-costs.ts`

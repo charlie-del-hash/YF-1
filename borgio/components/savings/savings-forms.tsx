@@ -119,7 +119,22 @@ export function DeleteCostButton({ id, name }: { id: string; name: string }) {
   );
 }
 
-export function AddCostDialog() {
+type Preset = { category: (typeof CATEGORIES)[number]; essential?: boolean };
+/** The usual bills, to start from. Name and type come filled in; the amount never does. */
+const USUAL: Preset[] = [{ category: "telecom" }, { category: "utilities", essential: true }, { category: "streaming" }, { category: "music" }, { category: "gym" }, { category: "insurance" }, { category: "transport" }];
+
+export function QuickAddCosts() {
+  return (
+    <div className="flex flex-wrap gap-2" data-testid="quick-costs">
+      {USUAL.map((preset) => (
+        <AddCostDialog key={preset.category} preset={preset} />
+      ))}
+      <AddCostDialog />
+    </div>
+  );
+}
+
+export function AddCostDialog({ preset }: { preset?: Preset }) {
   const { m } = useI18n();
   const [open, setOpen] = useState(false);
   const { pending, error, run, setError } = useAction();
@@ -128,7 +143,7 @@ export function AddCostDialog() {
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
           <Plus />
-          {m.savings.addCost}
+          {preset ? m.costCategories[preset.category] : m.savings.addCost}
         </Button>
       </DialogTrigger>
       <DialogContent closeLabel={m.common.close}>
@@ -157,12 +172,12 @@ export function AddCostDialog() {
         >
           <div className="grid gap-1.5">
             <Label htmlFor="cost-name">{m.savings.costName}</Label>
-            <Input id="cost-name" name="name" required maxLength={80} />
+            <Input id="cost-name" name="name" required maxLength={80} defaultValue={preset ? m.costCategories[preset.category] : undefined} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="cost-amount">{m.savings.costAmount}</Label>
-              <Input id="cost-amount" name="amount" inputMode="decimal" required />
+              <Input id="cost-amount" name="amount" inputMode="decimal" required autoFocus={preset !== undefined} />
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="cost-frequency">{m.savings.costFrequency}</Label>
@@ -174,14 +189,14 @@ export function AddCostDialog() {
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="cost-category">{m.savings.costCategory}</Label>
-            <select id="cost-category" name="category" defaultValue="other" className="h-10 rounded-md border border-input bg-card px-3 text-base md:text-sm">
+            <select id="cost-category" name="category" defaultValue={preset?.category ?? "other"} className="h-10 rounded-md border border-input bg-card px-3 text-base md:text-sm">
               {CATEGORIES.map((c) => (
                 <option key={c} value={c}>{m.costCategories[c]}</option>
               ))}
             </select>
           </div>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="essential" className="size-4 accent-[var(--primary)]" />
+            <input type="checkbox" name="essential" defaultChecked={preset?.essential} className="size-4 accent-[var(--primary)]" />
             {m.savings.costEssential}
           </label>
           {error && <p role="alert" className="text-sm text-destructive">{m.savings.formError}</p>}
