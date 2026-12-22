@@ -409,7 +409,7 @@ export const es = {
     cuts: "He encontrado {total} al mes en {count} recortes concretos.",
     cutsShort: "Solo he encontrado {total} al mes de los {target} que buscabas.",
     cutsNone: "No he encontrado recortes claros en tus gastos recurrentes.",
-    cutsOutdated: "Pero desde entonces ya los has hecho o han cambiado tus gastos, así que no creo tareas.",
+    cutsOutdated: "Pero ya están en tus tareas, los has hecho o han cambiado tus gastos, así que no creo tareas nuevas.",
     cutsApplied: "Hecho: cada recorte es ahora una tarea para ti. Yo no cancelo nada.",
     emergency: "Con {monthly} al mes llegas a {target} en {months} meses.",
     emergencyAfterDeposit: "Primero la entrada (unos {after} meses); después, con {monthly} al mes, llegas a {target} en {months} meses más.",

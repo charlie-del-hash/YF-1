@@ -349,6 +349,46 @@ describe("savings missions", () => {
     const before = todos().length;
     expect(await approve(second.id)).toMatchObject({ applied: true });
     expect(todos().slice(before).map((t) => [t.params.name, t.params.amount])).toEqual([["Fibra + móvil", eur(20)]]);
+    // The result and the chat speak of what became a to-do, not of the old proposal.
+    expect((await store.getMission(USER, second.id))!.result).toMatchObject({ totalMonthlyCents: eur(20), reachedTarget: false, actions: [{ costName: "Fibra + móvil" }] });
+    expect(store.chat.at(-1)!.body).toMatch(/20\s€ al mes de los 200\s€/);
+    expect(store.chat.at(-1)!.body).not.toMatch(/202,88/);
+  });
+
+  it("never turns a cut into a to-do for more than was approved", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat");
+    await runUntilSettled(deps, USER, m.id);
+    store.data.passport["expenses.discretionary_monthly"]!.value = eur(1_000);
+    await decide(deps, USER, [...store.approvals.keys()][0], "approved", "chat");
+    await runUntilSettled(deps, USER, m.id);
+    expect(store.tasks.find((t) => t.titleKey === "cuts.cap_discretionary")!.params.amount).toBe(eur(125));
+    expect((await store.getMission(USER, m.id))!.result).toMatchObject({ totalMonthlyCents: eur(202.88), reachedTarget: true });
+  });
+
+  it.each(["insertTasks", "setRecurringCostStatus"] as const)("loses no approved cut, and repeats none, when %s fails once", async (method) => {
+    let at = Date.parse("2026-12-19T12:00:00Z");
+    const now = () => new Date(at);
+    const store = new MemoryStore(USER, luciaData(), now);
+    const deps = { store, now };
+    const m = await startMission(deps, USER, "cut_spending", { targetMonthlyCents: eur(200) }, "chat");
+    await runUntilSettled(deps, USER, m.id);
+    const real = store[method].bind(store) as (...args: unknown[]) => Promise<void>;
+    let failed = false;
+    (store as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
+      if (!failed && (failed = true)) throw new Error("connection lost");
+      return real(...args);
+    };
+    await decide(deps, USER, [...store.approvals.keys()][0], "approved", "chat").catch(() => {});
+    await runUntilSettled(deps, USER, m.id).catch(() => {});
+    at += 60 * 60_000; // The daily run finds it half-way.
+    await runUntilSettled(deps, USER, m.id);
+    expect(failed).toBe(true);
+    expect((await store.getMission(USER, m.id))!.status).toBe("completed");
+    const cuts = store.tasks.filter((t) => t.titleKey.startsWith("cuts."));
+    expect(cuts).toHaveLength(5);
+    expect(cuts.reduce((sum, t) => sum + Number(t.params.amount), 0)).toBe(eur(202.88));
+    expect(store.data.recurringCosts.filter((c) => c.status === "to_cancel")).toHaveLength(4);
   });
 
   it("approving a proposal with nothing left to cut says so, and creates nothing", async () => {
@@ -361,7 +401,7 @@ describe("savings missions", () => {
     await runUntilSettled(deps, USER, m.id);
     expect((await store.getMission(USER, m.id))!.result).toMatchObject({ applied: false, outdated: true, declined: false });
     expect(store.tasks.filter((t) => t.titleKey.startsWith("cuts."))).toEqual([]);
-    expect(store.chat.at(-1)!.body).toContain("no creo tareas");
+    expect(store.chat.at(-1)!.body).toContain("no creo tareas nuevas");
   });
 
   it("€10,000 emergency fund: deposit first, then the fund, saved as a goal on approval", async () => {

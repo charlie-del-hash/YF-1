@@ -154,9 +154,10 @@ async function closeTodo(id: string, outcome: "done" | "dropped"): Promise<Savin
       if (billErr) return { ok: false, error: "failed" };
     }
   }
-    const { data: closed, error } = await admin
+  const kept = outcome === "dropped" ? { dropped: true } : await spendingNow(viewer.id, false);
+  const { data: closed, error } = await admin
     .from("agent_tasks")
-    .update({ status: "done", params: outcome === "dropped" ? { ...params, dropped: true } : { ...params, spendingWas: await spendingNow(viewer.id, false) } })
+    .update({ status: "done", params: { ...params, ...kept } })
     .eq("id", id)
     .eq("user_id", viewer.id)
     .neq("status", "done")

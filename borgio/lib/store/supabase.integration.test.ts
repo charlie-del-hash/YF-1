@@ -107,6 +107,9 @@ describe.skipIf(!enabled)("SupabaseEngineStore (local stack)", () => {
     const store = new SupabaseEngineStore(userId);
     const m = await startMission({ store }, userId, "document_collection", {}, "mission_control");
     await store.insertTasks(userId, m.id, [{ agent: "documents", titleKey: "plan.trackDocs", params: { week: 1, owner: "agent" } }]);
+    // The same step run again creates nothing new.
+    await store.insertTasks(userId, m.id, [{ agent: "documents", titleKey: "plan.trackDocs", params: { week: 1, owner: "agent" } }]);
+    expect(await store.listPlanTasks(userId, m.id)).toHaveLength(1);
     const [task] = await store.listPlanTasks(userId, m.id);
     const write = (by: string) => store.updatePlanTask(userId, task, { status: "done", params: { ...task.params, by } });
     const written = (await Promise.all([write("a"), write("b")])).filter(Boolean);
