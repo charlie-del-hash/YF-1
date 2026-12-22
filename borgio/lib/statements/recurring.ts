@@ -10,7 +10,8 @@
  * two places: a shop paid by card, unticked, and the name of an "SL".
  */
 import { startsEssential, type CostCategory } from "../savings/usual-bills";
-import { ALONE, beforePeople, businessIn, categoryOf, companyIn, FUEL, GROCERIES, isGeneric, NEEDED, NOW_AND_THEN, PRIVATE, USUALLY_ONE, VISITS } from "./companies";
+import { ALONE, beforePeople, businessIn, categoryOf, companyIn, isGeneric, NEEDED, NOW_AND_THEN, PRIVATE, USUALLY_ONE, VISITS } from "./companies";
+import { kindOf, ruleText, title, wordsOf, type Kind } from "./kinds";
 import { upper } from "./text";
 import type { Movement } from "./types";
 
@@ -38,49 +39,23 @@ export type FoundBill = {
   already: boolean;
   /** A bill on the list that could be this one, for other money. */
   maybe: string | null;
+  /** Its charges, by their place in the statement. */
+  rows: number[];
 };
-export type Found = { bills: FoundBill[]; from: string; to: string; days: number };
+export type Found = {
+  bills: FoundBill[];
+  /** Bills that have stopped coming: their charges, and what they cost a month. */
+  stopped: { rows: number[]; monthlyCents: number }[];
+  from: string;
+  to: string;
+  days: number;
+};
 export type KnownBill = { name: string; category: string; amountCents: number; frequency: "monthly" | "yearly" };
 
-type Kind = "ignore" | "card" | "loan" | "transfer" | "fee" | "debit" | "other";
-type Charge = { day: number; date: string; cents: number };
+type Charge = { day: number; date: string; cents: number; rows: number[] };
 
-/** Money that isn't a bill: between people, between own accounts, in cash, or being invested. */
-const NOT_A_BILL =
-  /\bBIZUM\b|\bTRASP(ASO)?\b|\bCAJERO\b|\bREINTEGRO\b|\bATM\b|\bRETIRADA\b|\bEFECTIVO\b|\bHUCHA\b|\bCUENTA (DE )?AHORRO\b|\bENTRE (MIS )?CUENTAS\b|\bPLAN DE PENSIONES\b|\bDEVOLUCION\b|\bAPORTACION(ES)?\b.*\b(FONDOS?|PLAN|CARTERA)\b|\bSUSCRIPCION\b.*\b(FONDOS?|PARTICIPACIONES)\b|\bFONDOS? (DE )?(INVERSION|INDEXADOS?)\b|\bCOMPRA (DE )?(VALORES|ACCIONES|TITULOS)\b|\b(INDEXA|MYINVESTOR|FINIZENS|INBESTME|TRADE REPUBLIC|DEGIRO|COINBASE|BINANCE|ETORO|BITPANDA|SCALABLE)\b/;
-const CARD_FEE = /\bCUOTA (ANUAL )?(DE )?(LA )?TARJETA\b/;
-/** The card's bill for the month. Its purchases are what matters, and some statements list them too. */
-const CARD_TOTAL = /\b(RECIBO|ADEUDO|LIQUIDACION|EXTRACTO|CARGO MENSUAL)\b.*\b(TARJETAS?|TARJ|VISA|MASTERCARD|MASTER CARD|AMEX|AMERICAN EXPRESS|DINERS)\b|\b(WIZINK|ONEY|BANKINTERCARD|CAIXABANK PAYMENTS|SERVICIOS FINANCIEROS CARREFOUR|CARREFOUR PASS)\b/;
-const PURCHASE = /\b(COMPRAS?|TARJ|TARJETA|CARD PAYMENT|PRESENTMENT|MASTERCARD PAYMENT|VISA PAYMENT|TPV|CONTACTLESS|PAGO (CON|EN|MOVIL)|PAYPAL|SUMUP|ZETTLE|IZETTLE)\b/;
-const TRANSFER = /\bTRANSF(ERENCIAS?|ER)?\b|\bTRANS\b|\bTRF\b|\bORDEN PERMANENTE\b|\bENVIO DE DINERO\b|\bMONEYBEAM\b|\bSENT MONEY\b|\bGIRO\b|^(TO|A|PARA) /;
-
-/** What the bank says it is. Santander adds "comisión 0,00" to every purchase: that isn't a fee. */
-function kindOf(text: string, type: string): Kind {
-  const all = `${type} ${text}`;
-  if (NOT_A_BILL.test(all) || GROCERIES.test(text) || FUEL.test(text)) return "ignore";
-  if (CARD_FEE.test(text)) return "fee";
-  if (CARD_TOTAL.test(text) && !/\bCOMPRA\b/.test(text)) return "ignore";
-  // A note such as "compra semanal" doesn't turn a transfer into a purchase; a card's number does.
-  if (PURCHASE.test(type) || (PURCHASE.test(text) && (!TRANSFER.test(`${type} ${text}`) || /\bTARJ(ETA)?\b/.test(text)))) return "card";
-  if (/\b(PRESTAMO|PTMO|HIPOTECA|HIPOTECARIO)\b/.test(text) && !/\bSEGUROS?\b/.test(text)) return "loan";
-  if (TRANSFER.test(text) || TRANSFER.test(type)) return "transfer";
-  if (/\bCOMISION(ES)?\b|\bMANTENIMIENTO (DE )?CUENTA\b/.test(text)) return "fee";
-  if (/\b(RECIBO|ADEUDO|DOMICILIACION|DOMICILIADO|DIRECT DEBIT)\b/.test(all)) return "debit";
-  return "other";
-}
-
-const NOISE = new Set("COMPRA COMPRAS TARJ TARJETA PAGO PAGOS MOVIL CONTACTLESS INTERNET ONLINE RECIBO RECIBOS ADEUDO ADEUDOS DIRECTO SEPA DOMICILIACION DOMICILIADO CARGO CARD PAYMENT DIRECT DEBIT CON DE DEL FAVOR POR SU CTA NUM NUMERO CLIENTE CUOTA ES ESP SL SA SAU SLU SLL WWW COM HTTPS".split(" "));
-/** What comes after these is a reference, a contract, or a note. */
-const REFERENCES = /\b(REF|REFERENCIA|MANDATO|CONTRATO|POLIZA|N[ºO°]|FACTURA|CONCEPTO)\b.*$/;
-
-/** The words that say who it is, without card numbers, dates or references. */
-function wordsOf(text: string): string[] {
-  return text
-    .replace(REFERENCES, "")
-    .split(" ")
-    .filter((w) => w.length > 1 && !/\d|X{3,}/.test(w) && !NOISE.has(w));
-}
-const title = (words: string[]) => words.slice(0, 4).map((w) => w[0] + w.slice(1).toLowerCase()).join(" ").slice(0, 60);
+/** People, own money, cash, shopping, and the card's total: its purchases are what matters. */
+const NEVER_A_BILL: ReadonlySet<Kind> = new Set(["bizum", "own_money", "cash", "refund", "groceries", "fuel", "card_total"]);
 
 type Who = {
   key: string;
@@ -96,7 +71,8 @@ type Who = {
 
 function whoIs(text: string, kind: Kind): Who {
   // "DIGI" on its own is the phone company; in a longer text it could be anything.
-  const company = kind === "transfer" ? null : companyIn(text, kind === "debit" || (kind === "other" && ALONE.test(text)));
+  // And a bar called like an insurance company is a bar.
+  const company = kind === "transfer" || (kind !== "debit" && VISITS.test(text)) ? null : companyIn(text, kind === "debit" || (kind === "other" && ALONE.test(text)));
   if (company) {
     // A phone bought in the company's shop isn't part of its bill.
     const apart = kind === "card" && ["telecom", "utilities", "insurance"].includes(company.category);
@@ -181,7 +157,7 @@ function byMonth(charges: Charge[]): Charge[] {
   for (const c of charges) months.set(c.date.slice(0, 7), [...(months.get(c.date.slice(0, 7)) ?? []), c]);
   const together = [...months.values()].filter((m) => m.length > 1).length > 0.4 * months.size;
   const usual = [...charges].sort((a, b) => a.cents - b.cents)[Math.floor(charges.length / 2)].cents;
-  return [...months.values()].map((m) => (together ? { ...m[0], cents: m.reduce((s, c) => s + c.cents, 0) } : [...m].sort((a, b) => Math.abs(a.cents - usual) - Math.abs(b.cents - usual))[0]));
+  return [...months.values()].map((m) => (together ? { ...m[0], cents: m.reduce((s, c) => s + c.cents, 0), rows: m.flatMap((c) => c.rows) } : [...m].sort((a, b) => Math.abs(a.cents - usual) - Math.abs(b.cents - usual))[0]));
 }
 
 /** Today's price if it has gone up in steps; the average if it comes and goes. */
@@ -210,34 +186,35 @@ const dayOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY;
 const DAYS: Record<FoundBill["every"], number> = { 1: 30.4, 2: 60.9, 3: 91.3, 6: 182.6, 12: 365 };
 
 export function findBills(movements: Movement[], known: KnownBill[] = []): Found {
-  if (movements.length === 0) return { bills: [], from: "", to: "", days: 0 };
+  if (movements.length === 0) return { bills: [], stopped: [], from: "", to: "", days: 0 };
   const days = movements.map((m) => dayOf(m.date));
   const [start, end] = [Math.min(...days), Math.max(...days)];
   const groups = new Map<string, { who: Who; kind: Kind; nowAndThen: boolean; charges: Charge[] }>();
-  for (const m of movements) {
+  for (const [row, m] of movements.entries()) {
     if (m.amountCents >= 0) continue;
-    const text = upper(m.description).replace(/\bCOMISION(ES)? 0( 0+)?\b/g, " ").replace(/\s+/g, " ");
+    const text = ruleText(m);
     const kind = kindOf(text, upper(m.type ?? ""));
-    if (kind === "ignore") continue;
+    if (NEVER_A_BILL.has(kind)) continue;
     const who = whoIs(text, kind);
     const group = groups.get(who.key) ?? { who, kind, nowAndThen: NOW_AND_THEN.test(text), charges: [] };
-    group.charges.push({ day: dayOf(m.date), date: m.date, cents: -m.amountCents });
+    group.charges.push({ day: dayOf(m.date), date: m.date, cents: -m.amountCents, rows: [row] });
     groups.set(who.key, group);
   }
 
   const bills: FoundBill[] = [];
+  const stopped: Found["stopped"] = [];
   /** The ones from a company we know: their name is the company's. */
   const ofCompany = new Set<FoundBill>();
   const add = (who: Who, charges: Charge[], every: FoundBill["every"], sure: boolean) => {
     const last = charges.at(-1)!;
     // It has stopped coming.
-    if (last.day + 1.5 * DAYS[every] < end) return;
+    if (last.day + 1.5 * DAYS[every] < end) return void stopped.push({ rows: charges.flatMap((c) => c.rows), monthlyCents: Math.round(last.cents / every) });
     const { cents: chargeCents, average } = priceOf(charges, who.category === "utilities");
     const frequency = every === 12 ? "yearly" : "monthly";
     const amountCents = every === 12 ? chargeCents : Math.round(chargeCents / every);
     if (amountCents <= 0) return;
     const { name, label, category, essential } = who;
-    const bill: FoundBill = { id: String(bills.length), name, label, category, essential, amountCents, frequency, every, chargeCents, average, times: charges.length, last: last.date, sure: sure && who.clear, already: false, maybe: null };
+    const bill: FoundBill = { id: String(bills.length), name, label, category, essential, amountCents, frequency, every, chargeCents, average, times: charges.length, last: last.date, sure: sure && who.clear, already: false, maybe: null, rows: charges.flatMap((c) => c.rows) };
     bills.push(bill);
     if (who.known && name !== null) ofCompany.add(bill);
   };
@@ -271,7 +248,7 @@ export function findBills(movements: Movement[], known: KnownBill[] = []): Found
   const perMonth = (b: FoundBill) => (b.frequency === "yearly" ? b.amountCents / 12 : b.amountCents);
   markKnown(bills, known, ofCompany);
   bills.sort((a, b) => Number(b.sure) - Number(a.sure) || perMonth(b) - perMonth(a));
-  return { bills, from: new Date(start * DAY).toISOString().slice(0, 10), to: new Date(end * DAY).toISOString().slice(0, 10), days: end - start + 1 };
+  return { bills, stopped, from: new Date(start * DAY).toISOString().slice(0, 10), to: new Date(end * DAY).toISOString().slice(0, 10), days: end - start + 1 };
 }
 
 /**

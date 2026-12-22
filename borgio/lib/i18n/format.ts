@@ -38,6 +38,11 @@ export function formatPercent(ratio: number, locale: Locale, digits = 1): string
   }).format(ratio);
 }
 
+/** "2026-07" -> "julio de 2026" */
+export function formatMonth(month: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(intlLocale(locale), { month: "long", year: "numeric", timeZone: TIME_ZONE }).format(new Date(`${month}-15T12:00:00Z`));
+}
+
 export function formatDate(iso: string | Date, locale: Locale): string {
   const d = typeof iso === "string" ? new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso) : iso;
   return new Intl.DateTimeFormat(intlLocale(locale), {

@@ -272,6 +272,48 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D45. A typical month comes from the same statement, and what isn't known is asked.**
+After the bills, the same file can give net income, essential and variable
+spending for the Passport. It uses whole months only, at least two. These
+figures go into the mortgage calculation, so when the statement doesn't settle
+something, the screen says so instead of picking a number.
+
+- *Pay is what's paid now, not an average* (`income.ts`). Each payer has a usual
+  payday, so a payslip belongs to its month even if it comes a day early or
+  late. If pay has stopped there's no figure; if the last months are different
+  from all the earlier ones, it's the new one, unticked, with the month it
+  changed. A month of sick pay or unpaid leave isn't a change. One month with
+  more is extra pay, and the screen offers to add it shared over 12 months, as
+  the Passport asks. A whole year is averaged. Two months that differ can't
+  settle it, so nothing is ticked.
+- *Bills count for what they cost a month* (`spending.ts`), not for how many
+  fell in those months, and as the user left them when saving: amount, type and
+  whether they're essential. Bills that have stopped are named under "No
+  contamos".
+- *Never guessed.* Bizum, cash, the credit card's total and places not in
+  `places.ts` are shown in groups, and each repeated transfer on its own (one
+  can be the rent and another money for the family). The user says whether each
+  is essential, variable or not to be counted, and until then there's no
+  spending figure, not even a partial one. A zero is never offered: it would
+  replace a real figure.
+- *Money back only cancels what was bought.* It has to be from the same shop,
+  later, and for no more than was spent there. Other money that comes in most
+  months can be added as income; what came once (a car sold, a tax refund) is
+  only mentioned, never turned into a monthly figure.
+- *Nothing counts twice.* Loans are already in the Passport's debts, and the
+  screen says so if the debts there are lower. Transfers between own accounts
+  aren't spending. For the credit card's total, the question explains when not
+  to count it.
+- *One set of rules.* `kinds.ts` says what each movement is, for the bills and
+  for the month, so they can't disagree.
+- *Where it errs, it errs low.* A rise of less than 15% still gives the old pay,
+  and pay that swings a lot gives the middle month. Two people paid at opposite
+  ends of the month, when the bank writes only "NOMINA" for both, can come out
+  as one of them, unticked.
+- *Self-reported.* The figures go through `updatePassportField`, so they're
+  "Declarado por ti". A verified income starts unticked, because changing it
+  loses the verification.
+
 **D44. A bank statement is read on the user's device, and only confirmed bills are saved.**
 "Buscar en mi extracto" (Savings) reads the file in the browser, shows the
 bills it found, and saves the ones the user ticks. The file, its transactions

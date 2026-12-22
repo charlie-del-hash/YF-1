@@ -21,7 +21,7 @@ user's device and only what they confirm is saved (D44).
 | # | Increment | Status |
 |---|---|---|
 | 8 | Find the bills in a statement, check them, save them | done, #32 |
-| 9 | Suggest monthly spending and income from the same file | |
+| 9 | Suggest monthly spending and income from the same file (D45) | done, #33 |
 | 10 | Fix what the first real files show; old `.xls` if someone needs it | only if something comes up |
 
 **Each increment:** tests first, build, all checks, an independent review, PR,

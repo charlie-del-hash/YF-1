@@ -112,7 +112,7 @@ describe("what counts as a bill", () => {
 
   it("petrol, bars and kiosks aren't the companies they're called like", () => {
     const petrol = [5_167, 4_800, 5_510, 5_200, 4_950, 5_375];
-    for (const text of ["REPSOL ALCALA", "REPSOL", "COMPRA REPSOL", "BAR ORANGE", "ZURICH CAFE", "CAFE O2", "PELAYO GARCIA", "BAZAR EL MUNDO", "RESTAURANTE EL MUNDO", "KIOSCO EL PAIS"]) expect(find(monthly(text, petrol)), text).toEqual([]);
+    for (const text of ["REPSOL ALCALA", "REPSOL", "COMPRA REPSOL", "BAR ORANGE", "BAR OCASO", "COMPRA BAR OCASO", "ZURICH CAFE", "CAFE O2", "PELAYO GARCIA", "BAZAR EL MUNDO", "RESTAURANTE EL MUNDO", "KIOSCO EL PAIS"]) expect(find(monthly(text, petrol)), text).toEqual([]);
     expect(find(monthly("SUSCRIPCION EL PAIS DIGITAL", 1_200))[0]).toMatchObject({ name: "El País", sure: true });
     expect(find(monthly("RECIBO EL MUNDO", 1_200))[0]).toMatchObject({ name: "El Mundo", sure: true });
   });
