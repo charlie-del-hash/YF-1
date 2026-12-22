@@ -41,6 +41,8 @@ export type NextStepInput = {
   plan: "none" | "active" | "finished" | "declined";
   /** The user's own plan tasks for now, late ones first. */
   planTasks: PlanItem[];
+  /** Uploads they skipped in the plan: not asked for again. */
+  skippedDocs: DocType[];
   /** Whether a "cut spending" mission has already finished. */
   cutsReviewed: boolean;
 };
@@ -78,7 +80,7 @@ function unpausedStep(i: NextStepInput): NextStep {
   if (wantsHome && task) return { kind: "plan_task", task, more: i.planTasks.length - 1 };
 
   if (wantsHome && i.canUpload) {
-    const docs = requiredDocuments(stringField(i.passport, "employment.status")).filter((d) => !i.documentTypes.includes(d));
+    const docs = requiredDocuments(stringField(i.passport, "employment.status")).filter((d) => !i.documentTypes.includes(d) && !i.skippedDocs.includes(d));
     if (docs.length > 0) return { kind: "upload_document", doc: docs[0], missing: docs.length };
   }
   if (i.openTodos > 0) return { kind: "todos", count: i.openTodos };

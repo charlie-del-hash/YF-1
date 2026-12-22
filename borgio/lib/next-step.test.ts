@@ -16,6 +16,7 @@ const base = (over: Partial<NextStepInput> = {}): NextStepInput => ({
   hasSpendingData: true,
   plan: "none",
   planTasks: [],
+  skippedDocs: [],
   cutsReviewed: false,
   ...over,
 });
@@ -107,5 +108,12 @@ describe("nextStep", () => {
     expect(nextStep(base({ plan: "finished" }))).toEqual({ kind: "plan_finished" });
     expect(nextStep(base({ plan: "finished", paused: true }))).toEqual({ kind: "resume" });
     expect(nextStep(base({ plan: "declined", canUpload: false })).kind).toBe("cut_spending");
+  });
+
+  it("doesn't bring back on home an upload the user skipped in the plan", () => {
+    const all = { plan: "active" as const, documentTypes: ["payslip" as const, "tax_return" as const, "work_history" as const] };
+    expect(nextStep(base(all))).toEqual({ kind: "upload_document", doc: "id_document", missing: 2 });
+    expect(nextStep(base({ ...all, skippedDocs: ["id_document"] }))).toEqual({ kind: "upload_document", doc: "bank_statement", missing: 1 });
+    expect(nextStep(base({ ...all, skippedDocs: ["id_document", "bank_statement"] })).kind).toBe("cut_spending");
   });
 });

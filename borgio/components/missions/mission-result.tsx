@@ -5,7 +5,7 @@ import type { JsonObject, MissionKind } from "@/lib/agents/types";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
 import { formatEUR, formatPercent } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/types";
-import { planTaskText } from "@/lib/plan/text";
+import { outOfReachText, planTaskText } from "@/lib/plan/text";
 
 export function PlanWeeks({ plan, m, locale }: { plan: JsonObject; m: Messages; locale: Locale }) {
   return (
@@ -106,6 +106,7 @@ export function MissionResult({ kind, result, m, locale, brief = false }: { kind
     case "mortgage_readiness":
     case "mortgage_ready_90": {
       const plan = (result.plan as JsonObject | null) ?? null;
+      const short = plan && outOfReachText(plan, m);
       return (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -120,12 +121,13 @@ export function MissionResult({ kind, result, m, locale, brief = false }: { kind
                   <Badge variant={str(gap, "severity") === "blocker" ? "destructive" : "warning"}>
                     {lookup(m, `gapKinds.${str(gap, "kind")}`)}
                     {optNum(gap, "amountCents") ? ` · ${eur(num(gap, "amountCents"))}` : ""}
-                    {optNum(gap, "months") ? ` · ${fmt(m.missionUi.monthsLeft, { months: num(gap, "months") })}` : ""}
+                    {optNum(gap, "months") ? ` · ${num(gap, "months") === 1 ? m.missionUi.monthsLeftOne : fmt(m.missionUi.monthsLeft, { months: num(gap, "months") })}` : ""}
                   </Badge>
                 </li>
               );
             })}
           </ul>
+          {short && <p className="text-sm">{short.text}</p>}
           {plan && !brief && <PlanWeeks plan={plan} m={m} locale={locale} />}
         </div>
       );

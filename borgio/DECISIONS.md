@@ -286,7 +286,8 @@ no user tasks and keep the static view.
 The plan never asks for more than people have. The transfer is capped at what
 is left each month, and the savings checks follow it, not the gap. When the
 gap can't close in 90 days even with cuts, the plan says so and suggests a
-lower price in week 1. Any task can be skipped: it then neither counts nor
+lower price in week 1 (never below 20.000 €: that isn't a home). When their
+spending isn't known, it asks for it instead of assuming zero. Any task can be skipped: it then neither counts nor
 comes back, so nobody has to claim they did something to move on.
 
 **D38. Onboarding ends with a review, and the Passport shows what's there.**

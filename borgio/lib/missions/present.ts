@@ -81,7 +81,7 @@ export function stepSummary(step: StepRecord, m: Messages, locale: Locale): stri
       if (!("weeks" in o)) return savingsPlanSummary(o, m, locale);
       const weeks = arr(o, "weeks").length;
       const monthly = num(o, "monthlySavingNeededCents");
-      if (o.reachable === false) return fmt(s.planShort, { weeks, gap: eur(num(o, "projectedGapAt90Cents")) });
+      if (o.reachable === false) return fmt(s.planNoGap, { weeks });
       return monthly > 0 ? fmt(s.plan, { weeks, monthly: eur(monthly) }) : fmt(s.planNoGap, { weeks });
     }
     case "route":

@@ -154,6 +154,7 @@ describe("mortgage_ready_90: the flagship mission", () => {
     await decide(deps, USER, [...store.approvals.keys()][0], "approved", "chat");
     await runUntilSettled(deps, USER, m.id);
     expect(store.tasks.find((t) => t.titleKey === "plan.automateSaving")!.params.amount).toBe(eur(360));
+    expect(JSON.stringify((await store.getMission(USER, m.id))!.result!.plan)).not.toContain("1534000");
   });
 
   it("does nothing on rejection, and a decision can't be made twice", async () => {

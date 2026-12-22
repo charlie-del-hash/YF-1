@@ -324,7 +324,8 @@ export const mortgageReady90: MissionDef = {
         if (str(ctx.outputs.activate, "decision") !== "approved") return { output: { activated: false } };
         // Everyone's tasks, the user's included: the plan view follows them all (D39).
         // A plan prepared before 2026-12-22 could ask for more than the user earns: work it out again.
-        const plan = "monthlyTransferCents" in (ctx.outputs.plan ?? {}) ? ctx.outputs.plan : buildPlan(ctx);
+        const rebuilt = "monthlyTransferCents" in (ctx.outputs.plan ?? {}) ? null : buildPlan(ctx);
+        const plan = rebuilt ?? ctx.outputs.plan;
         const tasks = arr(plan, "weeks").flatMap((w) => {
           const week = w as JsonObject;
           return arr(week, "tasks")
@@ -339,6 +340,7 @@ export const mortgageReady90: MissionDef = {
           output: {
             activated: true,
             tasks: tasks.length,
+            ...(rebuilt && { plan: rebuilt }),
             startedOn: todayMadrid(ctx.now),
             // What later savings checks compare against.
             startingSavingsCents: num(ctx.outputs.gather, "liquidCents"),
@@ -355,7 +357,7 @@ export const mortgageReady90: MissionDef = {
       status: "ok",
       ...ctx.outputs.assess,
       ...ctx.outputs.capacity,
-      plan: ctx.outputs.plan ?? null,
+      plan: ctx.outputs.tasks?.plan ?? ctx.outputs.plan ?? null,
       activated: ctx.outputs.tasks?.activated === true,
       startedOn: str(ctx.outputs.tasks, "startedOn"),
       startingSavingsCents: optNum(ctx.outputs.tasks, "startingSavingsCents"),

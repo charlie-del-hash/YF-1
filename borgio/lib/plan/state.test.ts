@@ -96,6 +96,7 @@ describe("planView", () => {
     // A skipped upload stays skipped, unless the document arrives.
     const doc = task("uploadDoc", 1, "you", { status: "done", params: { doc: "payslip", skipped: true } });
     expect(view(START, [doc]).weeks[0].items[0].state).toBe("skipped");
+    expect(view(START, [doc]).skippedDocs).toEqual(["payslip"]);
     expect(view(START, [doc], facts({ documentTypes: ["payslip"] })).weeks[0].items[0].state).toBe("done");
   });
 

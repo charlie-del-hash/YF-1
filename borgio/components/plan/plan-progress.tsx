@@ -28,10 +28,12 @@ export function PlanProgress({ plan, m, locale }: { plan: CurrentPlan; m: Messag
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div className="space-y-1.5">
-          <Progress value={planPercent(view)} aria-hidden />
-          <p className="text-sm text-muted-foreground">{fmt(t.progress, { done: view.done, total: view.total })}</p>
-        </div>
+        {view.total > 0 && (
+          <div className="space-y-1.5">
+            <Progress value={planPercent(view)} aria-hidden />
+            <p className="text-sm text-muted-foreground">{fmt(t.progress, { done: view.done, total: view.total })}</p>
+          </div>
+        )}
 
         <section aria-labelledby="plan-now" className="space-y-2">
           <h3 id="plan-now" className="font-semibold">{view.finished ? t.leftTitle : t.nowTitle}</h3>

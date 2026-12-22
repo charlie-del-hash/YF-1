@@ -18,13 +18,18 @@ export function TaskUndo({ children }: { children: React.ReactNode }) {
   const { m } = useI18n();
   const [last, setLast] = useState<Closed | null>(null);
   const { pending, error, set } = useSetTask();
+  const change = (closed: Closed | null) => {
+    setLast(closed);
+    // The button just used is about to go: keyboard focus goes to what's next.
+    document.getElementById("next-step-title")?.focus({ preventScroll: true });
+  };
   return (
-    <Remember value={setLast}>
+    <Remember value={change}>
       {children}
       {last && (
         <p className="mt-2 px-1 text-sm text-muted-foreground" data-testid="task-undo">
           {fmt(last.state === "done" ? m.planView.justDone : m.planView.justSkipped, { task: last.text })}{" "}
-          <button type="button" disabled={pending} className="py-1 font-medium text-primary underline underline-offset-4" onClick={() => set(last.id, "open", { onOk: () => setLast(null) })}>
+          <button type="button" disabled={pending} className="py-1 font-medium text-primary underline underline-offset-4" onClick={() => set(last.id, "open", { onOk: () => change(null) })}>
             {m.planView.undo}
           </button>
           {error && (

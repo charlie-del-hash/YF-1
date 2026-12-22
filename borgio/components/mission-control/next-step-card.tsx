@@ -21,7 +21,7 @@ export function NextStepCard({ step, targetPriceCents, m, locale }: { step: Show
     <section aria-labelledby="next-step-title" className="space-y-3 rounded-2xl border border-primary/30 bg-accent p-5" data-testid="next-step" data-step-kind={step.kind}>
       <div className="space-y-1">
         <p className="text-xs font-semibold uppercase tracking-wide text-primary">{t.label}</p>
-        <h2 id="next-step-title" className="flex items-center gap-2 text-lg font-semibold leading-snug">
+        <h2 id="next-step-title" tabIndex={-1} className="outline-none flex items-center gap-2 text-lg font-semibold leading-snug">
           {step.kind === "wait" && <Loader2 aria-hidden className="size-5 shrink-0 animate-spin text-primary motion-reduce:animate-none" />}
           {title}
         </h2>

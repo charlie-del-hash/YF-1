@@ -1,3 +1,4 @@
+import type { JsonObject } from "@/lib/agents/types";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
 import { formatEUR } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/types";
@@ -14,6 +15,15 @@ export function planTaskText(key: string, params: Record<string, unknown>, m: Me
   return fmt(one ? m.plan.completeDataOne : lookup(m, `plan.${key}`), vars);
 }
 
+/** When 90 days isn't enough for the deposit, how long it would take. Null when it is. */
+export function outOfReachText(plan: JsonObject, m: Messages): { text: string; fact: string | null } | null {
+  if (plan.reachable !== false) return null;
+  const months = Number(plan.monthsToClose ?? 0);
+  if (!months) return { text: m.planView.noRoomToSave, fact: null };
+  const time = months < 24 ? fmt(m.planView.months, { n: months }) : fmt(m.planView.years, { n: Math.round(months / 12) });
+  return { text: fmt(m.planView.outOfReach, { time }), fact: time };
+}
+
 /** Banco de España's page for the public on how to ask for the CIRBE report. */
 const CIRBE_URL = "https://clientebancario.bde.es/pcb/es/menu-horizontal/podemosayudarte/cirbe/";
 
@@ -22,6 +32,7 @@ export function planTaskHref(key: string): string | null {
   switch (key) {
     case "confirmPassport":
     case "completeData":
+    case "addSpending":
     case "shareWithBroker":
       return "/app/passport";
     case "uploadDoc":

@@ -192,6 +192,39 @@ describe("readiness edge: closability", () => {
     expect(keys).toContain("runCutSpending");
   });
 
+  it("doesn't call it saving when approved cuts still leave them short", () => {
+    const over = { ...fields, "expenses.essential_monthly": { ...fields["expenses.essential_monthly"]!, value: eur(1_490 + 560) } }; // 200 € short a month
+    const short = mortgageReadiness({ fields: over, documentTypes: [], emergencyReserveCents: eur(3000), assumptions: A });
+    expect(short.monthlySurplusCents).toBe(eur(-200));
+    const plan = ninetyDayPlan(short, { cutsMonthlyCents: eur(150), potentialCutsMonthlyCents: eur(600) });
+    expect(plan.monthlyTransferCents).toBe(0);
+    expect(plan.projectedGapAt90Cents).toBe(eur(1_500));
+    expect(plan.monthsToClose).toBeNull();
+    expect(plan.reachable).toBe(true); // 550 € a month once those cuts are made too
+    expect(ninetyDayPlan(short, { potentialCutsMonthlyCents: eur(600) }).reachable).toBe(false); // 400 € isn't enough
+  });
+
+  it("asks what they spend instead of assuming it's nothing", () => {
+    const unknown = { ...fields };
+    delete unknown["expenses.discretionary_monthly"];
+    const plan = ninetyDayPlan(mortgageReadiness({ fields: unknown, documentTypes: [], emergencyReserveCents: eur(3000), assumptions: A }));
+    const keys = tasksOf(plan).map((t) => t.key);
+    expect(plan.monthlyTransferCents).toBe(0);
+    expect(keys).toEqual(expect.arrayContaining(["addSpending", "automateWhatsLeft"]));
+    expect(keys).not.toContain("automateSaving");
+    expect(keys).not.toContain("checkSavings");
+  });
+
+  it("suggests no price that isn't a home's, and says how long saving would take", () => {
+    const poor = { ...fields, "accounts.liquid_savings": { ...fields["accounts.liquid_savings"]!, value: eur(8_000) } }; // 5.000 € after the reserve: a 16.666 € home
+    const plan = ninetyDayPlan(mortgageReadiness({ fields: poor, documentTypes: [], emergencyReserveCents: eur(3000), assumptions: A }), { potentialCutsMonthlyCents: 0 });
+    expect(plan.reachable).toBe(false);
+    expect(tasksOf(plan).map((t) => t.key)).not.toContain("considerLowerPrice");
+    expect(plan.monthsToClose).toBe(Math.ceil(61_000 / 360));
+    const indebted = { ...fields, "employment.net_monthly_income": { ...fields["employment.net_monthly_income"]!, value: eur(1_300) }, "debts.monthly_payments": { ...fields["debts.monthly_payments"]!, value: eur(460) } };
+    expect(tasksOf(ninetyDayPlan(mortgageReadiness({ fields: indebted, documentTypes: [], emergencyReserveCents: eur(3000), assumptions: A }))).map((t) => t.key)).not.toContain("reduceDti");
+  });
+
   it("doesn't make a task of time passing in the job", () => {
     const fresh = { ...fields, "employment.tenure_months": { ...fields["employment.tenure_months"]!, value: 4 } };
     const newJob = mortgageReadiness({ fields: fresh, documentTypes: [], emergencyReserveCents: eur(3000), assumptions: A });

@@ -84,6 +84,7 @@ export default async function MissionControlPage() {
     openTodos,
     hasSpendingData: costs.length > 0 || (numberField(passport, "expenses.discretionary_monthly") ?? 0) > 0,
     planTasks: runningPlan?.mine ?? [],
+    skippedDocs: plan?.view.skippedDocs ?? [],
     cutsReviewed: outcomes.cutsReviewed,
     plan: outcomes.plan === "active" && plan?.view.finished ? "finished" : outcomes.plan,
   });

@@ -51,6 +51,8 @@ export type PlanView = {
   mine: PlanItem[];
   /** The same, plus what they've done or skipped this week, in the same order: a tick doesn't make a task disappear. */
   now: PlanItem[];
+  /** Uploads they said aren't for them. */
+  skippedDocs: DocType[];
 };
 
 export type PlanFacts = { passport: PassportFields; documentTypes: DocType[]; /** Demo visitors can't upload (D27). */ canUpload: boolean };
@@ -77,7 +79,7 @@ export const planPercent = (v: Pick<PlanView, "done" | "total">) => (v.total ? M
 export const planKey = (titleKey: string) => titleKey.replace(/^plan\./, "");
 
 /** Only the data says whether these are done: ticking one by hand could claim something that isn't true. */
-export const DATA_TASKS = ["uploadDoc", "completeData"] as const;
+export const DATA_TASKS = ["uploadDoc", "completeData", "addSpending"] as const;
 const followsData = (key: string) => (DATA_TASKS as readonly string[]).includes(key);
 
 /** Tasks whose answer is already in the data, so nobody has to tick them off (or can forget to). */
@@ -87,6 +89,8 @@ export function doneByData(key: string, params: Record<string, unknown>, facts: 
       return facts.documentTypes.includes(params.doc as DocType);
     case "completeData":
       return completeness(facts.passport).missingCritical.length === 0;
+    case "addSpending":
+      return facts.passport["expenses.essential_monthly"] !== undefined && facts.passport["expenses.discretionary_monthly"] !== undefined;
     case "fixCredit":
       return facts.passport["debts.missed_payments"]?.value === false;
     default:
@@ -145,6 +149,7 @@ export function planView(startedOn: string, tasks: StoredPlanTask[], facts: Plan
     total: counted.length,
     mine: yours.filter(open),
     now: yours.filter((i) => open(i) || doneThisWeek(i)),
+    skippedDocs: yours.filter((i) => i.key === "uploadDoc" && i.state === "skipped").map((i) => i.params.doc as DocType),
   };
 }
 

@@ -5,6 +5,7 @@
  */
 import { fmt, getMessages, lookup, type Locale } from "../i18n";
 import { formatEUR, formatPercent } from "../i18n/format";
+import { outOfReachText } from "../plan/text";
 import type { ApprovalAction, JsonObject, MissionKind } from "./types";
 import { arr, num, optNum, str } from "./missions/shared";
 
@@ -85,11 +86,10 @@ export function phraseResult(kind: MissionKind, r: JsonObject, locale: Locale): 
       const plan = (r.plan as JsonObject | null) ?? {};
       const weeks = String(arr(plan, "weeks").length);
       const monthly = num(plan, "monthlySavingNeededCents");
-      const short = eur(num(plan, "projectedGapAt90Cents"));
-      const outOfReach = plan.reachable === false;
-      const head = outOfReach ? fmt(t.plan90Short, { weeks, gap: short }) : monthly > 0 ? fmt(t.plan90, { weeks, monthly: eur(monthly) }) : fmt(t.plan90NoGap, { weeks });
+      const short = outOfReachText(plan, m);
+      const head = short ? `${fmt(t.plan90NoGap, { weeks })} ${short.text}` : monthly > 0 ? fmt(t.plan90, { weeks, monthly: eur(monthly) }) : fmt(t.plan90NoGap, { weeks });
       const tail = r.activated === true ? t.planActivated : t.planNotActivated;
-      return join([head, tail], [weeks, outOfReach ? short : eur(monthly)]);
+      return join([head, tail], [weeks, ...(short ? (short.fact ? [short.fact] : []) : [eur(monthly)])]);
     }
     case "cut_spending": {
       const total = eur(num(r, "totalMonthlyCents"));
