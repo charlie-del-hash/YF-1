@@ -11,7 +11,7 @@ this file says what's next, so work can resume from here.
 | 2 | Onboarding review, shorter Passport (D38) | done, #21 |
 | 3 | Living 90-day plan: current week, tasks to tick off (D39) | done, #22 |
 | 4 | Living 90-day plan: agents run their tasks, weekly check-in, "¿qué hago ahora?" (D40) | done, #24 |
-| 5 | Purchase costs by region, mortgage screen | |
+| 5 | Purchase costs by region (D41), mortgage screen with its verdict always in view | done, #26 |
 | 6 | Second UX round over every screen | |
 
 **Each increment:** tests first, build, all checks, an independent review, PR,
@@ -37,4 +37,4 @@ the screen for; below 1.0 it's visible without scrolling.
 | Home (demo) | 3.1 | 1.3 | 1.06 | 0.20 |
 | Passport (new) | 5.1 | 3.5 | what's missing: documents, at 4.07 | 0.29 |
 | Passport (demo) | 5.9 | 5.2 | 4.72 | documents after the data, as visitors can't upload |
-| Mortgage (new) | 3.0 | | verdict below nine sliders | |
+| Mortgage (new) | 3.0 | 3.0 | verdict below nine sliders | 0.45, and it stays in view |

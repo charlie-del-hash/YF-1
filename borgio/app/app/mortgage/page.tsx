@@ -14,7 +14,7 @@ import { PlanProgress } from "@/components/plan/plan-progress";
 import { currentPlan } from "@/features/plan/queries";
 import { requireOnboardedViewer } from "@/lib/auth";
 import { availableForPurchase } from "@/lib/calculators/affordability";
-import { DEFAULT_ASSUMPTIONS } from "@/lib/calculators/assumptions";
+import { assumptionsFor, DEFAULT_ASSUMPTIONS } from "@/lib/calculators/assumptions";
 import { effectiveTermYears } from "@/lib/calculators/mortgage";
 import { lookup } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
@@ -47,6 +47,7 @@ export default async function MortgagePage() {
     termYears: effectiveTermYears(DEFAULT_ASSUMPTIONS.defaultTermYears, age, DEFAULT_ASSUMPTIONS),
     maxTermYears: age !== undefined ? Math.max(5, Math.min(40, DEFAULT_ASSUMPTIONS.maxAgeAtEnd - age)) : 40,
     reserveCents: reserve,
+    region: assumptionsFor(passport).region,
   };
   const mission = missions[0];
   const missionActive = mission && !["completed", "failed", "cancelled"].includes(mission.status);

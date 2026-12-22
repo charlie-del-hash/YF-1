@@ -180,8 +180,8 @@ describe("readiness edge: closability", () => {
     expect(plan.reachable).toBe(false);
     expect(tasks.find((t) => t.key === "automateSaving")?.params).toEqual({ amount: eur(400) });
     expect(tasks.find((t) => t.key === "runCutSpending")?.params).toEqual({ amount: eur(200) }); // not 14.950 €
-    expect(tasks.find((t) => t.key === "considerLowerPrice")).toMatchObject({ week: 1, params: { price: eur(66_000) } }); // 66.666 €, rounded down
-    expect(plan.projectedGapAt90Cents).toBe(eur(46_000) - eur(1_200));
+    expect(tasks.find((t) => t.key === "considerLowerPrice")).toMatchObject({ week: 1, params: { price: eur(71_000) } }); // 26% of 71.153 € plus 1.500 € is 20.000 €; rounded down
+    expect(plan.projectedGapAt90Cents).toBe(eur(39_400) - eur(1_200));
   });
 
   it("asks for no transfer, and checks none, when nothing is left at the end of the month", () => {
@@ -216,11 +216,11 @@ describe("readiness edge: closability", () => {
   });
 
   it("suggests no price that isn't a home's, and says how long saving would take", () => {
-    const poor = { ...fields, "accounts.liquid_savings": { ...fields["accounts.liquid_savings"]!, value: eur(8_000) } }; // 5.000 € after the reserve: a 16.666 € home
+    const poor = { ...fields, "accounts.liquid_savings": { ...fields["accounts.liquid_savings"]!, value: eur(8_000) } }; // 5.000 € after the reserve: a 13.461 € home
     const plan = ninetyDayPlan(mortgageReadiness({ fields: poor, documentTypes: [], emergencyReserveCents: eur(3000), assumptions: A }), { potentialCutsMonthlyCents: 0 });
     expect(plan.reachable).toBe(false);
     expect(tasksOf(plan).map((t) => t.key)).not.toContain("considerLowerPrice");
-    expect(plan.monthsToClose).toBe(Math.ceil(61_000 / 360));
+    expect(plan.monthsToClose).toBe(Math.ceil(54_400 / 360));
     const indebted = { ...fields, "employment.net_monthly_income": { ...fields["employment.net_monthly_income"]!, value: eur(1_300) }, "debts.monthly_payments": { ...fields["debts.monthly_payments"]!, value: eur(460) } };
     expect(tasksOf(ninetyDayPlan(mortgageReadiness({ fields: indebted, documentTypes: [], emergencyReserveCents: eur(3000), assumptions: A }))).map((t) => t.key)).not.toContain("reduceDti");
   });

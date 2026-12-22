@@ -44,7 +44,7 @@ All run in this environment on the final commit:
 - `pnpm test:e2e`: **16 Playwright tests** pass against a production build and the local stack. They cover:
   - a link built like Supabase's default email, opened in another browser (it says so), then twice in the browser that asked (signed in both times);
   - a magic-link sign-up through the local inbox, onboarding, the Passport score, upload, verification and the PDF;
-  - "¿Puedo comprar una casa de 220.000 €?", answered with €66,000 needed, €1,500 short and €732.56/month;
+  - "¿Puedo comprar una casa de 220.000 €?", answered with €59,400 needed, €1,500 short and €732.56/month;
   - approving and rejecting, with the audit trail checked;
   - pause-all stopping a mission;
   - data export, then account deletion checked from outside the app;
@@ -80,6 +80,8 @@ All run in this environment on the final commit:
    psql "<connection string from Project Settings → Database>" -f supabase/seed.sql
    ```
    Or paste each file of `supabase/migrations/`, in order, and then `supabase/seed.sql`, into the SQL Editor. If you used the SQL Editor (as for the current project) and later switch to the CLI, first mark those migrations as applied: `supabase migration repair --status applied 20261219000001 20261219000002 20261219000003 20261221000004 20261221000005`.
+
+   The demo profile lives in the database (`demo.template`): when `lib/demo/lucia.ts` changes, run the new `supabase/seed.sql` right after the deploy. It adds a version and leaves the old one.
 4. Authentication → URL Configuration:
    - **Site URL** = your production URL.
    - **Redirect URLs** = `https://<your-domain>/**`. For previews, list your own Vercel team's URLs, never `https://*.vercel.app/**`, which would cover every site on the domain.
@@ -131,7 +133,7 @@ All run in this environment on the final commit:
 
 Steps 1–2 in a private browser window. Steps 3–5 in a normal window: a sign-in link only works in the browser that asked for it (until step 1.8), and clicking it in your email opens your normal browser, not the private window.
 
-1. **Demo:** "Probar la demo" opens Mission Control with the demo banner. Ask the chat "¿Puedo comprar una casa de 220.000 €?". The answer is "Todavía no", with €66,000 needed, €1,500 short and €732.56 a month. The Passport shows the sample payslip and the "no uploads in the demo" notice.
+1. **Demo:** "Probar la demo" opens Mission Control with the demo banner. Ask the chat "¿Puedo comprar una casa de 220.000 €?". The answer is "Todavía no", with €59,400 needed, €1,500 short and €732.56 a month. The Passport shows the sample payslip and the "no uploads in the demo" notice.
 2. **Approvals:** start "Recortar 200 €/mes" from Mission Control and approve it. The tracker shows €202.88/month found and approved, and the audit trail lists your approval.
 3. **Sign-up:** request a magic link with an email that's a member of the Supabase organisation (the built-in sender only reaches those, until SMTP). Open the link **in the same browser** you asked from, and open only the newest email if you asked more than once (default template, see 1.8 and D33). You should land on onboarding. If not, the message on the sign-in page says why, and the Vercel logs have a `[auth/callback]` line with the reason. Finish it and check the Passport score.
 4. **Upload:** as that real user, upload a PDF and verify a field with it, and download the Passport PDF.
@@ -166,7 +168,8 @@ Vercel's Hobby plan is for personal, non-commercial projects. Move to Pro before
 
 ## Known limitations
 
-- The mortgage assumptions (80% LTV, 35%/40% ratios, 10% costs, Euribor 2.25%, fixed rate 2.9%) are labelled defaults and must be checked with a broker before launch.
+- The mortgage assumptions (80% LTV, 35%/40% ratios, Euribor 2.25%, fixed rate 2.9%) are labelled defaults and must be checked with a broker before launch.
+- Purchase taxes are each region's general rate for resale homes as of September 2026 (`lib/calculators/purchase-costs.ts`, D41). Regions change them, usually every January: in December 2026 the press reported a lower rate for some main homes in Navarre from 2027, and the Comunidad de Madrid has announced 4% for buyers under 40 (not confirmed in the BOCM yet). Reduced rates and new homes aren't covered.
 - Rate limits are counted in Postgres and hold across server instances (D35). If that call fails (for example before migration `20261221000005` is applied), they fall back to counting per instance.
 - Until SMTP is set up, only members of the Supabase organisation receive sign-in emails, a few per hour. Anyone else can try the demo, but can't sign up.
 - Without `ANTHROPIC_API_KEY` the chat understands a fixed set of questions (`lib/agents/coordinator/intents.ts`, tested with everyday phrasings). Anything else gets the help message and suggested questions.

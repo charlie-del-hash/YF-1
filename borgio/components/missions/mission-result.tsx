@@ -98,7 +98,14 @@ export function MissionResult({ kind, result, m, locale, brief = false }: { kind
       return (
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Stat label={fmt(m.mortgage.deposit, { pct: "20 %" })} value={eur(num(result, "depositCents"))} />
-          <Stat label={m.mortgage.purchaseCosts} value={eur(num(result, "costsCents"))} />
+          {optNum(result, "taxCents") === null ? (
+            <Stat label={m.mortgage.purchaseCosts} value={eur(num(result, "costsCents"))} />
+          ) : (
+            <>
+              <Stat label={m.mortgage.tax} value={eur(num(result, "taxCents"))} />
+              <Stat label={m.mortgage.otherCosts} value={eur(num(result, "otherCostsCents"))} />
+            </>
+          )}
           <Stat label={m.mortgage.cashNeeded} value={eur(num(result, "cashNeededCents"))} />
           <Stat label={m.mortgage.gap} value={eur(num(result, "cashGapCents"))} />
         </dl>

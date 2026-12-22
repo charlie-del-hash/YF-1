@@ -3,6 +3,7 @@ import { AgentAvatar } from "@/components/agents/agent-avatar";
 import { StartMissionButton } from "@/components/missions/start-mission-button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { Explain } from "@/components/ui/explain";
 import { Progress } from "@/components/ui/progress";
 import type { CurrentPlan } from "@/features/plan/queries";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
@@ -155,6 +156,7 @@ function Item({ item, m, locale, now = false }: { item: PlanItem; m: Messages; l
         {now && item.state === "late" && <p className="text-xs text-warning">{fmt(t.late, { n: item.week })}</p>}
         {skipped && <p className="text-xs text-muted-foreground">{t.skipped}</p>}
         {!yours && item.result && !skipped && <p className="text-muted-foreground">{agentResultText(item.result, m, locale)}</p>}
+        {item.key === "requestCirbe" && now && !done && !skipped && <Explain question={t.whatCirbe}>{t.whatCirbeBody}</Explain>}
         {(skipped || (yours && (href || (now && !done)))) && (
           <div className="flex flex-wrap items-center gap-x-4">
             {href && <PlanTaskLink href={href} label={lookup(m, `planView.go.${item.key}`)} m={m} className="inline-flex items-center gap-1 py-1 font-medium text-primary underline-offset-4 hover:underline" />}

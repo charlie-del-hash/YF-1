@@ -16,7 +16,7 @@ function data(overrides: Partial<EngineData> = {}): EngineData {
     isDemo: false,
     paused: false,
     permissions: {},
-    // Lucía: 34 years old, aiming at a €220,000 home.
+    // Lucía: 41 years old, aiming at a €220,000 home.
     passport: luciaPassportAsOf(new Date("2026-12-19T12:00:00Z")),
     documentTypes: [],
     recurringCosts: [],
