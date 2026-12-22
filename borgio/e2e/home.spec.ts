@@ -82,6 +82,8 @@ test("with to-dos left, home never says there is nothing pending", async ({ page
   // Dropping a to-do puts its bill back to normal and counts nothing as saved.
   await page.getByTestId("task-board").locator("li").filter({ hasText: "HBO Max" }).getByTestId("todo-drop").click();
   await expect(page.getByTestId("next-step")).toContainText("Tienes 4 tareas por hacer");
+  // Dropped isn't done: it's gone from the board, not under "Hecho".
+  await expect(page.getByTestId("task-board")).not.toContainText("HBO Max");
   await page.goto("/app/savings");
   await expect(page.locator('[data-cost="HBO Max"]')).toHaveAttribute("data-status", "active");
   // Deleting a bill closes its to-do too, so home never gets stuck on it.

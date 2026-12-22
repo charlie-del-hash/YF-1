@@ -71,10 +71,14 @@ export async function latestOutcomes(): Promise<{ plan: "none" | "active" | "dec
   return { plan: !last ? "none" : last.activated === true ? "active" : "declined", cutsReviewed: (cuts.data ?? []).length > 0 };
 }
 
-/** The user's to-dos from approved cuts. Agents' steps are shown in the mission itself, and a plan's tasks in the plan. */
+/**
+ * The user's to-dos from approved cuts, without the ones they dropped: those
+ * are closed, but nobody did them. Agents' steps are shown in the mission
+ * itself, and a plan's tasks in the plan.
+ */
 export async function listTodos(limit = 60): Promise<TaskRow[]> {
   const { supabase, userId } = await ownData();
-  const { data } = await supabase.from("agent_tasks").select("*").eq("user_id", userId).is("step_id", null).like("title_key", "cuts.%").order("updated_at", { ascending: false }).limit(limit);
+  const { data } = await supabase.from("agent_tasks").select("*").eq("user_id", userId).is("step_id", null).like("title_key", "cuts.%").not("params", "cs", '{"dropped":true}').order("updated_at", { ascending: false }).limit(limit);
   return (data ?? []).map((t) => ({
     id: t.id,
     agent: t.agent,
