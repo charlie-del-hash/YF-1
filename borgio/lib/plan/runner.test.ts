@@ -91,6 +91,8 @@ describe("the agents' part of the plan", () => {
     expect(p.checkins()).toHaveLength(13);
     expect(p.checkins()[0].body).toMatch(/^Semana 2 de 13/);
     expect(p.checkins().at(-1)!.body).toMatch(/^Las 13 semanas de tu plan han terminado/);
+    // Each result is told once.
+    expect(p.checkins().filter((c) => /No se ha enviado a nadie/.test(c.body))).toHaveLength(1);
   });
 
   it("compares savings with where the plan started, and with the day of the figure", async () => {
@@ -108,12 +110,16 @@ describe("the agents' part of the plan", () => {
     p.day(49);
     await p.run();
     expect(p.result("checkSavings", 8)).toMatchObject({ outcome: "savings_behind", savedCents: eur(400), monthlyCents: eur(360), expectedCents: eur(470) });
-    expect(text(8)).toMatch(/^Llevas 400\s€ más que al empezar el plan \(dato del 31 ene 2027\)\. A 360\s€ al mes, a esas alturas serían unos 470\s€\./);
+    expect(text(8)).toMatch(/^Llevas 400\s€ más que al empezar el plan \(dato del 31 ene 2027\)\. A 360\s€ al mes, para esa fecha serían unos 470\s€\. Si la transferencia/);
     p.day(77);
     p.save(66_500);
     await p.run();
     expect(p.result("checkSavings", 12)).toMatchObject({ outcome: "savings_down", downCents: eur(1_000) });
     expect(text(12)).toMatch(/^Tienes 1\.000\s€ menos/);
+    // One transfer still to go out doesn't explain two months without saving.
+    const same = { outcome: "savings_same", asOf: START, monthlyCents: eur(360), expectedCents: eur(570) };
+    expect(agentResultText(same, m, "es")).not.toMatch(/normal/);
+    expect(agentResultText({ ...same, expectedCents: eur(240) }, m, "es")).toMatch(/es normal\.$/);
   });
 
   it("asks for today's savings instead of judging an old figure, and says it once", async () => {
@@ -218,7 +224,7 @@ describe("the agents' part of the plan", () => {
     await p.run();
     const text = agentResultText(p.result("finalCheck")!, getMessages("es"), "es");
     expect(p.result("finalCheck")).toMatchObject({ outcome: "final_not_yet" });
-    expect(text).toMatch(field === "employment.status" ? /demostrar ingresos estables/ : /ponerte al día con los pagos/);
+    expect(text).toMatch(field === "employment.status" ? /demostrar ingresos estables/ : /tener todos tus pagos al día/);
   });
 
   it("asks what price they're after when there's none and no savings to work one out", async () => {
@@ -270,7 +276,7 @@ describe("the agents' part of the plan", () => {
 describe("the weekly check-in", () => {
   it("can word every result, even one stored without its details", () => {
     // Pieces of other results' wording, never stored as a result.
-    const variants = ["fix", "finalBefore", "docs_missing_one", "final_score", "final_score_since"];
+    const variants = ["fix", "finalBefore", "docs_missing_one", "savings_transfer", "final_score", "final_score_since"];
     for (const locale of ["es", "en"] as const) {
       const m = getMessages(locale);
       for (const outcome of [...Object.keys(m.planResults).filter((k) => !variants.includes(k)), "docs_missing", "insurance_gaps", "something_new"]) {

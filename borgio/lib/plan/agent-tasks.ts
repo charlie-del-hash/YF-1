@@ -186,14 +186,12 @@ export function agentResultText(result: JsonObject, m: Messages, locale: Locale)
     case "savings_ok":
     case "savings_behind":
     case "savings_same":
-    case "savings_down":
-      return fmt(t[outcome], {
-        date,
-        saved: eur("savedCents"),
-        down: eur("downCents"),
-        monthly: eur("monthlyCents"),
-        expected: eur("expectedCents"),
-      });
+    case "savings_down": {
+      const text = fmt(t[outcome], { date, saved: eur("savedCents"), down: eur("downCents"), monthly: eur("monthlyCents"), expected: eur("expectedCents") });
+      // One transfer still to go out explains a month's shortfall, not more.
+      const oneTransfer = num(result, "expectedCents") - num(result, "savedCents") <= num(result, "monthlyCents");
+      return (outcome === "savings_behind" || outcome === "savings_same") && oneTransfer ? `${text} ${t.savings_transfer}` : text;
+    }
     case "need_savings":
       return fmt(t.need_savings, { date });
     case "rates": {

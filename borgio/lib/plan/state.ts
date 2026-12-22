@@ -146,7 +146,8 @@ export function planView(startedOn: string, tasks: StoredPlanTask[], facts: Plan
   const counted = yours.filter((i) => i.state !== "skipped");
 
   const agents = items.filter((i) => i.owner === "agent");
-  const recent = (i: PlanItem) => typeof i.result?.on === "string" && i.result.on >= addDays(today, -7);
+  // Today and the six days before: with a whole week more, each result would be in two weekly check-ins.
+  const recent = (i: PlanItem) => typeof i.result?.on === "string" && i.result.on > addDays(today, -7);
 
   const byWeek = new Map<number, PlanItem[]>();
   for (const i of items) byWeek.set(i.week, [...(byWeek.get(i.week) ?? []), i]);

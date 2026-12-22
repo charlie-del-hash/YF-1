@@ -285,7 +285,7 @@ permission) and tries again on the next visit; it writes that down once, not
 every time. A savings figure older than 14 days is never used to say how
 someone is doing, nor for the final check; a newer one is compared with what an
 even pace would give by its own date. The final check never says someone can
-apply while something blocks them, such as having no job or unpaid debts.
+apply while something blocks them, such as having no job or recent late payments.
 Results are stored as data and worded when shown, so they follow the viewer's
 language. The only task that opens something is the search for cuts: it starts
 the "Recortar gastos" mission, which asks for its own approval, unless there's
