@@ -7,8 +7,8 @@ this file says what's next, so work can resume from here.
 
 | # | Increment | Status |
 |---|---|---|
-| 1 | Home: one next step, nothing empty (D37) | in review |
-| 2 | Onboarding review, shorter Passport | next |
+| 1 | Home: one next step, nothing empty; read what you approve (D37) | done, #20 |
+| 2 | Onboarding review, shorter Passport (D38) | in review |
 | 3 | Living 90-day plan: current week, tasks to tick off | |
 | 4 | Living 90-day plan: agents run their tasks, weekly check-in, "¿qué hago ahora?" | |
 | 5 | Purchase costs by region, mortgage screen | |
@@ -31,6 +31,6 @@ the screen for; below 1.0 it's visible without scrolling.
 |---|---|---|---|---|
 | Home (new) | 3.0 | 1.3 | 0.97, under the tab bar | 0.16 |
 | Home (demo) | 3.1 | 1.3 | 1.06 | 0.20 |
-| Passport (new) | 5.1 | | documents at 4.07 | |
-| Passport (demo) | 5.9 | | documents at 4.72 | |
+| Passport (new) | 5.1 | 3.5 | what's missing: documents, at 4.07 | 0.29 |
+| Passport (demo) | 5.9 | 5.2 | 4.72 | documents after the data, as visitors can't upload |
 | Mortgage (new) | 3.0 | | verdict below nine sliders | |

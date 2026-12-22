@@ -70,8 +70,8 @@ export async function startDemo(page: Page) {
 }
 
 /** Completes onboarding with the required answers and skips the rest. */
-export async function completeOnboarding(page: Page, answers: { name: string; income: string; essential: string; savings: string; debts: string }) {
-  await page.waitForURL("**/onboarding");
+/** One onboarding question at a time. Each step waits until its answer is on screen. */
+export function onboardingSteps(page: Page) {
   const input = page.getByTestId("onboarding-input");
   const answered = () => page.locator("[data-bubble=answer]").count();
   const step = async (act: () => Promise<void>) => {
@@ -79,14 +79,21 @@ export async function completeOnboarding(page: Page, answers: { name: string; in
     await act();
     await expect.poll(answered, { timeout: 10_000 }).toBeGreaterThan(before);
   };
-  const send = (v: string) =>
-    step(async () => {
-      await input.locator("input").fill(v);
-      await input.locator("button[type=submit]").click();
-    });
-  const skip = () => step(() => input.getByRole("button", { name: /prefiero no decirlo|rather not/i }).click());
-  const choose = (name: RegExp) => step(() => input.getByRole("button", { name }).click());
+  return {
+    input,
+    send: (v: string) =>
+      step(async () => {
+        await input.locator("input").fill(v);
+        await input.locator("button[type=submit]").click();
+      }),
+    skip: () => step(() => input.getByRole("button", { name: /prefiero no decirlo|rather not/i }).click()),
+    choose: (name: RegExp) => step(() => input.getByRole("button", { name }).click()),
+  };
+}
 
+export async function completeOnboarding(page: Page, answers: { name: string; income: string; essential: string; savings: string; debts: string; stopAtReview?: boolean }) {
+  const { input, send, skip, choose } = onboardingSteps(page);
+  await page.waitForURL("**/onboarding");
   await send(answers.name);
   await choose(/indefinido|permanent/i);
   await send(answers.income);
@@ -99,9 +106,12 @@ export async function completeOnboarding(page: Page, answers: { name: string; in
   await send(answers.debts);
   await skip(); // missed payments
   await choose(/próximos 12 meses|within 12 months/i);
-  // The last answer completes onboarding and navigates away.
+  // The last answer leads to the review, and the review opens the app.
   await input.locator("input").fill("200.000");
   await input.locator("button[type=submit]").click();
+  await expect(page.getByTestId("onboarding-review")).toBeVisible({ timeout: 20_000 });
+  if (answers.stopAtReview) return;
+  await page.getByTestId("onboarding-finish").click();
   await page.waitForURL("**/app", { timeout: 20_000 });
 }
 

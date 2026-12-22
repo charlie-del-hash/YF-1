@@ -129,7 +129,7 @@ export function DocumentsPanel({
         {required.map((t) => {
           const mine = documents.filter((d) => d.docType === t);
           return (
-            <li key={t} className="space-y-2 py-3" data-doc={t} data-has={mine.length > 0}>
+            <li key={t} className="space-y-1 py-2" data-doc={t} data-has={mine.length > 0}>
               <div className="flex items-center gap-2">
                 {mine.length ? <CheckCircle2 aria-hidden className="size-5 text-success" /> : <Circle aria-hidden className="size-5 text-muted-foreground" />}
                 <span className="flex-1 font-medium">{lookup(m, `docTypes.${t}`)}</span>

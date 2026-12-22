@@ -197,3 +197,11 @@ export function stringField(fields: PassportFields, key: PassportFieldKey): stri
   const v = fields[key]?.value;
   return typeof v === "string" ? v : undefined;
 }
+
+const IN_WORK = new Set(["permanent", "temporary", "civil_servant", "self_employed"]);
+
+/** Whether a field makes sense for this person: months in the job, only with a job. */
+export function appliesTo(key: PassportFieldKey, f: PassportFields): boolean {
+  const status = stringField(f, "employment.status");
+  return key !== "employment.tenure_months" || status === undefined || IN_WORK.has(status);
+}
