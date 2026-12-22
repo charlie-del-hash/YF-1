@@ -71,6 +71,8 @@ function read(rows: Cell[][], first: Columns): Read {
   let c = first;
   const order = dateOrder(rows.map((r) => r[c.date] ?? ""));
   // When some amounts have a sign, the signs are right, and the type can only spoil them: a returned bill is still an "adeudo".
+  // "C" is a charge next to "A" (cargo, abono), and a credit next to "D".
+  const cargo = c.sign !== -1 && rows.some((r) => /^a$/i.test(asText(r[c.sign])));
   const signed = c.amount !== -1 && rows.some((r) => (parseAmount(r[c.amount] ?? "") ?? 0) < 0 && parseDate(r[c.date] ?? "", order) !== null);
   const movements: Movement[] = [];
   let skipped = 0;
@@ -91,7 +93,7 @@ function read(rows: Cell[][], first: Columns): Read {
       continue;
     }
     const plainAmount = c.amount === -1 ? null : parseAmount(row[c.amount] ?? "");
-    const amount = c.amount === -1 ? split(row[c.out], row[c.in]) : withSign(plainAmount, asText(row[c.sign]), signed ? "" : asText(row[c.type]));
+    const amount = c.amount === -1 ? split(row[c.out], row[c.in]) : withSign(plainAmount, cargo ? asText(row[c.sign]).replace(/^c$/i, "cargo").replace(/^a$/i, "abono") : asText(row[c.sign]), signed ? "" : asText(row[c.type]));
     if (date === null || amount === null) {
       // Blank lines and the total at the bottom aren't movements left out.
       if (date !== null || asText(row[c.date])) skipped += 1;

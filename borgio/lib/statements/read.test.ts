@@ -133,6 +133,7 @@ describe("dates and amounts", () => {
   it("two-figure years are read the same way all through the file", async () => {
     expect(await dates("26-12-03", "26-12-10", "26-12-28")).toEqual(["2026-12-03", "2026-12-10", "2026-12-28"]);
     expect(await dates("03-12-26", "10-12-26", "28-12-26")).toEqual(["2026-12-03", "2026-12-10", "2026-12-28"]);
+    expect(await dates("12-10-21", "15-11-23", "28-12-26")).toEqual(["2021-10-12", "2023-11-15", "2026-12-28"]);
     expect(await dates("12/11/25", "12/12/25", "12/01/26")).toEqual(["2025-11-12", "2025-12-12", "2026-01-12"]);
   });
 
@@ -144,6 +145,11 @@ describe("dates and amounts", () => {
     expect(dh.movements.map((m) => m.amountCents)).toEqual([-4_500, 200_000, -500]);
     const total = await read(text("Fecha;Concepto;Tipo;Importe\n01/02/2026;Luz;Cargo;45,00\n;Total;;-45,00\n"));
     expect(total.movements.map((m) => m.amountCents)).toEqual([-4_500]);
+    // C and A are "cargo" and "abono"; C and D, "credit" and "debit".
+    const ca = await read(text("Fecha;Concepto;Importe;Cargo/Abono\n01/02/2026;Luz;45,00;C\n02/02/2026;Nómina;2.000,00;A\n"));
+    expect(ca.movements.map((m) => m.amountCents)).toEqual([-4_500, 200_000]);
+    const cd = await read(text("Fecha;Concepto;Importe;Signo\n01/02/2026;Luz;45,00;D\n02/02/2026;Nómina;2.000,00;C\n"));
+    expect(cd.movements.map((m) => m.amountCents)).toEqual([-4_500, 200_000]);
     // A minus in the column of charges is still a charge.
     expect((await read(text("Fecha;Concepto;Cargo;Abono\n01/02/2026;Luz;-45,00;\n02/02/2026;Agua;20,00;\n"))).movements.map((m) => m.amountCents)).toEqual([-4_500, -2_000]);
   });

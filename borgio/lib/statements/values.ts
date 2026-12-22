@@ -55,9 +55,9 @@ export function dateOrder(cells: Cell[]): DateOrder {
   });
   if (found.length === 0) return "day";
   if (found.some((d) => d.b > 12) && found.every((d) => d.a <= 12)) return "month";
-  // Read with the day first, the years would be impossible or all over the place.
-  const years = found.map((d) => d.c);
-  const wrong = found.some((d) => iso(d.c, d.b, d.a) === null) || Math.max(...years) - Math.min(...years) > 3;
+  // Read with the day first, the years would be impossible or all over the place; read the other way, they aren't.
+  const spread = (years: number[]) => Math.max(...years) - Math.min(...years);
+  const wrong = found.some((d) => iso(d.c, d.b, d.a) === null) || (spread(found.map((d) => d.c)) > 3 && spread(found.map((d) => d.a)) <= 3);
   if (found.every((d) => d.short && iso(d.a, d.b, d.c) !== null) && wrong) return "year";
   return "day";
 }

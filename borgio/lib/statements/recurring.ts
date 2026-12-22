@@ -176,6 +176,7 @@ function steady(charges: Charge[], who: Who, kind: Kind, nowAndThen: boolean): S
  * so the usual charge of that month is kept.
  */
 function byMonth(charges: Charge[]): Charge[] {
+  if (charges.length === 0) return [];
   const months = new Map<string, Charge[]>();
   for (const c of charges) months.set(c.date.slice(0, 7), [...(months.get(c.date.slice(0, 7)) ?? []), c]);
   const together = [...months.values()].filter((m) => m.length > 1).length > 0.4 * months.size;
@@ -209,6 +210,7 @@ const dayOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY;
 const DAYS: Record<FoundBill["every"], number> = { 1: 30.4, 2: 60.9, 3: 91.3, 6: 182.6, 12: 365 };
 
 export function findBills(movements: Movement[], known: KnownBill[] = []): Found {
+  if (movements.length === 0) return { bills: [], from: "", to: "", days: 0 };
   const days = movements.map((m) => dayOf(m.date));
   const [start, end] = [Math.min(...days), Math.max(...days)];
   const groups = new Map<string, { who: Who; kind: Kind; nowAndThen: boolean; charges: Charge[] }>();
@@ -247,19 +249,20 @@ export function findBills(movements: Movement[], known: KnownBill[] = []): Found
       add(who, charges, whole.every, whole.sure);
       continue;
     }
-    // Light and phone bills vary, and some amounts repeat by chance: only a fixed monthly charge is a bill apart.
-    const varies = who.category === "utilities" || who.category === "telecom";
-    const parts = byAmount(charges, who.label === "loan" ? 0.02 : 0).flatMap((part) => {
+    const equal = byAmount(charges, who.label === "loan" ? 0.02 : 0).flatMap((part) => {
       const found = part.length >= 3 || who.label === "loan" || who.category === "insurance" ? steady(part, who, kind, nowAndThen) : null;
       // Among someone's purchases, only a monthly or yearly one is likely to be a subscription.
-      return found && (found.every === 1 || (!varies && (who.known || found.every === 12))) ? [{ part, found }] : [];
+      return found && (who.known || found.every === 1 || found.every === 12) ? [{ part, found }] : [];
     });
-    // What's left may be the bill that changes every month, next to a small fixed one.
-    const rest = charges.filter((c) => !parts.some(({ part }) => part.includes(c)));
-    if (varies) {
-      const months = byMonth(rest);
+    let parts = equal;
+    if (who.category === "utilities" || who.category === "telecom") {
+      // These vary, and some amounts repeat by chance, so only a fixed monthly charge that's still coming is a bill
+      // apart. The rest is added up by month. If that isn't a bill either, equal charges are better than nothing.
+      parts = equal.filter(({ part, found }) => found.every === 1 && part.at(-1)!.day + 1.5 * DAYS[1] >= end);
+      const months = byMonth(charges.filter((c) => !parts.some(({ part }) => part.includes(c))));
       const found = months.length >= 3 ? steady(months, who, kind, nowAndThen) : null;
       if (found) add(who, months, found.every, found.sure);
+      else if (parts.length === 0) parts = equal;
     }
     for (const { part, found } of parts) add(who, part, found.every, found.sure);
     // Insurance is often paid once a year, so a statement of a few months shows it once.

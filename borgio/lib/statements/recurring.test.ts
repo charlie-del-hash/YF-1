@@ -123,6 +123,40 @@ describe("what counts as a bill", () => {
     expect(amounts(monthly("RECIBO VODAFONE", [4_100, 4_500, 4_300, 4_200, 4_400, 4_250], 4), monthly("RECIBO VODAFONE", 1_500, 15))).toEqual([["Vodafone", 4_292, true], ["Vodafone", 1_500, true]]);
   });
 
+  it("two lines with the same phone company, before and after a price rise", () => {
+    const amounts = (...m: Movement[][]) => find(...m).map((b) => [b.amountCents, b.sure]);
+    expect(amounts(monthly("RECIBO VODAFONE", 4_000, 5), monthly("RECIBO VODAFONE", 1_500, 20))).toEqual([[4_000, true], [1_500, true]]);
+    expect(amounts(monthly("RECIBO VODAFONE", [4_500, 4_500, 4_500, 4_500, 4_750, 4_750], 5), monthly("RECIBO VODAFONE", [1_500, 1_500, 1_500, 1_500, 1_600, 1_600], 20))).toEqual([[6_350, true]]);
+    // A single charge at the new price: it's the price once the old one hasn't come for a month and a half.
+    const december: Movement[] = [...monthly("RECIBO VODAFONE", [4_500, 4_500, 4_500, 4_500, 4_500, 4_750], 5), ...monthly("RECIBO VODAFONE", 1_500, 20)];
+    expect(amounts(december)).toEqual([[4_500, true], [1_500, true]]);
+    expect(amounts(december, [{ date: "2026-12-28", description: "NOMINA", amountCents: 200_000 }])).toEqual([[4_750, true], [1_500, true]]);
+  });
+
+  it("a fixed light bill that went up, with gas that varies; and water every two months with one odd bill", () => {
+    // 60 € four months and 66 € two, plus gas: (240 + 132 + 181) / 6 = 92,17 €.
+    expect(find(monthly("RECIBO ENDESA", [6_000, 6_000, 6_000, 6_000, 6_600, 6_600], 5), monthly("RECIBO ENDESA", [2_800, 2_900, 3_000, 3_050, 3_150, 3_200], 19))[0]).toMatchObject({ amountCents: 9_217, average: true });
+    expect(find(charges("RECIBO CANAL DE ISABEL II", 3_000, "2026-08-05", "2026-10-05", "2026-12-05"), charges("RECIBO CANAL DE ISABEL II", 9_000, "2026-09-18"))[0]).toMatchObject({ every: 2, amountCents: 1_500 });
+  });
+
+  it("no mix of charges makes it fail, or gives a bill that makes no sense", () => {
+    // Always the same "random" statements, so a failure can be repeated.
+    let seed = 7;
+    const random = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+    const texts = ["RECIBO VODAFONE", "RECIBO ENDESA", "RECIBO MAPFRE", "CUOTA PRESTAMO 1", "NETFLIX.COM", "COMPRA RENFE", "RECIBO CANAL DE ISABEL II", "TRANSFERENCIA A ANA", "COMPRA TARJ. 1234 KIWOKO", "RECIBO COLEGIO", "COMISION", "", "123"];
+    const prices = [795, 1_500, 4_000, 4_500, 4_750, 12_000];
+    for (let i = 0; i < 4_000; i++) {
+      const some = [texts[random(texts.length)], texts[random(texts.length)]];
+      const statement = Array.from({ length: random(26) }, (): Movement => ({ date: new Date(Date.UTC(2026, random(12), 1 + random(28))).toISOString().slice(0, 10), description: some[random(2)], amountCents: random(12) ? -(prices[random(prices.length)] + (random(3) ? 0 : random(900))) : 10_000 }));
+      for (const b of findBills(statement, [{ name: "Luz", category: "utilities", amountCents: 4_000, frequency: "monthly" }]).bills) {
+        const spent = statement.reduce((sum, m) => sum + Math.max(0, -m.amountCents), 0);
+        expect(b.times, JSON.stringify(statement)).toBeGreaterThan(0);
+        expect(b.amountCents, JSON.stringify(statement)).toBeGreaterThan(0);
+        expect(b.amountCents, JSON.stringify(statement)).toBeLessThanOrEqual(spent);
+      }
+    }
+  });
+
   it("light every month and gas in some of them still adds up", () => {
     const months = ["02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"];
     const light = months.map((m, i): Movement => ({ date: `2026-${m}-03`, description: "RECIBO NATURGY LUZ", amountCents: -(5_000 + (i % 3) * 100) }));
