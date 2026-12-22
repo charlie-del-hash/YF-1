@@ -15,6 +15,7 @@ export type NextStep =
   | { kind: "wait"; mission: MissionKind; missionId: string }
   | { kind: "start_plan" }
   | { kind: "plan_task"; task: PlanItem; more: number }
+  | { kind: "plan_finished" }
   | { kind: "upload_document"; doc: DocType; missing: number }
   | { kind: "todos"; count: number }
   | { kind: "add_costs" }
@@ -36,8 +37,8 @@ export type NextStepInput = {
   openTodos: number;
   /** Bills or variable spending the Savings agent could look at. */
   hasSpendingData: boolean;
-  /** The latest 90-day plan: none yet, approved, or turned down. */
-  plan: "none" | "active" | "declined";
+  /** The latest 90-day plan: none yet, approved, past its 13 weeks, or turned down. */
+  plan: "none" | "active" | "finished" | "declined";
   /** The user's own plan tasks for now, late ones first. */
   planTasks: PlanItem[];
   /** Whether a "cut spending" mission has already finished. */
@@ -56,7 +57,7 @@ export function nextStep(i: NextStepInput): NextStep {
   return i.paused && NEEDS_AGENTS.has(step.kind) ? { kind: "resume" } : step;
 }
 
-const NEEDS_AGENTS = new Set<NextStep["kind"]>(["wait", "blocked", "start_plan", "cut_spending"]);
+const NEEDS_AGENTS = new Set<NextStep["kind"]>(["wait", "blocked", "start_plan", "plan_finished", "cut_spending"]);
 
 function unpausedStep(i: NextStepInput): NextStep {
   const [stuck] = i.blocked;
@@ -71,8 +72,10 @@ function unpausedStep(i: NextStepInput): NextStep {
   const wantsHome = stringField(i.passport, "goals.home_intent") !== "none";
   if (wantsHome && i.plan === "none") return { kind: "start_plan" };
 
+  if (wantsHome && i.plan === "finished") return { kind: "plan_finished" };
+
   const [task] = i.planTasks;
-  if (task) return { kind: "plan_task", task, more: i.planTasks.length - 1 };
+  if (wantsHome && task) return { kind: "plan_task", task, more: i.planTasks.length - 1 };
 
   if (wantsHome && i.canUpload) {
     const docs = requiredDocuments(stringField(i.passport, "employment.status")).filter((d) => !i.documentTypes.includes(d));

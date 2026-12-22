@@ -16,6 +16,7 @@ import { latestOutcomes, listAudit, listMissions, listTodos, pendingApprovals } 
 import { valueMetrics } from "@/features/missions/value";
 import { getDocuments, getPassport } from "@/features/passport/queries";
 import { currentPlan } from "@/features/plan/queries";
+import { TaskUndo } from "@/components/plan/next-task";
 import { getRecurringCosts } from "@/features/savings/queries";
 import { MissionResult } from "@/components/missions/mission-result";
 import { Progress } from "@/components/ui/progress";
@@ -83,9 +84,8 @@ export default async function MissionControlPage() {
     openTodos,
     hasSpendingData: costs.length > 0 || (numberField(passport, "expenses.discretionary_monthly") ?? 0) > 0,
     planTasks: runningPlan?.mine ?? [],
-    ...outcomes,
-    // After 13 weeks it's time to check again.
-    ...(plan?.view.finished && { plan: "none" as const }),
+    cutsReviewed: outcomes.cutsReviewed,
+    plan: outcomes.plan === "active" && plan?.view.finished ? "finished" : outcomes.plan,
   });
   const targetPrice = numberField(passport, "goals.target_home_price");
   const others = [
@@ -95,7 +95,7 @@ export default async function MissionControlPage() {
     { kind: "emergency_fund", label: mc.startEmergency, inputs: { targetCents: 1_000_000 } },
     { kind: "document_collection", label: mc.startDocuments },
   ] as const;
-  const proposed = step.kind === "start_plan" ? "mortgage_ready_90" : step.kind === "cut_spending" ? "cut_spending" : null;
+  const proposed = step.kind === "start_plan" || step.kind === "plan_finished" ? "mortgage_ready_90" : step.kind === "cut_spending" ? "cut_spending" : null;
   // A running plan is followed, not started again.
   const busyKinds = new Set<string>([...active.map((x) => x.kind), ...(runningPlan ? ["mortgage_ready_90"] : [])]);
   const hasValue = value.foundMonthlyCents > 0 || value.missionsCompleted > 0;
@@ -147,7 +147,9 @@ export default async function MissionControlPage() {
               </ul>
             </section>
           ) : (
-            <NextStepCard step={step} targetPriceCents={targetPrice} m={m} locale={locale} />
+            <TaskUndo>
+              <NextStepCard step={step} targetPriceCents={targetPrice} m={m} locale={locale} />
+            </TaskUndo>
           )}
           </div>
 

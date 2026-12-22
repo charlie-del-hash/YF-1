@@ -10,7 +10,8 @@ export function planTaskText(key: string, params: Record<string, unknown>, m: Me
     else if (k === "doc") vars[k] = lookup(m, `docTypes.${String(v)}`);
     else if (typeof v === "number" || typeof v === "string") vars[k] = v;
   }
-  return fmt(lookup(m, `plan.${key}`), vars);
+  const one = key === "completeData" && vars.count === 1;
+  return fmt(one ? m.plan.completeDataOne : lookup(m, `plan.${key}`), vars);
 }
 
 /** Banco de España's page for the public on how to ask for the CIRBE report. */
@@ -24,7 +25,6 @@ export function planTaskHref(key: string): string | null {
     case "shareWithBroker":
       return "/app/passport";
     case "uploadDoc":
-    case "employmentEvidence":
       return "/app/passport#documentos";
     case "considerLowerPrice":
     case "reduceDti":

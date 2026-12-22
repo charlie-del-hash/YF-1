@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LUCIA_GOALS, LUCIA_RECURRING_COSTS, luciaPassportAsOf } from "@/lib/demo/lucia";
 import { MemoryStore } from "@/lib/store/memory";
+import { todayMadrid } from "@/lib/i18n/format";
 import { decide, runUntilSettled, startMission, tick, tickAll } from "./engine";
 import type { EngineData, JsonObject } from "./types";
 
@@ -129,9 +130,30 @@ describe("mortgage_ready_90: the flagship mission", () => {
     const result = (await store.getMission(USER, m.id))!.result!;
     expect(result.activated).toBe(true);
     expect(result.potentialCutsMonthlyCents).toBeGreaterThanOrEqual(eur(140));
-    expect(store.tasks.filter((t) => t.stepId === null).length).toBeGreaterThan(3);
+    // Everyone's tasks are there, with their owner, week and order, and the day the plan started.
+    const tasks = store.tasks.filter((t) => t.stepId === null);
+    expect(tasks.map((t) => t.params.order)).toEqual(tasks.map((_, i) => i));
+    expect(tasks.every((t) => ["you", "agent"].includes(String(t.params.owner)) && Number(t.params.week) >= 1 && Number(t.params.week) <= 13)).toBe(true);
+    expect(tasks.find((t) => t.titleKey === "plan.requestCirbe")!.params).toMatchObject({ owner: "you", week: 2 });
+    expect(tasks.find((t) => t.titleKey === "plan.automateSaving")!.params).toMatchObject({ amount: eur(360) });
+    expect(tasks.find((t) => t.titleKey === "plan.finalCheck")!.params).toMatchObject({ owner: "agent", week: 13 });
+    expect(result.startedOn).toBe(todayMadrid(deps.now()));
+    expect(result.startingSavingsCents).toBe(eur(67_500));
     const decision = store.auditLog.find((a) => a.event === "approval.approved")!;
     expect(decision).toMatchObject({ actor: "user", entityId: approval.id });
+  });
+
+  it("works a plan out again if it was prepared when plans could ask for more than people earn", async () => {
+    const { store, deps } = setup();
+    const m = await startMission(deps, USER, "mortgage_ready_90", {}, "chat");
+    await runUntilSettled(deps, USER, m.id);
+    const step = (await store.listSteps(USER, m.id)).find((s) => s.key === "plan")!;
+    const { monthlyTransferCents: _new, ...old } = step.output!;
+    const weeks = JSON.parse(JSON.stringify(old.weeks).replace(/"amount":36000/, '"amount":1534000'));
+    await store.updateStep(USER, step.id, { output: { ...old, weeks } });
+    await decide(deps, USER, [...store.approvals.keys()][0], "approved", "chat");
+    await runUntilSettled(deps, USER, m.id);
+    expect(store.tasks.find((t) => t.titleKey === "plan.automateSaving")!.params.amount).toBe(eur(360));
   });
 
   it("does nothing on rejection, and a decision can't be made twice", async () => {

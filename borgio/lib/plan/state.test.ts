@@ -87,6 +87,33 @@ describe("planView", () => {
     expect(v.mine.map((i) => i.key)).toEqual(["confirmPassport"]);
   });
 
+  it("lets the user skip a task, which then neither counts nor comes back", () => {
+    const skipped = task("requestCirbe", 1, "you", { status: "done", changedOn: START, params: { skipped: true } });
+    const v = view(START, [task("confirmPassport", 1, "you"), skipped]);
+    expect(v).toMatchObject({ done: 0, total: 1 });
+    expect(v.mine.map((i) => i.key)).toEqual(["confirmPassport"]);
+    expect(v.now.map((i) => [i.key, i.state])).toEqual([["confirmPassport", "now"], ["requestCirbe", "skipped"]]); // still there to bring back
+    // A skipped upload stays skipped, unless the document arrives.
+    const doc = task("uploadDoc", 1, "you", { status: "done", params: { doc: "payslip", skipped: true } });
+    expect(view(START, [doc]).weeks[0].items[0].state).toBe("skipped");
+    expect(view(START, [doc], facts({ documentTypes: ["payslip"] })).weeks[0].items[0].state).toBe("done");
+  });
+
+  it("drops an upload the bank no longer asks for after a change of job", () => {
+    const f = facts();
+    const selfEmployed = { ...f.passport, "employment.status": { ...f.passport["employment.status"]!, value: "self_employed" } };
+    const payslip = [task("uploadDoc", 1, "you", { params: { doc: "payslip" } })];
+    expect(view(START, payslip).total).toBe(1);
+    expect(view(START, payslip, facts({ passport: selfEmployed })).total).toBe(0);
+  });
+
+  it("counts the data missing today, not on the day of the approval", () => {
+    const passport = { ...facts().passport };
+    delete passport["personal.age"];
+    const v = view(START, [task("completeData", 1, "you", { params: { count: 5 } })], facts({ passport }));
+    expect(v.mine[0].params.count).toBe(1);
+  });
+
   it("finishes after week 13 and leaves what wasn't done as late", () => {
     expect(view("2027-03-22")).toMatchObject({ week: 13, finished: false });
     const v = view("2027-03-23");

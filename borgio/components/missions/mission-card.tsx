@@ -89,7 +89,8 @@ export function MissionCard({
         </div>
         <Badge variant={paused && mission.status === "running" ? "secondary" : statusTone[mission.status]}>{statusLabel}</Badge>
       </header>
-      <Progress value={missionProgress(mission)} className="my-3" aria-label={m.missionUi.stepsTitle} />
+      {/* An approved plan has its own progress: a full bar here would say it's finished. */}
+      {planApproved ? <div className="h-3" /> : <Progress value={missionProgress(mission)} className="my-3" aria-label={m.missionUi.stepsTitle} />}
       {brief && (
         <p className="mb-2 text-xs text-muted-foreground">
           {fmt(m.missionUi.stepCount, { done: mission.steps.filter((s) => ["done", "approved", "rejected", "skipped"].includes(s.status)).length, total: mission.steps.length })}

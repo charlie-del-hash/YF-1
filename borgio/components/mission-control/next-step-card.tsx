@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { ResumeButton } from "@/components/mission-control/resume-button";
 import { PlanTaskLink } from "@/components/plan/plan-task-link";
-import { TaskDoneButton } from "@/components/plan/task-done-button";
+import { NextTaskButtons } from "@/components/plan/next-task";
 import { StartMissionButton } from "@/components/missions/start-mission-button";
 import { Button } from "@/components/ui/button";
 import { fmt, lookup, type Messages } from "@/lib/i18n";
@@ -66,6 +66,8 @@ export function NextStepCard({ step, targetPriceCents, m, locale }: { step: Show
           body: t.planBody,
           action: <StartMissionButton kind="mortgage_ready_90" label={t.planCta} goTo />,
         };
+      case "plan_finished":
+        return { title: t.finishedTitle, body: t.finishedBody, action: <StartMissionButton kind="mortgage_ready_90" label={m.planView.again} goTo /> };
       case "plan_task": {
         const href = planTaskHref(step.task.key);
         const text = planTaskText(step.task.key, step.task.params, m, locale);
@@ -73,13 +75,13 @@ export function NextStepCard({ step, targetPriceCents, m, locale }: { step: Show
           title: text,
           body: step.task.state === "late" ? fmt(m.planView.late, { n: step.task.week }) : fmt(t.taskBody, { n: step.task.week }),
           action: (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="flex flex-wrap items-center gap-2">
               {href && (
                 <Button asChild>
                   <PlanTaskLink href={href} label={lookup(m, `planView.go.${step.task.key}`)} m={m} />
                 </Button>
               )}
-              {step.task.tickable && <TaskDoneButton id={step.task.id} variant={href ? "outline" : "default"} />}
+              <NextTaskButtons key={step.task.id} id={step.task.id} text={text} tickable={step.task.tickable} variant={href ? "outline" : "default"} />
               {step.more > 0 && (
                 <Link href="/app/mortgage" className="py-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
                   {step.more === 1 ? t.taskMoreOne : fmt(t.taskMore, { count: step.more })}

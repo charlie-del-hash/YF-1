@@ -9,7 +9,7 @@ this file says what's next, so work can resume from here.
 |---|---|---|
 | 1 | Home: one next step, nothing empty; read what you approve (D37) | done, #20 |
 | 2 | Onboarding review, shorter Passport (D38) | done, #21 |
-| 3 | Living 90-day plan: current week, tasks to tick off | |
+| 3 | Living 90-day plan: current week, tasks to tick off (D39) | done, #22 |
 | 4 | Living 90-day plan: agents run their tasks, weekly check-in, "¿qué hago ahora?" | |
 | 5 | Purchase costs by region, mortgage screen | |
 | 6 | Second UX round over every screen | |

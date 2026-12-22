@@ -94,4 +94,18 @@ describe("nextStep", () => {
     expect(nextStep(base({ passport: p })).kind).toBe("cut_spending");
     expect(nextStep(base({ passport: p, cutsReviewed: true })).kind).toBe("all_set");
   });
+
+  it("doesn't chase plan tasks once someone no longer wants to buy", () => {
+    const p = passport();
+    p["goals.home_intent"] = { ...p["goals.home_intent"]!, value: "none" };
+    const task = { id: "t", key: "requestCirbe", state: "late" } as PlanItem;
+    expect(nextStep(base({ plan: "active", planTasks: [task] })).kind).toBe("plan_task");
+    expect(nextStep(base({ plan: "active", planTasks: [task], passport: p })).kind).toBe("cut_spending");
+  });
+
+  it("closes a finished plan and offers a new one, until the user turns it down", () => {
+    expect(nextStep(base({ plan: "finished" }))).toEqual({ kind: "plan_finished" });
+    expect(nextStep(base({ plan: "finished", paused: true }))).toEqual({ kind: "resume" });
+    expect(nextStep(base({ plan: "declined", canUpload: false })).kind).toBe("cut_spending");
+  });
 });

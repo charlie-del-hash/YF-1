@@ -18,8 +18,9 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [viewer, { m, locale }] = await Promise.all([requireOnboardedViewer(), getI18n()]);
-  const [mission, plan] = await Promise.all([getMission(id), currentPlan()]);
+  const mission = await getMission(id);
   if (!mission) notFound();
+  const plan = mission.kind === "mortgage_ready_90" ? await currentPlan() : null;
   const result = provisionalResult(mission);
   const running = plan?.missionId === mission.id ? plan : null;
   const pending = mission.approvals.find((a) => a.status === "pending");

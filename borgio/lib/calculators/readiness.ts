@@ -153,25 +153,42 @@ export type PlanWeek = { week: number; tasks: PlanTask[] };
 
 export type NinetyDayPlan = {
   weeks: PlanWeek[];
+  /** What would close the deposit gap in three months, affordable or not. */
   monthlySavingNeededCents: number;
+  /** What the plan asks them to save: never more than they have left. */
+  monthlyTransferCents: number;
   /** Can the deposit gap close in three months with the surplus (+ any approved cuts)? */
   depositClosable: boolean;
   /** Cash gap left after 90 days at the current surplus plus cuts. */
   projectedGapAt90Cents: number;
+  /** Can it close with the cuts the Savings agent has seen, too? */
+  reachable: boolean;
 };
 
 const roundUpTo = (cents: number, step: number) => Math.ceil(cents / step) * step;
+/** A price to aim for, down to the thousand euros: cents would claim a precision it doesn't have. */
+const roundPrice = (cents: number) => Math.floor(cents / 100_000) * 100_000;
 
 /** A week-by-week plan built from the actual gaps. Deterministic. */
-export function ninetyDayPlan(r: Readiness, opts: { cutsMonthlyCents?: number } = {}): NinetyDayPlan {
+export function ninetyDayPlan(r: Readiness, opts: { cutsMonthlyCents?: number; potentialCutsMonthlyCents?: number } = {}): NinetyDayPlan {
   const weeks = new Map<number, PlanTask[]>();
   const add = (week: number, task: PlanTask) => weeks.set(week, [...(weeks.get(week) ?? []), task]);
 
   const gap = (k: GapKind) => r.gaps.find((g) => g.kind === k);
   const cuts = Math.max(0, opts.cutsMonthlyCents ?? 0);
+  const potential = Math.max(0, opts.potentialCutsMonthlyCents ?? 0);
   const capacity = Math.max(0, r.monthlySurplusCents) + cuts;
+  const deposit = gap("deposit")?.amountCents ?? 0;
+  const monthlyNeeded = roundUpTo(Math.ceil(deposit / 3), 1000);
+  const closable = capacity * 3 >= deposit;
+  const reachable = (capacity + potential) * 3 >= deposit;
+  const transfer = Math.min(monthlyNeeded, Math.floor(capacity / 1000) * 1000);
+  const lowerPrice = closable ? 0 : roundPrice(r.affordability?.maxPriceCents ?? 0);
+  const considerLowerPrice: PlanTask = { key: "considerLowerPrice", params: { price: lowerPrice }, owner: "you", agent: "mortgage" };
 
   add(1, { key: "confirmPassport", owner: "you", agent: "passport" });
+  // Out of reach in 90 days even with cuts: that comes before anything else.
+  if (!reachable && lowerPrice > 0) add(1, considerLowerPrice);
   const data = gap("data");
   if (data?.fields?.length) add(1, { key: "completeData", params: { count: data.fields.length }, owner: "you", agent: "passport" });
   for (const d of r.missingDocs) add(1, { key: "uploadDoc", params: { doc: d }, owner: "you", agent: "documents" });
@@ -180,31 +197,21 @@ export function ninetyDayPlan(r: Readiness, opts: { cutsMonthlyCents?: number } 
   add(2, { key: "requestCirbe", owner: "you", agent: "mortgage" });
   if (gap("credit")) add(2, { key: "fixCredit", owner: "you", agent: "mortgage" });
 
-  let monthlyNeeded = 0;
-  let closable = true;
-  let projectedGap = 0;
-  const deposit = gap("deposit");
-  if (deposit?.amountCents) {
-    monthlyNeeded = roundUpTo(Math.ceil(deposit.amountCents / 3), 1000);
-    closable = capacity * 3 >= deposit.amountCents;
-    projectedGap = Math.max(0, deposit.amountCents - capacity * 3);
-    add(2, { key: "automateSaving", params: { amount: monthlyNeeded }, owner: "you", agent: "savings" });
-    if (Math.max(0, r.monthlySurplusCents) < monthlyNeeded && cuts === 0) {
-      add(2, { key: "runCutSpending", params: { amount: roundUpTo(monthlyNeeded - Math.max(0, r.monthlySurplusCents), 5000) }, owner: "agent", agent: "savings" });
+  if (deposit > 0) {
+    if (transfer > 0) add(2, { key: "automateSaving", params: { amount: transfer }, owner: "you", agent: "savings" });
+    if (capacity < monthlyNeeded && cuts === 0) {
+      // No more than the agent has seen it could find, or 200 € to start looking.
+      const amount = Math.min(roundUpTo(monthlyNeeded - capacity, 5000), Math.max(20_000, Math.floor(potential / 1000) * 1000));
+      add(2, { key: "runCutSpending", params: { amount }, owner: "agent", agent: "savings" });
     }
-    if (!closable && r.affordability) {
-      add(3, { key: "considerLowerPrice", params: { price: r.affordability.maxPriceCents }, owner: "you", agent: "mortgage" });
-    }
-    add(4, { key: "checkSavings", params: { amount: monthlyNeeded }, owner: "agent", agent: "savings" });
-    add(8, { key: "checkSavings", params: { amount: monthlyNeeded * 2 }, owner: "agent", agent: "savings" });
-    add(12, { key: "checkSavings", params: { amount: monthlyNeeded * 3 }, owner: "agent", agent: "savings" });
+    if (reachable && lowerPrice > 0) add(3, considerLowerPrice);
+    if (transfer > 0) for (const month of [1, 2, 3]) add(month * 4, { key: "checkSavings", params: { amount: transfer * month }, owner: "agent", agent: "savings" });
   }
 
   const dti = gap("dti");
-  if (dti && r.affordability) add(3, { key: "reduceDti", params: { price: r.affordability.maxPriceByIncomeCents }, owner: "you", agent: "mortgage" });
+  if (dti && r.affordability) add(3, { key: "reduceDti", params: { price: roundPrice(r.affordability.maxPriceByIncomeCents) }, owner: "you", agent: "mortgage" });
   if (gap("stress")) add(5, { key: "compareRates", owner: "agent", agent: "mortgage" });
-  const tenure = gap("tenure");
-  if (tenure?.months) add(3, { key: "tenureWait", params: { months: tenure.months }, owner: "you", agent: "mortgage" });
+  // Months still to go in a new job are shown as a gap: waiting isn't a task.
   if (gap("employment")) add(3, { key: "employmentEvidence", owner: "you", agent: "documents" });
 
   add(6, { key: "reviewInsurance", owner: "agent", agent: "insurance" });
@@ -215,8 +222,10 @@ export function ninetyDayPlan(r: Readiness, opts: { cutsMonthlyCents?: number } 
   return {
     weeks: [...weeks.entries()].sort(([x], [y]) => x - y).map(([week, tasks]) => ({ week, tasks })),
     monthlySavingNeededCents: monthlyNeeded,
+    monthlyTransferCents: transfer,
     depositClosable: closable,
-    projectedGapAt90Cents: projectedGap,
+    projectedGapAt90Cents: Math.max(0, deposit - capacity * 3),
+    reachable,
   };
 }
 

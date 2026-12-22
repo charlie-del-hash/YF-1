@@ -5,7 +5,8 @@
  */
 import { completeness } from "../passport/completeness";
 import type { AgentId } from "../agents/types";
-import type { DocType, PassportFields } from "../passport/fields";
+import { requiredDocuments } from "../calculators/readiness";
+import { stringField, type DocType, type PassportFields } from "../passport/fields";
 
 export const PLAN_WEEKS = 13;
 
@@ -29,7 +30,8 @@ export type PlanItem = {
   owner: PlanOwner;
   week: number;
   params: Record<string, unknown>;
-  state: "done" | "late" | "now" | "upcoming";
+  /** "skipped": the user said it isn't for them. It neither counts nor comes back. */
+  state: "done" | "skipped" | "late" | "now" | "upcoming";
   /** Ticked off by what the Passport or the documents say, not by hand. */
   byData: boolean;
   /** The user can tick it. Others follow the data, or are an agent's. */
@@ -42,12 +44,12 @@ export type PlanView = {
   week: number;
   finished: boolean;
   weeks: { week: number; state: "past" | "current" | "future"; items: PlanItem[] }[];
-  /** The user's own tasks, done and in total. */
+  /** The user's own tasks, done and in total. Skipped ones don't count. */
   done: number;
   total: number;
   /** The user's own tasks to do now: late ones first, then this week's. */
   mine: PlanItem[];
-  /** The same, plus what they've done this week, in the same order: a tick doesn't make a task disappear. */
+  /** The same, plus what they've done or skipped this week, in the same order: a tick doesn't make a task disappear. */
   now: PlanItem[];
 };
 
@@ -96,6 +98,8 @@ export function planView(startedOn: string, tasks: StoredPlanTask[], facts: Plan
   const raw = planWeek(startedOn, today);
   const finished = raw > PLAN_WEEKS;
   const week = Math.min(raw, PLAN_WEEKS);
+  const required = requiredDocuments(stringField(facts.passport, "employment.status"));
+  const missingData = completeness(facts.passport).missingCritical.length;
 
   const items = tasks
     .map((t): PlanItem | null => {
@@ -105,20 +109,25 @@ export function planView(startedOn: string, tasks: StoredPlanTask[], facts: Plan
       // Asking a demo visitor for something the demo doesn't allow helps nobody.
       if (key === "uploadDoc" && !facts.canUpload) return null;
       const byData = doneByData(key, t.params, facts);
-      const done = byData || (t.status === "done" && !followsData(key));
-      const state = done ? "done" : taskWeek < raw ? "late" : taskWeek === raw ? "now" : "upcoming";
+      // After a change of job, some papers are no longer asked for.
+      if (key === "uploadDoc" && !byData && !required.includes(t.params.doc as DocType)) return null;
+      const skipped = t.status === "done" && t.params.skipped === true;
+      const done = byData || (t.status === "done" && !skipped && !followsData(key));
+      const params = key === "completeData" && !byData ? { ...t.params, count: missingData } : t.params;
+      const state = done ? "done" : skipped ? "skipped" : taskWeek < raw ? "late" : taskWeek === raw ? "now" : "upcoming";
       const owner = t.params.owner === "you" ? "you" : "agent";
-      return { id: t.id, key, titleKey: t.titleKey, agent: t.agent, owner, week: taskWeek, params: t.params, state, byData, tickable: owner === "you" && !byData && !followsData(key) };
+      return { id: t.id, key, titleKey: t.titleKey, agent: t.agent, owner, week: taskWeek, params, state, byData, tickable: owner === "you" && !byData && !followsData(key) };
     })
     .filter((x): x is PlanItem => x !== null)
     .sort((a, b) => a.week - b.week || order(a) - order(b));
   const changedOn = new Map(tasks.map((t) => [t.id, t.changedOn]));
   const doneThisWeek = (i: PlanItem) => {
     const day = changedOn.get(i.id);
-    return i.state === "done" && (i.week === raw || (!i.byData && day !== undefined && planWeek(startedOn, day) === raw));
+    return (i.state === "done" || i.state === "skipped") && (i.week === raw || (!i.byData && day !== undefined && planWeek(startedOn, day) === raw));
   };
   const open = (i: PlanItem) => i.state === "late" || i.state === "now";
   const yours = items.filter((i) => i.owner === "you");
+  const counted = yours.filter((i) => i.state !== "skipped");
 
   const byWeek = new Map<number, PlanItem[]>();
   for (const i of items) byWeek.set(i.week, [...(byWeek.get(i.week) ?? []), i]);
@@ -133,7 +142,7 @@ export function planView(startedOn: string, tasks: StoredPlanTask[], facts: Plan
       items: [...list.filter((i) => i.owner === "you"), ...list.filter((i) => i.owner === "agent")],
     })),
     done: yours.filter((i) => i.state === "done").length,
-    total: yours.length,
+    total: counted.length,
     mine: yours.filter(open),
     now: yours.filter((i) => open(i) || doneThisWeek(i)),
   };

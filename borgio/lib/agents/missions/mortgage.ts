@@ -220,6 +220,15 @@ export const mortgageReadinessMission: MissionDef = {
   },
 };
 
+function buildPlan(ctx: StepContext): JsonObject {
+  return asJson(
+    ninetyDayPlan(readinessFor(ctx, targetPrice(ctx)), {
+      cutsMonthlyCents: ctx.data.approvedCutsMonthlyCents,
+      potentialCutsMonthlyCents: num(ctx.outputs.capacity, "potentialCutsMonthlyCents"),
+    }),
+  );
+}
+
 export const mortgageReady90: MissionDef = {
   kind: "mortgage_ready_90",
   steps: [
@@ -286,9 +295,7 @@ export const mortgageReady90: MissionDef = {
       kind: "plan",
       capability: "read_passport",
       run: (ctx): StepOutcome => {
-        const r = readinessFor(ctx, targetPrice(ctx));
-        const plan = ninetyDayPlan(r, { cutsMonthlyCents: ctx.data.approvedCutsMonthlyCents });
-        return { output: asJson(plan), evidence: [{ kind: "calculator", name: "ninetyDayPlan" }] };
+        return { output: buildPlan(ctx), evidence: [{ kind: "calculator", name: "ninetyDayPlan" }] };
       },
     },
     {
@@ -316,7 +323,9 @@ export const mortgageReady90: MissionDef = {
       run: (ctx): StepOutcome => {
         if (str(ctx.outputs.activate, "decision") !== "approved") return { output: { activated: false } };
         // Everyone's tasks, the user's included: the plan view follows them all (D39).
-        const tasks = arr(ctx.outputs.plan, "weeks").flatMap((w) => {
+        // A plan prepared before 2026-12-22 could ask for more than the user earns: work it out again.
+        const plan = "monthlyTransferCents" in (ctx.outputs.plan ?? {}) ? ctx.outputs.plan : buildPlan(ctx);
+        const tasks = arr(plan, "weeks").flatMap((w) => {
           const week = w as JsonObject;
           return arr(week, "tasks")
             .map((t) => t as JsonObject)

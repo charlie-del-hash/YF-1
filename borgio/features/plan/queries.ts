@@ -15,7 +15,8 @@ export type CurrentPlan = { missionId: string; view: PlanView };
  */
 export async function currentPlan(): Promise<CurrentPlan | null> {
   const { supabase, userId } = await ownData();
-  const { data: mission } = await supabase
+  // A failed read throws: "no plan" or "nothing to do" would be untrue.
+  const { data: mission, error: missionError } = await supabase
     .from("missions")
     .select("id, result")
     .eq("user_id", userId)
@@ -25,15 +26,17 @@ export async function currentPlan(): Promise<CurrentPlan | null> {
     .order("completed_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (missionError) throw new Error(`Couldn't read the plan's mission: ${missionError.message}`);
   const startedOn = ((mission?.result ?? {}) as JsonObject).startedOn;
   if (!mission || typeof startedOn !== "string") return null;
 
-  const [viewer, passport, documents, { data: rows }] = await Promise.all([
+  const [viewer, passport, documents, { data: rows, error: tasksError }] = await Promise.all([
     requireViewer(),
     getPassport(userId),
     getDocuments(),
     supabase.from("agent_tasks").select("id, title_key, agent, status, params, updated_at").eq("user_id", userId).eq("mission_id", mission.id).like("title_key", "plan.%").limit(200),
   ]);
+  if (tasksError) throw new Error(`Couldn't read the plan's tasks: ${tasksError.message}`);
   const tasks: StoredPlanTask[] = (rows ?? []).map((t) => ({
     id: t.id,
     titleKey: t.title_key,

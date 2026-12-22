@@ -21,7 +21,7 @@ export function PlanWeeks({ plan, m, locale }: { plan: JsonObject; m: Messages; 
                 return (
                   <li key={i} className="flex items-start gap-2 text-sm">
                     <Badge variant={str(task, "owner") === "you" ? "outline" : "secondary"} className="mt-0.5">
-                      {str(task, "owner") === "you" ? m.plan.owner_you : m.plan.owner_agent}
+                      {str(task, "owner") === "you" ? m.plan.owner_you : str(task, "agent") ? lookup(m, `agents.${str(task, "agent")}.name`) : m.plan.owner_agent}
                     </Badge>
                     <span>{planTaskText(str(task, "key") ?? "", (task.params as JsonObject | undefined) ?? {}, m, locale)}</span>
                   </li>
@@ -120,6 +120,7 @@ export function MissionResult({ kind, result, m, locale, brief = false }: { kind
                   <Badge variant={str(gap, "severity") === "blocker" ? "destructive" : "warning"}>
                     {lookup(m, `gapKinds.${str(gap, "kind")}`)}
                     {optNum(gap, "amountCents") ? ` · ${eur(num(gap, "amountCents"))}` : ""}
+                    {optNum(gap, "months") ? ` · ${fmt(m.missionUi.monthsLeft, { months: num(gap, "months") })}` : ""}
                   </Badge>
                 </li>
               );

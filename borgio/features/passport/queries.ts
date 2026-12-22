@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { parsePassportFields } from "@/lib/passport/schema";
 import type { DocType, PassportFields } from "@/lib/passport/fields";
 import { ownData } from "@/lib/auth";
@@ -24,13 +25,14 @@ export type GoalRow = {
   monthlyContributionCents: number;
 };
 
-export async function getPassport(userId: string): Promise<PassportFields> {
+/** Cached per request: several parts of a page need it. */
+export const getPassport = cache(async (userId: string): Promise<PassportFields> => {
   const supabase = await createClient();
   const { data } = await supabase.from("financial_passports").select("fields").eq("user_id", userId).maybeSingle();
   return parsePassportFields(data?.fields ?? {});
-}
+});
 
-export async function getDocuments(): Promise<DocumentRow[]> {
+export const getDocuments = cache(async (): Promise<DocumentRow[]> => {
   const { supabase, userId } = await ownData();
   const { data } = await supabase.from("documents").select("*").eq("user_id", userId).order("created_at", { ascending: false });
   return (data ?? []).map((d) => ({
@@ -43,7 +45,7 @@ export async function getDocuments(): Promise<DocumentRow[]> {
     linkedField: d.linked_field,
     createdAt: d.created_at,
   }));
-}
+});
 
 export async function getGoals(): Promise<GoalRow[]> {
   const { supabase, userId } = await ownData();
