@@ -273,6 +273,18 @@ A link opened again in the browser that already signed in carries on to
 `next`. The callback logs why a link failed (never the code). The custom
 token-hash template (D6) avoids the first two cases altogether.
 
+**D38. Onboarding ends with a review, and the Passport shows what's there.**
+A wrong figure typed in onboarding (5.000 € of savings instead of 25.000)
+went unnoticed for a day, and every calculation started from it. After the
+last question, onboarding now lists every answer as Borgio understood it, with
+a way to change each one, and only the button there opens the app.
+`lib/passport/doubts.ts` asks about answers that don't fit together (spending
+above income, a yearly salary as monthly, "25" for 25.000, more months in the
+job than a working life, a home for 2.000 €). It asks once, beside the answer,
+and never blocks or corrects. The Passport puts what the mortgage still needs
+first, then the documents, then the data there is. Empty optional fields are
+folded away, and edit buttons say "Editar" instead of showing only a pencil.
+
 **D37. Home shows one next step first, and nothing empty.** Home used to open
 with the kill switch and four zeros, and a new user's first useful button sat
 under the tab bar. `lib/next-step.ts` now picks a single thing to do, in this

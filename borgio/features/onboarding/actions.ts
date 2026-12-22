@@ -11,11 +11,14 @@ import { SupabaseEngineStore } from "@/lib/store/supabase";
 import { createClient } from "@/lib/supabase/server";
 import { setSelfReportedField } from "@/features/passport/write";
 
-export type AnswerResult = { ok: true; done: boolean } | { ok: false; error: "invalid" | "required" | "failed" };
+export type AnswerResult = { ok: true } | { ok: false; error: "invalid" | "required" | "failed" };
 
 const input = z.object({ step: z.number().int().min(0), value: z.unknown().optional(), skip: z.boolean().optional() });
 
-/** Saves one onboarding answer and moves to the next applicable question. */
+/**
+ * Saves one onboarding answer and moves to the next applicable question.
+ * After the last one comes the review: only finishOnboarding() opens the app.
+ */
 export async function answerOnboarding(raw: { step: number; value?: unknown; skip?: boolean }): Promise<AnswerResult> {
   const viewer = await requireViewer("/onboarding");
   const parsed = input.safeParse(raw);
@@ -42,14 +45,32 @@ export async function answerOnboarding(raw: { step: number; value?: unknown; ski
   const { data: pp } = await supabase.from("financial_passports").select("fields").eq("user_id", viewer.id).maybeSingle();
   const fields = parsePassportFields(pp?.fields ?? {});
   const next = nextStep(step + 1, fields);
-  const done = next >= ONBOARDING.length;
-  const { error } = await supabase
-    .from("profiles")
-    .update({ onboarding_step: Math.max(viewer.onboardingStep, next), ...(done && { onboarding_completed_at: new Date().toISOString() }) })
-    .eq("id", viewer.id);
+  const { error } = await supabase.from("profiles").update({ onboarding_step: Math.max(viewer.onboardingStep, next) }).eq("id", viewer.id);
   if (error) return { ok: false, error: "failed" };
+  revalidatePath("/onboarding");
+  return { ok: true };
+}
 
-  if (done && !viewer.onboardingCompleted) {
+/** The user has looked over their answers: opens the app, once. */
+export async function finishOnboarding(): Promise<AnswerResult> {
+  const viewer = await requireViewer("/onboarding");
+  if (viewer.onboardingCompleted) return { ok: true };
+  if (viewer.onboardingStep < ONBOARDING.length) return { ok: false, error: "required" };
+
+  const supabase = await createClient();
+  const { data: pp } = await supabase.from("financial_passports").select("fields").eq("user_id", viewer.id).maybeSingle();
+  const fields = parsePassportFields(pp?.fields ?? {});
+  if (ONBOARDING.some((q) => q.required && q.id !== "name" && fields[q.id] === undefined)) return { ok: false, error: "required" };
+
+  // Only the call that sets the date goes on, so a double tap doesn't greet twice.
+  const { data: claimed, error } = await supabase
+    .from("profiles")
+    .update({ onboarding_completed_at: new Date().toISOString() })
+    .eq("id", viewer.id)
+    .is("onboarding_completed_at", null)
+    .select("id");
+  if (error) return { ok: false, error: "failed" };
+  if (claimed.length === 1) {
     const store = new SupabaseEngineStore(viewer.id);
     await store.audit(viewer.id, { actor: "user", event: "onboarding.completed" });
     const m = getMessages(viewer.locale);
@@ -61,6 +82,6 @@ export async function answerOnboarding(raw: { step: number; value?: unknown; ski
       missionId: null,
     });
   }
-  revalidatePath("/onboarding");
-  return { ok: true, done };
+  revalidatePath("/", "layout");
+  return { ok: true };
 }

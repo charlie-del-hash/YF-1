@@ -25,8 +25,7 @@ export function QuestionInput({ step, question }: { step: number; question: Pick
         const r = await answerOnboarding({ step, value, skip });
         if (!r.ok) return setError(r.error === "failed" ? m.common.errorGeneric : m.onboarding.invalid);
         setText("");
-        if (r.done) router.push("/app");
-        else router.refresh();
+        router.refresh();
       } catch {
         setError(m.common.errorNetwork);
       }

@@ -51,7 +51,7 @@ export function FieldEditor({ field, current, display }: { field: PassportFieldK
       <DialogTrigger asChild>
         <Button variant="ghost" size="sm" aria-label={`${current === undefined ? m.passport.add : m.common.edit}: ${label}`} data-testid={`edit-${field}`}>
           {current === undefined ? <Plus /> : <Pencil />}
-          <span className="sr-only sm:not-sr-only">{current === undefined ? m.passport.add : m.common.edit}</span>
+          {current === undefined ? m.passport.add : m.common.edit}
         </Button>
       </DialogTrigger>
       <DialogContent closeLabel={m.common.close}>
