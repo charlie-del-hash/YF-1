@@ -20,8 +20,10 @@
   --color-aviso: #c2410c;
   --color-borde: #c9d2cb;
 
-  --font-display: var(--font-barlow-condensed), 'Arial Narrow', 'Helvetica Neue', sans-serif;
-  --font-sans: var(--font-archivo), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* The -ext faces go first and only answer for their own letters. Behind the
+     others they never would: each of those ends in a system font that has them. */
+  --font-display: var(--font-barlow-condensed-ext), var(--font-barlow-condensed), 'Arial Narrow', 'Helvetica Neue', sans-serif;
+  --font-sans: var(--font-archivo-ext), var(--font-archivo), system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   --radius-card: 4px;
   --radius-chip: 2px;

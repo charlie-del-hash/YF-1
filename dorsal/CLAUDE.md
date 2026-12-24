@@ -859,6 +859,13 @@ long chat you could not see the last thing said. And the composer emptied itself
 when a message had been delivered rather than when it was sent, which on a slow
 connection erased the start of the next one.
 
+**100. A build asks nobody for anything.** `next/font/google` fetches the
+typefaces while building, and now and then Google answers with a link Next
+cannot read: the build dies with `Cannot read properties of null`. Three CI runs
+out of thirteen on 2026-12-24, and production builds the same way, so an urgent
+fix could have failed to deploy for reasons of its own. The files are in
+`assets/fonts` now, with their licences, and `next/font/local` serves them.
+
 ---
 
 ## Deployment notes
