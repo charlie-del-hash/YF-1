@@ -709,8 +709,9 @@ not this review's call.
 Until December 2026 nothing had ever looked at a signed-in screen except a
 person on the live site: this container cannot reach the real project, and
 `/kit` renders components without a session. A Supabase in Docker can be reached,
-and every serious fault below was found within an hour of having one. (77 is on
-the `dorsal` branch: it is the one that closed the site.)
+and every serious fault below was found within an hour of having one. (77 closed
+the site on 2026-12-17, on the `dorsal` branch only, and was undone on
+2026-12-24.)
 
 **78. The chat had never been live, for anyone.** The channel was joined before
 the browser client had read the session, and the client builds the join message
@@ -876,8 +877,11 @@ was noticed.
 `0014_column_privileges`, `0015_resubmit_selfie` and `0016_push_delivered`, and
 `supabase/seed.sql`.
 
-**0017 is NOT applied yet.** The app works with and without it; what is missing
-until then is what it fixes. `docs/LAUNCH.md` has the step.
+**0017 went on by hand, on 2026-12-24,** run by the owner in the SQL editor as
+one transaction that also recorded it in the migration history. It ended in nine
+checks, reported back as all ok: the new `cancel_plan()` in place of the old one,
+the three policies that stop a suspended account, the two triggers, `private` out
+of the API's reach, and `anon` still able to call exactly two functions.
 
 **0014–0016 went on by hand, on 2026-12-17.** The project had been paused, and
 the three files were pasted into the SQL editor as one transaction once it was
