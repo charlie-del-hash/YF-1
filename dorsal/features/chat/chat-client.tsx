@@ -186,16 +186,20 @@ export function ChatClient({
     const body = draft.trim();
     if (!body) return;
 
+    // Emptied now, not when the reply arrives: on a slow connection that wiped
+    // whatever had been typed in the meantime. If it does not go, it comes back
+    // — unless there is already something newer in its place.
+    setDraft('');
     setError(undefined);
     setSending(true);
     const result = await attempt(() => sendMessage(planId, body));
     setSending(false);
 
     if (!result.ok) {
+      setDraft((now) => now || body);
       setError(result.error);
       return;
     }
-    setDraft('');
     // Realtime echoes the insert back; if it is slow, this shows it anyway and
     // the echo is de-duplicated by id.
     if ('id' in result) {
@@ -324,7 +328,9 @@ export function ChatClient({
             </li>
           );
         })}
-        <div ref={bottom} />
+        {/* The margin is the composer's height. It is sticky, so without one the
+            newest message was scrolled to exactly where the composer covers it. */}
+        <div ref={bottom} className="scroll-mb-36" />
       </ul>
 
       {error ? (

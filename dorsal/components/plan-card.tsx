@@ -70,7 +70,7 @@ function Plazas({ taken, total }: { taken: number; total: number }) {
   return (
     <p className="flex items-center gap-2">
       {/* Ten to a row. A football match has more plazas than fit on a phone. */}
-      <span aria-hidden="true" className="flex max-w-[8rem] flex-wrap gap-[3px]">
+      <span aria-hidden="true" className="flex w-max max-w-[8rem] shrink-0 flex-wrap gap-[3px]">
         {Array.from({ length: total }, (_, i) => (
           <span
             key={i}
