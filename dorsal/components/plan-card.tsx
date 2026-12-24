@@ -69,7 +69,8 @@ export function PlanCard({ plan, compact = false }: { plan: PlanCardData; compac
 function Plazas({ taken, total }: { taken: number; total: number }) {
   return (
     <p className="flex items-center gap-2">
-      <span aria-hidden="true" className="flex gap-[3px]">
+      {/* Ten to a row. A football match has more plazas than fit on a phone. */}
+      <span aria-hidden="true" className="flex max-w-[8rem] flex-wrap gap-[3px]">
         {Array.from({ length: total }, (_, i) => (
           <span
             key={i}
@@ -77,7 +78,7 @@ function Plazas({ taken, total }: { taken: number; total: number }) {
           />
         ))}
       </span>
-      <span className="font-display text-lg font-bold" data-numeric>
+      <span className="whitespace-nowrap font-display text-lg font-bold" data-numeric>
         {copy.deck.remaining.count(taken, total)}
       </span>
     </p>

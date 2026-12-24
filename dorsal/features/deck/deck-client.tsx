@@ -63,13 +63,23 @@ export function DeckClient({
   }, [plans]);
 
   useEffect(() => {
-    const stored = window.localStorage.getItem('dorsal:deck-view');
-    if (stored === 'list' || stored === 'cards') setView(stored);
+    // Reading it throws where storage is blocked, and the deck is worth more
+    // than remembering how somebody likes to see it.
+    try {
+      const stored = window.localStorage.getItem('dorsal:deck-view');
+      if (stored === 'list' || stored === 'cards') setView(stored);
+    } catch {
+      /* cards it is */
+    }
   }, []);
 
   function chooseView(next: View) {
     setView(next);
-    window.localStorage.setItem('dorsal:deck-view', next);
+    try {
+      window.localStorage.setItem('dorsal:deck-view', next);
+    } catch {
+      /* it lasts until they leave */
+    }
   }
 
   const commit = useCallback(
