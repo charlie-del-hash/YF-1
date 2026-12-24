@@ -1,4 +1,4 @@
-:root{--font-barlow-condensed:'Barlow Condensed';--font-archivo:'Archivo';color-scheme:light}
+:root{--font-barlow-condensed:'Barlow Condensed';--font-barlow-condensed-ext:'Barlow Condensed';--font-archivo:'Archivo';--font-archivo-ext:'Archivo';color-scheme:light}
 html,body{height:100%;margin:0;overflow:hidden}
 body{padding:0;background:#0e5c8c}
 #root,.court{height:100%}
