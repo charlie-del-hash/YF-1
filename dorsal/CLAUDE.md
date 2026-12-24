@@ -73,6 +73,7 @@ pnpm test             # vitest
 pnpm test:e2e         # playwright, signed out, against a project that cannot be reached
 pnpm test:e2e:dentro  # playwright, signed in, against a real Supabase in Docker
 pnpm test:sql         # the same as ./scripts/pgtest.sh
+pnpm demo:build       # the demo, in demo/dist: no server, no account, invented people
 pnpm icons:gen        # regenerate the app icons from the design tokens
 pnpm push:keys        # print a VAPID keypair for notifications
 pnpm db:seed:gen      # seed-madrid.json -> supabase/seed.sql
@@ -838,6 +839,24 @@ at the block. That is a product decision, and it has not been taken.
 for 94, and possibly for 93, both of which are worked around here. The suite in
 `e2e/dentro` is what makes it a reasonable thing to try. Not done in this pass:
 the stack table says 15, and a major version is a decision.
+
+**98. The demo is the app, or it is nothing.** Showing Dorsal to somebody used to
+mean an account, a magic link and an empty city. `demo/` bundles the app's own
+pages over an in-memory backend: async server components are functions, and a
+browser can call one and render what it returns. `demo/src/contract.ts` ties
+every stand-in to the app's own signatures, so typecheck fails when a screen
+needs something the demo does not have. Whoever changes a query updates the demo
+in the same commit, and it stays the thing it claims to be. It is not deployed
+by anything and holds nobody's data. Its few strings live in
+`demo/src/words.ts`, which is rule 1 applied to the only words that are not the
+app's.
+
+**99. A thread longer than the phone.** Two faults that only show in a
+conversation with some length to it, both found by using the demo. The newest
+message was scrolled to exactly where the sticky composer covers it, so in a
+long chat you could not see the last thing said. And the composer emptied itself
+when a message had been delivered rather than when it was sent, which on a slow
+connection erased the start of the next one.
 
 ---
 

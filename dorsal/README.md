@@ -91,6 +91,14 @@ and the seed, and then asserts the things the product promises:
 
 Run it before any schema change lands.
 
+## Show it to somebody
+
+```sh
+pnpm demo:build     # demo/dist: three files, no server, invented people
+```
+
+The app's own screens over an in-memory backend. `demo/README.md` has the rest.
+
 ## The database
 
 ```sh
@@ -177,6 +185,7 @@ supabase/
   migrations/   numbered SQL; every table's RLS in the same file as the table
   test/         the shim, the RLS assertions, the concurrency test
   config.toml   the local stack only; the live project's settings are in its dashboard
+demo/           the app with invented people and no server
 e2e/            signed out; e2e/dentro/ is signed in, against that local stack
 scripts/        seed generation, the Postgres harness
 docs/           the design pass: tokens, the critique, and what it changed

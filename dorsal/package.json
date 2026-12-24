@@ -16,6 +16,7 @@
     "test:sql": "./scripts/pgtest.sh",
     "icons:gen": "node scripts/generate-icons.mjs",
     "push:keys": "node scripts/generate-vapid-keys.mjs",
+    "demo:build": "node demo/build.mjs",
     "db:seed:gen": "tsx scripts/generate-seed.ts",
     "db:push": "supabase db push",
     "db:reset": "supabase db reset",
