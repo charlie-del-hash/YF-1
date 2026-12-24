@@ -7,11 +7,11 @@ Working codename. The product spec, data model, design brief, build plan and
 compliance floor are the `0*.md` files this was built from; `CLAUDE.md` is the
 repo constitution and carries the running list of decisions that have changed.
 
-**Status: M4.** The whole loop, plus the trust-and-safety layer: report and
-block, the private post-plan check, selfie verification with a human review
-queue, a moderation queue with a logged reason on every action, the four legal
-pages, and data export and account deletion from inside the app. Web push is
-deferred to M6, and profile photo upload is still outstanding — see `CLAUDE.md`.
+**Status: M7, and reviewed from the inside.** The whole loop: sign up, find a
+plan, join it, agree the details in a live chat, turn up, say who came. Around
+it, the trust-and-safety layer, weekly plans, share links with a preview, web
+push, calendar export, an installable app, and a profile you can edit, export and
+delete. What still needs a person is in `docs/LAUNCH.md`.
 
 ## Run it
 
@@ -30,7 +30,8 @@ fixed sample data.
 ```sh
 pnpm typecheck && pnpm lint && pnpm test && pnpm build   # must all pass
 ./scripts/pgtest.sh                                      # migrations, RLS, concurrency
-pnpm test:e2e                                            # happy path, phone viewport
+pnpm test:e2e                                            # signed out, phone viewport
+pnpm test:e2e:dentro                                     # signed in; needs Docker
 ```
 
 `scripts/pgtest.sh` is the important one. It needs no Supabase project and no
@@ -80,6 +81,11 @@ and the seed, and then asserts the things the product promises:
   rewrite a plan's counters, confirm their own venue, pin or backdate their own
   message, or file a report already resolved — and every column the app does
   write is still open;
+- more plazas go to whoever was waiting; a weekly plan keeps its hour when the
+  clocks change; cancelling one week leaves the next one made; a finished plan
+  cannot be left, moved or cancelled; and nobody is charged a falta because the
+  host moved the plan;
+- a suspended account cannot write, host, hold a plaza or appear on a share link;
 - a rejected selfie can be sent again, a pending or approved one cannot, and a
   delivered notification stamps the subscription it reached.
 
@@ -170,6 +176,8 @@ lib/
 supabase/
   migrations/   numbered SQL; every table's RLS in the same file as the table
   test/         the shim, the RLS assertions, the concurrency test
+  config.toml   the local stack only; the live project's settings are in its dashboard
+e2e/            signed out; e2e/dentro/ is signed in, against that local stack
 scripts/        seed generation, the Postgres harness
 docs/           the design pass: tokens, the critique, and what it changed
 ```
