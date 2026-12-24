@@ -137,8 +137,12 @@ export const copy = {
     },
     exhausted: {
       title: 'Ya los has visto todos.',
-      body: 'Vuelve mañana o amplía el radio desde tu perfil.',
-      cta: 'Ampliar mi zona',
+      body: 'Vuelve mañana, añade otro deporte o crea tú el plan.',
+      cta: 'Cambiar mis deportes',
+    },
+    filtered: {
+      title: 'Con estos filtros no hay nada.',
+      body: 'Quita alguno, o crea tú el plan que buscas.',
     },
     needPeople: {
       title: 'A estos les falta gente',
@@ -196,6 +200,8 @@ export const copy = {
     duplicate: 'Repetir este plan',
     cancelPlan: 'Cancelar el plan',
     share: 'Compartir',
+    shareText: (sport: string, day: string, time: string, venue: string) =>
+      `${sport} · ${day}, ${time} · ${venue}`,
     shareCopied: 'Enlace copiado.',
     shareFailed: 'No hemos podido copiar el enlace.',
     shareHelp: 'Quien lo abra verá el día, el sitio y el nivel. La lista de quién va, no.',
@@ -207,8 +213,14 @@ export const copy = {
     cancelReasonPlaceholder: 'Aviso de lluvia, no hay pista…',
     cancelConfirm: 'Cancelar el plan',
     cancelKeep: 'Dejarlo como está',
-    cancelDone: 'Plan cancelado. Avisa también por el chat cuando esté.',
-    notifyPending: 'Todavía no mandamos avisos automáticos. Díselo tú al grupo.',
+    cancelWeek: 'Cancelar solo esta semana',
+    cancelSeries: 'Cancelar todas las semanas',
+    cancelWeekHelp:
+      'Este plan se repite. Si cancelas solo esta semana, dejamos creado el de la siguiente.',
+    cancelNotice:
+      'Avisamos a quien tenga los avisos activados. Por si acaso, escríbelo también en el chat.',
+    finished: 'Este plan ya ha pasado.',
+    addToCalendar: 'Añadir al calendario',
     thirdHalf: {
       cafe: 'Después: café',
       cana: 'Después: caña',
@@ -278,6 +290,8 @@ export const copy = {
     duplicatedTitle: 'Repetir el plan',
     duplicatedHelp: 'Mismo sitio, mismo nivel, misma gente invitada. Elige el día.',
     saved: 'Guardado.',
+    changeNotice: 'Ya hay gente apuntada. Si cambias el día, la hora o el sitio, se lo decimos en el chat.',
+    audienceLocked: 'Ya hay gente apuntada, así que esto no se puede cambiar.',
     errors: {
       sport: 'Elige un deporte.',
       past: 'Elige una hora que aún no haya pasado.',
@@ -321,6 +335,9 @@ export const copy = {
     zone: 'Zona',
     travel: (km: number) => `Hasta ${km} km`,
     edit: 'Editar mi dorsal',
+    editHelp: 'El dorsal y el año de nacimiento no se cambian.',
+    levelIn: (sport: string) => `Nivel en ${sport}`,
+    save: 'Guardar los cambios',
     verified: 'Verificado',
   },
 
@@ -337,6 +354,7 @@ export const copy = {
     unpin: 'Quitar el fijado',
     pinned: 'Fijado',
     delete: 'Borrar',
+    deleteExpired: 'Ya no se puede borrar. Solo puedes hacerlo en los cinco minutos después de enviarlo.',
     you: 'Tú',
     deletedAuthor: 'Cuenta eliminada',
     unread: (n: number) => (n === 1 ? '1 mensaje sin leer' : `${n} mensajes sin leer`),
@@ -345,6 +363,9 @@ export const copy = {
     emptyHost: 'Escribe el punto exacto y fíjalo. Es lo que evita las llamadas de última hora.',
     sendFailed: 'No se ha enviado. Vuelve a intentarlo.',
     tooLong: 'Te has pasado de largo. Máximo 1000 caracteres.',
+    /** Written into the thread, as the host, when they move a plan people are in. */
+    planChanged: (day: string, time: string, venue: string) =>
+      `He cambiado el plan. Ahora es el ${day} a las ${time} en ${venue}.`,
   },
 
   attendance: {
@@ -487,7 +508,7 @@ export const copy = {
    */
   push: {
     title: 'Avisos',
-    help: 'Te avisamos si se cae alguien y tienes plaza, si se cancela un plan tuyo, y cuando escriben en el chat de un plan al que vas.',
+    help: 'Te avisamos si se cae alguien y tienes plaza, si cambia o se cancela un plan tuyo, y cuando escriben en el chat de un plan al que vas.',
     enable: 'Activar avisos',
     enabling: 'Activando…',
     disable: 'Quitar los avisos',
@@ -519,6 +540,10 @@ export const copy = {
     cancelled: {
       title: 'Plan cancelado',
       body: (sport: string, reason: string) => `${sport}: ${reason}`,
+    },
+    changed: {
+      title: 'Ha cambiado un plan',
+      body: (sport: string, when: string, venue: string) => `${sport}: ahora ${when}, ${venue}.`,
     },
     message: {
       title: (name: string) => `${name} ha escrito`,
@@ -572,6 +597,7 @@ export const copy = {
     hostCannotJoin: 'Este plan lo organizas tú.',
     planClosed: 'Este plan ya no admite gente.',
     planStarted: 'Este plan ya ha empezado.',
+    planFinished: 'Este plan ya ha pasado, así que no se puede cancelar.',
     blocked: 'No puedes apuntarte a este plan.',
     removedByHost: 'Quien organiza te ha sacado de este plan.',
     seedPlan:
@@ -588,12 +614,6 @@ export const copy = {
     hostCannotLeave: 'Organizas este plan. Si no puedes ir, cancélalo con un motivo.',
     notJoined: 'No estabas apuntado a este plan.',
     generic: 'Algo ha ido mal. Vuelve a intentarlo.',
-  },
-
-  closed: {
-    title: 'Dorsal está en pausa',
-    body: 'Lo hemos parado un tiempo mientras hacemos cambios de seguridad. Tu cuenta y tus planes siguen guardados, y no hace falta que hagas nada.',
-    legalLink: 'Privacidad y contacto',
   },
 
   boundary: {

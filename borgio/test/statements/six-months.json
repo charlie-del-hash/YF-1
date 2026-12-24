@@ -1,0 +1,557 @@
+[
+ {
+  "date": "2026-06-22",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -6412
+ },
+ {
+  "date": "2026-06-26",
+  "description": "NOMINA EMPRESA EJEMPLO SL",
+  "amountCents": 265000
+ },
+ {
+  "date": "2026-06-30",
+  "description": "COMISION MANTENIMIENTO CUENTA",
+  "amountCents": -1200
+ },
+ {
+  "date": "2026-07-01",
+  "description": "TRANSFERENCIA A FAVOR DE JOSE GARCIA LOPEZ CONCEPTO: ALQUILER JULIO",
+  "amountCents": -95000
+ },
+ {
+  "date": "2026-07-02",
+  "description": "TRASPASO A CUENTA AHORRO",
+  "amountCents": -30000
+ },
+ {
+  "date": "2026-07-03",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 BASIC-FIT SPAIN MADRID",
+  "amountCents": -2999
+ },
+ {
+  "date": "2026-07-04",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 CAFETERIA SOL MADRID",
+  "amountCents": -320
+ },
+ {
+  "date": "2026-07-04",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -7120
+ },
+ {
+  "date": "2026-07-04",
+  "description": "LIQUIDACION TARJETA DE CREDITO",
+  "amountCents": -22010
+ },
+ {
+  "date": "2026-07-05",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 NETFLIX.COM AMSTERDAM",
+  "amountCents": -1799
+ },
+ {
+  "date": "2026-07-06",
+  "description": "CUOTA PRESTAMO 0182-1234-56-7890",
+  "amountCents": -18000
+ },
+ {
+  "date": "2026-07-07",
+  "description": "RECIBO VODAFONE ESPAÑA, S.A.U. REF. MANDATO 00012345",
+  "amountCents": -4500
+ },
+ {
+  "date": "2026-07-08",
+  "description": "RECIBO IBERDROLA CLIENTES S.A.U. Nº RECIBO 0049 1234 567 ABCDEFG",
+  "amountCents": -8410
+ },
+ {
+  "date": "2026-07-09",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 AMZN MKTP ES*9X2 LUXEMBOURG",
+  "amountCents": -2399
+ },
+ {
+  "date": "2026-07-10",
+  "description": "BIZUM A MARIA PEREZ RUIZ",
+  "amountCents": -2000
+ },
+ {
+  "date": "2026-07-10",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 ESTUDIO PILATES LA LATINA",
+  "amountCents": -3500
+ },
+ {
+  "date": "2026-07-12",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 SPOTIFY P2A4B6C8 STOCKHOLM",
+  "amountCents": -1099
+ },
+ {
+  "date": "2026-07-13",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 CAFETERIA SOL MADRID",
+  "amountCents": -320
+ },
+ {
+  "date": "2026-07-15",
+  "description": "REINTEGRO CAJERO 4B GRAN VIA",
+  "amountCents": -5000
+ },
+ {
+  "date": "2026-07-18",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -5533
+ },
+ {
+  "date": "2026-07-21",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 AMAZON PRIME*2K4LU6 LUXEMBOURG",
+  "amountCents": -499
+ },
+ {
+  "date": "2026-07-28",
+  "description": "NOMINA EMPRESA EJEMPLO SL",
+  "amountCents": 265000
+ },
+ {
+  "date": "2026-08-01",
+  "description": "TRANSFERENCIA A FAVOR DE JOSE GARCIA LOPEZ CONCEPTO: ALQUILER AGOSTO",
+  "amountCents": -95000
+ },
+ {
+  "date": "2026-08-02",
+  "description": "TRASPASO A CUENTA AHORRO",
+  "amountCents": -30000
+ },
+ {
+  "date": "2026-08-03",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 BASIC-FIT SPAIN MADRID",
+  "amountCents": -2999
+ },
+ {
+  "date": "2026-08-04",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 CAFETERIA SOL MADRID",
+  "amountCents": -320
+ },
+ {
+  "date": "2026-08-04",
+  "description": "LIQUIDACION TARJETA DE CREDITO",
+  "amountCents": -18945
+ },
+ {
+  "date": "2026-08-05",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 NETFLIX.COM AMSTERDAM",
+  "amountCents": -1799
+ },
+ {
+  "date": "2026-08-06",
+  "description": "CUOTA PRESTAMO 0182-1234-56-7890",
+  "amountCents": -18000
+ },
+ {
+  "date": "2026-08-07",
+  "description": "RECIBO VODAFONE ESPAÑA, S.A.U. REF. MANDATO 00012345",
+  "amountCents": -4500
+ },
+ {
+  "date": "2026-08-08",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -8067
+ },
+ {
+  "date": "2026-08-10",
+  "description": "BIZUM A MARIA PEREZ RUIZ",
+  "amountCents": -2000
+ },
+ {
+  "date": "2026-08-10",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 ESTUDIO PILATES LA LATINA",
+  "amountCents": -3500
+ },
+ {
+  "date": "2026-08-12",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 SPOTIFY P2A4B6C8 STOCKHOLM",
+  "amountCents": -1099
+ },
+ {
+  "date": "2026-08-13",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 CAFETERIA SOL MADRID",
+  "amountCents": -320
+ },
+ {
+  "date": "2026-08-15",
+  "description": "REINTEGRO CAJERO 4B GRAN VIA",
+  "amountCents": -5000
+ },
+ {
+  "date": "2026-08-19",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 AMZN MKTP ES*9X2 LUXEMBOURG",
+  "amountCents": -5490
+ },
+ {
+  "date": "2026-08-21",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 AMAZON PRIME*2K4LU6 LUXEMBOURG",
+  "amountCents": -499
+ },
+ {
+  "date": "2026-08-28",
+  "description": "NOMINA EMPRESA EJEMPLO SL",
+  "amountCents": 265000
+ },
+ {
+  "date": "2026-08-29",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -4391
+ },
+ {
+  "date": "2026-09-01",
+  "description": "TRANSFERENCIA A FAVOR DE JOSE GARCIA LOPEZ CONCEPTO: ALQUILER SEPTIEMBRE",
+  "amountCents": -95000
+ },
+ {
+  "date": "2026-09-02",
+  "description": "TRASPASO A CUENTA AHORRO",
+  "amountCents": -30000
+ },
+ {
+  "date": "2026-09-03",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 BASIC-FIT SPAIN MADRID",
+  "amountCents": -2999
+ },
+ {
+  "date": "2026-09-04",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 CAFETERIA SOL MADRID",
+  "amountCents": -320
+ },
+ {
+  "date": "2026-09-04",
+  "description": "LIQUIDACION TARJETA DE CREDITO",
+  "amountCents": -30120
+ },
+ {
+  "date": "2026-09-05",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 NETFLIX.COM AMSTERDAM",
+  "amountCents": -1799
+ },
+ {
+  "date": "2026-09-06",
+  "description": "CUOTA PRESTAMO 0182-1234-56-7890",
+  "amountCents": -18000
+ },
+ {
+  "date": "2026-09-07",
+  "description": "RECIBO VODAFONE ESPAÑA, S.A.U. REF. MANDATO 00012345",
+  "amountCents": -4850
+ },
+ {
+  "date": "2026-09-09",
+  "description": "RECIBO IBERDROLA CLIENTES S.A.U. Nº RECIBO 0049 1234 567 ABCDEFG",
+  "amountCents": -9730
+ },
+ {
+  "date": "2026-09-10",
+  "description": "BIZUM A MARIA PEREZ RUIZ",
+  "amountCents": -2000
+ },
+ {
+  "date": "2026-09-10",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 ESTUDIO PILATES LA LATINA",
+  "amountCents": -3500
+ },
+ {
+  "date": "2026-09-12",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -6974
+ },
+ {
+  "date": "2026-09-12",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 SPOTIFY P2A4B6C8 STOCKHOLM",
+  "amountCents": -1099
+ },
+ {
+  "date": "2026-09-13",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 CAFETERIA SOL MADRID",
+  "amountCents": -320
+ },
+ {
+  "date": "2026-09-15",
+  "description": "REINTEGRO CAJERO 4B GRAN VIA",
+  "amountCents": -5000
+ },
+ {
+  "date": "2026-09-17",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 ZARA GRAN VIA MADRID",
+  "amountCents": -3995
+ },
+ {
+  "date": "2026-09-21",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 AMAZON PRIME*2K4LU6 LUXEMBOURG",
+  "amountCents": -499
+ },
+ {
+  "date": "2026-09-22",
+  "description": "DEVOLUCION COMPRA ZARA GRAN VIA MADRID",
+  "amountCents": 3995
+ },
+ {
+  "date": "2026-09-26",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -5208
+ },
+ {
+  "date": "2026-09-28",
+  "description": "NOMINA EMPRESA EJEMPLO SL",
+  "amountCents": 265000
+ },
+ {
+  "date": "2026-09-30",
+  "description": "COMISION MANTENIMIENTO CUENTA",
+  "amountCents": -1200
+ },
+ {
+  "date": "2026-10-01",
+  "description": "TRANSFERENCIA A FAVOR DE JOSE GARCIA LOPEZ CONCEPTO: ALQUILER OCTUBRE",
+  "amountCents": -95000
+ },
+ {
+  "date": "2026-10-02",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 AMZN MKTP ES*9X2 LUXEMBOURG",
+  "amountCents": -1275
+ },
+ {
+  "date": "2026-10-02",
+  "description": "TRASPASO A CUENTA AHORRO",
+  "amountCents": -30000
+ },
+ {
+  "date": "2026-10-04",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 CAFETERIA SOL MADRID",
+  "amountCents": -320
+ },
+ {
+  "date": "2026-10-04",
+  "description": "LIQUIDACION TARJETA DE CREDITO",
+  "amountCents": -9950
+ },
+ {
+  "date": "2026-10-05",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 NETFLIX.COM AMSTERDAM",
+  "amountCents": -1799
+ },
+ {
+  "date": "2026-10-06",
+  "description": "CUOTA PRESTAMO 0182-1234-56-7890",
+  "amountCents": -18000
+ },
+ {
+  "date": "2026-10-07",
+  "description": "RECIBO VODAFONE ESPAÑA, S.A.U. REF. MANDATO 00012345",
+  "amountCents": -4500
+ },
+ {
+  "date": "2026-10-10",
+  "description": "BIZUM A MARIA PEREZ RUIZ",
+  "amountCents": -2000
+ },
+ {
+  "date": "2026-10-10",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 ESTUDIO PILATES LA LATINA",
+  "amountCents": -3500
+ },
+ {
+  "date": "2026-10-10",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -7745
+ },
+ {
+  "date": "2026-10-12",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 SPOTIFY P2A4B6C8 STOCKHOLM",
+  "amountCents": -1199
+ },
+ {
+  "date": "2026-10-13",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 CAFETERIA SOL MADRID",
+  "amountCents": -320
+ },
+ {
+  "date": "2026-10-14",
+  "description": "RECIBO MAPFRE ESPAÑA SEGURO AUTO POLIZA 0987654321",
+  "amountCents": -41250
+ },
+ {
+  "date": "2026-10-15",
+  "description": "REINTEGRO CAJERO 4B GRAN VIA",
+  "amountCents": -5000
+ },
+ {
+  "date": "2026-10-21",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 AMAZON PRIME*2K4LU6 LUXEMBOURG",
+  "amountCents": -499
+ },
+ {
+  "date": "2026-10-24",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -6083
+ },
+ {
+  "date": "2026-10-28",
+  "description": "NOMINA EMPRESA EJEMPLO SL",
+  "amountCents": 265000
+ },
+ {
+  "date": "2026-11-01",
+  "description": "TRANSFERENCIA A FAVOR DE JOSE GARCIA LOPEZ CONCEPTO: ALQUILER NOVIEMBRE",
+  "amountCents": -95000
+ },
+ {
+  "date": "2026-11-02",
+  "description": "TRASPASO A CUENTA AHORRO",
+  "amountCents": -30000
+ },
+ {
+  "date": "2026-11-04",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 CAFETERIA SOL MADRID",
+  "amountCents": -320
+ },
+ {
+  "date": "2026-11-04",
+  "description": "LIQUIDACION TARJETA DE CREDITO",
+  "amountCents": -14305
+ },
+ {
+  "date": "2026-11-05",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 NETFLIX.COM AMSTERDAM",
+  "amountCents": -1799
+ },
+ {
+  "date": "2026-11-06",
+  "description": "CUOTA PRESTAMO 0182-1234-56-7890",
+  "amountCents": -18000
+ },
+ {
+  "date": "2026-11-07",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -5912
+ },
+ {
+  "date": "2026-11-07",
+  "description": "RECIBO VODAFONE ESPAÑA, S.A.U. REF. MANDATO 00012345",
+  "amountCents": -4500
+ },
+ {
+  "date": "2026-11-10",
+  "description": "BIZUM A MARIA PEREZ RUIZ",
+  "amountCents": -2000
+ },
+ {
+  "date": "2026-11-10",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 ESTUDIO PILATES LA LATINA",
+  "amountCents": -3500
+ },
+ {
+  "date": "2026-11-10",
+  "description": "RECIBO IBERDROLA CLIENTES S.A.U. Nº RECIBO 0049 1234 567 ABCDEFG",
+  "amountCents": -7660
+ },
+ {
+  "date": "2026-11-12",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 SPOTIFY P2A4B6C8 STOCKHOLM",
+  "amountCents": -1199
+ },
+ {
+  "date": "2026-11-13",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 CAFETERIA SOL MADRID",
+  "amountCents": -320
+ },
+ {
+  "date": "2026-11-15",
+  "description": "REINTEGRO CAJERO 4B GRAN VIA",
+  "amountCents": -5000
+ },
+ {
+  "date": "2026-11-21",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 AMAZON PRIME*2K4LU6 LUXEMBOURG",
+  "amountCents": -499
+ },
+ {
+  "date": "2026-11-21",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -7336
+ },
+ {
+  "date": "2026-11-27",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 AMZN MKTP ES*9X2 LUXEMBOURG",
+  "amountCents": -8999
+ },
+ {
+  "date": "2026-11-27",
+  "description": "NOMINA EMPRESA EJEMPLO SL",
+  "amountCents": 265000
+ },
+ {
+  "date": "2026-12-01",
+  "description": "TRANSFERENCIA A FAVOR DE JOSE GARCIA LOPEZ CONCEPTO: ALQUILER DICIEMBRE",
+  "amountCents": -95000
+ },
+ {
+  "date": "2026-12-02",
+  "description": "TRASPASO A CUENTA AHORRO",
+  "amountCents": -30000
+ },
+ {
+  "date": "2026-12-04",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 CAFETERIA SOL MADRID",
+  "amountCents": -320
+ },
+ {
+  "date": "2026-12-04",
+  "description": "LIQUIDACION TARJETA DE CREDITO",
+  "amountCents": -20160
+ },
+ {
+  "date": "2026-12-05",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -8154
+ },
+ {
+  "date": "2026-12-05",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 NETFLIX.COM AMSTERDAM",
+  "amountCents": -1799
+ },
+ {
+  "date": "2026-12-06",
+  "description": "CUOTA PRESTAMO 0182-1234-56-7890",
+  "amountCents": -18000
+ },
+ {
+  "date": "2026-12-07",
+  "description": "RECIBO VODAFONE ESPAÑA, S.A.U. REF. MANDATO 00012345",
+  "amountCents": -4500
+ },
+ {
+  "date": "2026-12-10",
+  "description": "BIZUM A MARIA PEREZ RUIZ",
+  "amountCents": -2000
+ },
+ {
+  "date": "2026-12-10",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 ESTUDIO PILATES LA LATINA",
+  "amountCents": -3500
+ },
+ {
+  "date": "2026-12-12",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 SPOTIFY P2A4B6C8 STOCKHOLM",
+  "amountCents": -1199
+ },
+ {
+  "date": "2026-12-13",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 CAFETERIA SOL MADRID",
+  "amountCents": -320
+ },
+ {
+  "date": "2026-12-15",
+  "description": "REINTEGRO CAJERO 4B GRAN VIA",
+  "amountCents": -5000
+ },
+ {
+  "date": "2026-12-19",
+  "description": "COMPRA TARJ. 4940XXXXXXXX1234 MERCADONA GRAN VIA MADRID",
+  "amountCents": -6690
+ }
+]

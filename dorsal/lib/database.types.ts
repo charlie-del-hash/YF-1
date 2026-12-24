@@ -212,7 +212,11 @@ export type Database = {
       join_plan: { Args: { p_plan: string }; Returns: JoinStatus };
       leave_plan: { Args: { p_plan: string }; Returns: string };
       leave_cost: { Args: { p_plan: string }; Returns: string };
-      cancel_plan: { Args: { p_plan: string; p_reason: string }; Returns: undefined };
+      /** `p_stop_series` arrived in 0017 and defaults to true, which is what it used to mean. */
+      cancel_plan: {
+        Args: { p_plan: string; p_reason: string; p_stop_series?: boolean };
+        Returns: undefined;
+      };
       can_use_chat: { Args: { p_plan: string }; Returns: boolean };
       chat_is_open: { Args: { p_plan: string }; Returns: boolean };
       chat_closes_at: { Args: { p_plan: string }; Returns: string };
@@ -291,6 +295,10 @@ export type Database = {
         Returns: { user_id: string; endpoint: string; p256dh: string; auth: string }[];
       };
       forget_push_endpoint: { Args: { p_endpoint: string }; Returns: undefined };
+      /** Migration 0016. Stamps the subscriptions a notification reached. */
+      touch_push_endpoints: { Args: { p_endpoints: string[] }; Returns: undefined };
+      /** Migration 0015. The one way a selfie is submitted, first time or retry. */
+      submit_selfie: { Args: { p_path: string }; Returns: undefined };
       complete_onboarding: {
         Args: {
           p_display_name: string;

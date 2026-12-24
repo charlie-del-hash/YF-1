@@ -1,0 +1,80 @@
+name: Borgio CI
+
+# Borgio is an experimental side project in borgio/. This workflow only runs
+# when something under borgio/ (or this file) changes, and never touches the
+# SITREP site's deploy.
+on:
+  push:
+    paths: ["borgio/**", ".github/workflows/borgio-ci.yml"]
+  pull_request:
+    paths: ["borgio/**", ".github/workflows/borgio-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: borgio-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: borgio
+
+jobs:
+  checks:
+    name: Typecheck, lint, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: borgio/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: borgio/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+
+  database-and-e2e:
+    name: Migrations, RLS tests, build, e2e
+    runs-on: ubuntu-latest
+    needs: checks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: borgio/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: borgio/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Seed file is up to date with lib/demo/lucia.ts
+        run: pnpm db:seed:gen && git diff --exit-code supabase/seed.sql
+      # 54321-54329 are in the range Linux uses for outgoing connections, so one could take them first.
+      - name: Keep Supabase's ports free
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+      - name: Start local Supabase (applies migrations + seed)
+        run: pnpm exec supabase start
+      - name: RLS, column-privilege and function-privilege tests
+        run: pnpm test:sql
+      - run: pnpm env:local
+      - name: Engine and store against the real database
+        run: pnpm test:integration
+      - run: pnpm build
+      - name: Playwright smoke tests
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: borgio/playwright-report
+          retention-days: 7

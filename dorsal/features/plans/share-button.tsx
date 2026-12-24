@@ -15,14 +15,21 @@ import { copy } from '@/lib/copy/es-ES';
  * Native share where the phone has it — that is how a link actually reaches a
  * WhatsApp group — and the clipboard everywhere else.
  */
-export function ShareButton({ planId }: { planId: string }) {
+export function ShareButton({
+  planId,
+  text,
+}: {
+  planId: string;
+  /** What, when and where: a bare link in a group chat is a link nobody opens. */
+  text: string;
+}) {
   const [said, setSaid] = useState<string>();
 
   async function share() {
     const url = `${window.location.origin}/p/${planId}`;
     try {
       if (navigator.share) {
-        await navigator.share({ url });
+        await navigator.share({ text, url });
         return;
       }
       await navigator.clipboard.writeText(url);

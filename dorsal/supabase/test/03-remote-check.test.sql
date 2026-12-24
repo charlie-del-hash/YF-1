@@ -95,9 +95,15 @@ begin
   insert into _results values ('1. RLS on every table, a policy on every table', 'ok');
 end $$;
 
--- ── 2. the seed landed, and it is in the future ─────────────────────────────
+-- ── 2. the seed landed ──────────────────────────────────────────────────────
+-- The seed is shifted forward by whole weeks when it is applied (decision 9),
+-- so it starts in the future and ages into the past after that. Since 0013 an
+-- example plan cannot be joined either way, so an aged seed is reported here
+-- rather than failed: it means the deck has no example plans left to show, not
+-- that anything is unsafe. Failing on it stopped every check after this one
+-- from running on a project whose seed had simply got old.
 do $$
-declare v_venues int; v_profiles int; v_plans int; v_past int; v_min timestamptz;
+declare v_venues int; v_profiles int; v_plans int; v_past int;
 begin
   select count(*) into v_venues   from venues   where is_seed;
   select count(*) into v_profiles from profiles where is_seed;
@@ -106,10 +112,11 @@ begin
   assert v_profiles = 10, 'seeded profiles: ' || v_profiles;
   assert v_plans    = 15, 'seeded plans: '    || v_plans;
 
-  select count(*), min(starts_at) into v_past, v_min from plans where is_seed and starts_at <= now();
-  assert v_past = 0, v_past || ' seeded plans are already in the past (earliest ' || v_min || ')';
-  insert into _results values ('2. seed loaded and entirely upcoming',
-    v_venues || ' venues, ' || v_profiles || ' profiles, ' || v_plans || ' plans');
+  select count(*) into v_past from plans where is_seed and starts_at <= now();
+  insert into _results values ('2. seed loaded',
+    v_venues || ' venues, ' || v_profiles || ' profiles, ' || v_plans || ' plans'
+    || case when v_past = 0 then ', all upcoming'
+            else ', ' || v_past || ' already past' end);
 end $$;
 
 -- ── 3. seeded venues are labelled unverified ────────────────────────────────

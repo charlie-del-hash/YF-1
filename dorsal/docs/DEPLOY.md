@@ -4,9 +4,6 @@
 branch of `charlie-del-hash/YF-1` with root directory `dorsal`. Every push to
 that branch deploys.
 
-**Closed for now.** Every route shows a notice until migration 0014 is applied
-to the live project; see `CLAUDE.md` decision 77 for why and how to reopen.
-
 What follows is how it was set up, kept because it is also how to set it up
 again — a second environment, a custom domain, or a fresh account.
 

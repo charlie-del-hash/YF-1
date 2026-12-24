@@ -1,5 +1,6 @@
-import Link from 'next/link';
+import { Fragment } from 'react';
 import { redirect } from 'next/navigation';
+import { NavLink } from '@/components/nav-link';
 import { copy } from '@/lib/copy/es-ES';
 import { createClient } from '@/lib/supabase/server';
 import { isAdmin } from '@/features/safety/queries';
@@ -25,9 +26,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pb-2 pt-5">
       <main id="main" className="flex flex-1 flex-col">
-        {children}
+        {/* Not decoration. The page can still be on its way when React starts
+            hydrating, and a piece that has not arrived as the *direct* child of
+            an element makes React begin that element twice, lose its place and
+            throw the whole screen away (#418) — a few loads in every hundred on
+            a busy server. Decision 93. The key is what keeps it: without one the
+            fragment is dropped before it is sent. */}
+        <Fragment key="page">{children}</Fragment>
       </main>
-      <nav className="mt-4 flex border-t border-borde pt-2" aria-label={copy.app.name}>
+      <nav className="mt-4 flex border-t border-borde" aria-label={copy.app.name}>
         <NavLink href="/planes">{copy.nav.deck}</NavLink>
         <NavLink href="/mis-planes">{copy.nav.myPlans}</NavLink>
         <NavLink href="/planes/nuevo">{copy.nav.create}</NavLink>
@@ -35,16 +42,5 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {moderator ? <NavLink href="/admin">{copy.admin.title}</NavLink> : null}
       </nav>
     </div>
-  );
-}
-
-function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      className="tap flex flex-1 items-center justify-center rounded-[4px] text-[15px] font-medium text-tinta-60 hover:text-pista"
-    >
-      {children}
-    </Link>
   );
 }

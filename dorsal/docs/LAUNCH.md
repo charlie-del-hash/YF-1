@@ -27,6 +27,45 @@ phone, an inbox or a lawyer.
 
 ## Before you tell anyone about it
 
+- [x] **Apply migrations 0014, 0015 and 0016.** Done on 2026-12-17, in the
+      SQL editor as one transaction, after the paused project was restored.
+      The API can no longer write `is_admin` at all, so the moderator
+      statement above keeps working only because the SQL editor runs as the
+      owner — which is the point. `CLAUDE.md` (Deployment notes) has what was
+      checked afterwards, and the migration-history caveat for `pnpm db:push`.
+
+- [ ] **Apply migration 0017.** *(you)* Paste
+      `supabase/migrations/0017_plans_keep_their_promises.sql` into the SQL
+      editor and run it once. It is one transaction: it all goes on or none of it
+      does. It also moves people off the waitlist of any upcoming plan that has
+      room. Then record it, the way 0014–0016 were, and check it:
+      ```sql
+      insert into supabase_migrations.schema_migrations (version, name)
+      values (to_char(now() at time zone 'UTC', 'YYYYMMDDHH24MISS'), '0017_plans_keep_their_promises');
+
+      select to_regprocedure('cancel_plan(uuid,text,boolean)') is not null as cancel_asks,
+             to_regprocedure('cancel_plan(uuid,text)') is null            as old_one_gone,
+             not has_schema_privilege('authenticated', 'private', 'USAGE') as helpers_private,
+             (select count(*) from pg_policies
+               where schemaname = 'public' and with_check like '%viewer_is_suspended%') as policies;
+      -- true, true, true, and at least 3
+      ```
+      Finish with `supabase/test/03-remote-check.test.sql`, as always.
+
+- [ ] **Look for photos of deleted accounts.** *(you)* Until December 2026
+      deleting an account left its profile photo in storage. This finds any:
+      ```sql
+      select name, created_at from storage.objects
+       where bucket_id = 'dorsales'
+         and split_part(name, '/', 1) not in (select id::text from auth.users);
+      ```
+      Delete what it lists from Storage → `dorsales` in the dashboard, not with
+      SQL: removing the row leaves the file.
+
+- [ ] **Reopen the site.** *(you)* `dorsal` still has the commit that closed it
+      (decision 77, `28ade8f`), which was waiting for 0014. 0014 has been on
+      since 2026-12-17.
+
 - [ ] **A custom domain.** *(you)* `*.vercel.app` is blocked outright by some
       corporate networks and stripped by some email security scanners, because
       it is heavily used for phishing. That looks exactly like "the magic link
@@ -84,7 +123,8 @@ phone, an inbox or a lawyer.
 
 ```bash
 ./scripts/pgtest.sh        # migrations, RLS, privileges, concurrency
-pnpm test && pnpm test:e2e # 200+ unit, 65 browser
+pnpm test && pnpm test:e2e # units, and the browser signed out
+pnpm test:e2e:dentro       # the browser signed in, on a real local Supabase
 ```
 
 And against the live project, in the Supabase SQL editor:

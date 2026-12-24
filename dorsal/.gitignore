@@ -8,3 +8,6 @@ next-env.d.ts
 playwright-report/
 test-results/
 .vercel
+demo/dist/
+supabase/.temp/
+supabase/.branches/

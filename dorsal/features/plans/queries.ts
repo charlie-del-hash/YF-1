@@ -1,5 +1,6 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
+import { supabaseConfigured } from '@/lib/supabase/env';
 import { levelInBand } from '@/lib/levels';
 import { timeOfDay } from '@/lib/time';
 import {
@@ -61,10 +62,12 @@ type Raw = PlanRow & {
 
 function toCard(row: Raw): PlanCardData | null {
   // Two different absences. A host_id that is still set but whose profile did
-  // not come back is blocked or suspended, and the plan is not shown at all. A
-  // host_id of null is an account that was deleted, and 0007 keeps the plan —
-  // cancelled — precisely so the people who had committed still see it.
-  if (row.host_id !== null && !row.host) return null;
+  // not come back is a suspended account (a blocked one never gets this far:
+  // plans_read hides it), and nobody new should find their plan. A host_id of
+  // null is an account that was deleted. Either way the plan that was cancelled
+  // because of it (0007, 0017) is shown, precisely so the people who had
+  // committed to it still see it.
+  if (row.host_id !== null && !row.host && row.status !== 'cancelled') return null;
   return {
     id: row.id,
     sport: row.sport,
@@ -452,6 +455,7 @@ export interface PublicPlan {
  * 0009). Nothing is filtered on this side; there is nothing here to filter.
  */
 export async function getPublicPlan(id: string): Promise<PublicPlan | null> {
+  if (!supabaseConfigured()) return null;
   const supabase = await createClient();
   const { data } = await supabase.rpc('public_plan_preview', { p_plan: id });
   const row = data?.[0];

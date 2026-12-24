@@ -1,9 +1,8 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { copy } from '@/lib/copy/es-ES';
-import { attempt } from '@/lib/actions';
+import { useAction } from '@/lib/use-action';
 import { PhotoPicker } from './photo-picker';
 import { setMyPhoto } from './actions';
 
@@ -22,24 +21,22 @@ export function PhotoPanel({
   initialPath: string | null;
   initialUrl: string | null;
 }) {
-  const router = useRouter();
   const [path, setPath] = useState(initialPath);
   const [error, setError] = useState<string>();
   const [said, setSaid] = useState<string>();
-  const [saving, startTransition] = useTransition();
+  const [saving, run] = useAction();
 
   function save(next: string | null) {
     setPath(next);
     setSaid(undefined);
-    startTransition(async () => {
-      const result = await attempt(() => setMyPhoto(next));
-      if (!result.ok) {
+    run(
+      () => setMyPhoto(next),
+      (result) => {
+        if (result.ok) return setSaid(next ? copy.onboarding.identity.photoAdded : undefined);
         setPath(path);
-        return setError(result.error);
-      }
-      setSaid(next ? copy.onboarding.identity.photoAdded : undefined);
-      router.refresh();
-    });
+        setError(result.error);
+      },
+    );
   }
 
   return (

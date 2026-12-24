@@ -28,7 +28,7 @@ export default async function AccountPage() {
       .eq('user_id', auth.user.id)
       .eq('kind', 'selfie')
       .maybeSingle(),
-    getMyReports(),
+    getMyReports(auth.user.id),
   ]);
 
   return (

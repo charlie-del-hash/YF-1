@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, inputClass } from '@/components/ui/field';
-import { attempt } from '@/lib/actions';
+import { useAction } from '@/lib/use-action';
 import { copy } from '@/lib/copy/es-ES';
 import { getSport } from '@/lib/levels';
 import { formatShortDate } from '@/lib/time';
@@ -24,7 +24,7 @@ export function SafetyCheck({ pending }: { pending: PendingCheck[] }) {
   const [openNote, setOpenNote] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string>();
-  const [busy, startTransition] = useTransition();
+  const [busy, run] = useAction();
 
   const remaining = pending.filter((p) => !done[p.planId]);
   if (remaining.length === 0) return null;
@@ -57,16 +57,15 @@ export function SafetyCheck({ pending }: { pending: PendingCheck[] }) {
                 <Button
                   disabled={busy}
                   onClick={() =>
-                    startTransition(async () => {
-                      const result = await attempt(() =>
-                        recordSafetyCheck(plan.planId, false, note.trim() || null),
-                      );
-                      if (result.ok) {
+                    run(
+                      () => recordSafetyCheck(plan.planId, false, note.trim() || null),
+                      (result) => {
+                        if (!result.ok) return setError(result.error);
                         setDone((d) => ({ ...d, [plan.planId]: true }));
                         setOpenNote(null);
                         setNote('');
-                      } else setError(result.error);
-                    })
+                      },
+                    )
                   }
                 >
                   {copy.safety.reportSubmit}
@@ -79,11 +78,13 @@ export function SafetyCheck({ pending }: { pending: PendingCheck[] }) {
                   className="flex-1"
                   disabled={busy}
                   onClick={() =>
-                    startTransition(async () => {
-                      const result = await attempt(() => recordSafetyCheck(plan.planId, true));
-                      if (result.ok) setDone((d) => ({ ...d, [plan.planId]: true }));
-                      else setError(result.error);
-                    })
+                    run(
+                      () => recordSafetyCheck(plan.planId, true),
+                      (result) => {
+                        if (result.ok) setDone((d) => ({ ...d, [plan.planId]: true }));
+                        else setError(result.error);
+                      },
+                    )
                   }
                 >
                   {copy.safety.checkInYes}

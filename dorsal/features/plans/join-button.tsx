@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { copy } from '@/lib/copy/es-ES';
-import { attempt } from '@/lib/actions';
+import { useAction } from '@/lib/use-action';
 import { joinPlan } from './actions';
 
 /**
@@ -28,7 +28,7 @@ export function JoinButton({
 }) {
   const [status, setStatus] = useState(initialStatus);
   const [error, setError] = useState<string>();
-  const [pending, startTransition] = useTransition();
+  const [pending, run] = useAction();
 
   if (isHost) {
     return <p className="text-tinta-60">{copy.errors.hostCannotJoin}</p>;
@@ -62,14 +62,16 @@ export function JoinButton({
       <Button
         className="w-full"
         disabled={pending}
-        onClick={() =>
-          startTransition(async () => {
-            setError(undefined);
-            const result = await attempt(() => joinPlan(planId, minPlansRequired));
-            if (result.ok && 'status' in result) setStatus(result.status);
-            else if (!result.ok) setError(result.error);
-          })
-        }
+        onClick={() => {
+          setError(undefined);
+          run(
+            () => joinPlan(planId, minPlansRequired),
+            (result) => {
+              if (result.ok && 'status' in result) setStatus(result.status);
+              else if (!result.ok) setError(result.error);
+            },
+          );
+        }}
       >
         {remaining === 0 ? copy.deck.remaining.full : copy.deck.join}
       </Button>

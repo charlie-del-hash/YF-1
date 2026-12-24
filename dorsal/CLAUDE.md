@@ -70,7 +70,10 @@ pnpm lint             # eslint
 pnpm format           # prettier --check
 pnpm typecheck        # tsc --noEmit
 pnpm test             # vitest
-pnpm test:e2e         # playwright
+pnpm test:e2e         # playwright, signed out, against a project that cannot be reached
+pnpm test:e2e:dentro  # playwright, signed in, against a real Supabase in Docker
+pnpm test:sql         # the same as ./scripts/pgtest.sh
+pnpm demo:build       # the demo, in demo/dist: no server, no account, invented people
 pnpm icons:gen        # regenerate the app icons from the design tokens
 pnpm push:keys        # print a VAPID keypair for notifications
 pnpm db:seed:gen      # seed-madrid.json -> supabase/seed.sql
@@ -88,6 +91,7 @@ and the assertions in `supabase/test/`. Run it before every schema change lands
 ## Definition of done (every milestone)
 
 - `pnpm typecheck && pnpm lint && pnpm build && pnpm test` all pass
+- `pnpm test:sql`, `pnpm test:e2e` and `pnpm test:e2e:dentro` all pass. CI runs all of it on every push that touches `dorsal/`
 - The new happy path works on a 390px-wide viewport with a thumb, not just a mouse
 - RLS verified for any new table by querying as an anon and as a non-owner user
 - No new user-facing string outside the copy dictionary
@@ -630,6 +634,232 @@ recorded in `docs/LAUNCH.md`.
 
 ---
 
+## Decisions from the review after M7
+
+**70. A person may write only the columns the form writes.** Every own-row
+policy in the schema said *whose* row may be written and nothing about *which
+columns*, so `update profiles set is_admin = true where id = auth.uid()` was
+one REST call with the publishable key — and `is_suspended = false`, undoing a
+moderator. `participants_update_own` let a participant mark themselves
+`attended`, answer the roster for the host through `host_marked`, or move from
+`waitlist` to `joined` past the plaza held for a newcomer; a host could rewrite
+`joined_count`, `filled_at` and `created_at`, and cancel with no reason past
+`cancel_plan()`; anyone could insert a `verified` venue, pin their own message
+by inserting it pinned, backdate one, or file a report already `actioned` and
+`resolved_by` a moderator. Every one of those was reproduced against the shim.
+None is reachable from the app, which writes through functions or sends a
+fixed set of columns — but the app is not the API surface, PostgREST is.
+Migration 0014 revokes table-level INSERT and UPDATE from the API roles and
+grants back exactly the columns the app writes; a request naming any other
+column is refused before RLS is consulted. `10-column-privileges.test.sql`
+asserts both halves from the catalogue — nothing forbidden is open, nothing
+the app writes is closed — and then tries the writes anyway. Found by asking
+what the API *could* write rather than what the app *did* write: the third
+time, after decisions 50 and 64, that a default grant decided something nobody
+chose.
+
+**71. Tables only functions write are read-only to the API.**
+`plan_participants`, `reliability_events` and `moderation_actions` have no
+INSERT, UPDATE or DELETE for `authenticated` at all, and the two participant
+UPDATE policies are gone: they had no caller inside the app and, it turned
+out, one caller outside it. A policy nothing calls is a door kept open for
+whoever finds it.
+
+**72. The counts trigger runs as the owner.** Found while reproducing decision
+70: a participant's direct update fired `sync_plan_counts()`, which then
+updated `plans` under the *participant's* policies and changed nothing,
+silently. Four rows said joined; the card said three. Every write path that
+remains runs as the owner already, and 0014 makes the trigger `security
+definer` so its own write never again depends on who fired it.
+
+**73. A selfie is submitted by a function, and a rejected one can be sent
+again.** The verification panel upserted its row, and the retry after a
+rejection is an UPDATE that only the moderator's policy allowed — so `Probar
+otra vez` failed with an RLS error for everyone it was shown to, since M4.
+`submit_selfie()` (0015) is the one way in: once while a review is pending,
+never after an approval, and a resubmission clears the previous verdict and
+restarts the clock. The direct INSERT policy went with the upsert.
+
+**74. `last_ok_at` is stamped through a function.** `sendPush()` bumped it with
+a plain update as the sender, which `push_own_update` narrows to the sender's
+own rows: for every notification that went to somebody else it matched nothing
+and said nothing, so the column only ever recorded test notifications.
+`touch_push_endpoints()` (0016) has the same shape and the same justification
+as `forget_push_endpoint()`: the sender is the only code that learns the
+outcome and is not the owner of the row.
+
+**75. Two things the chat said that were not true.** A message arriving over
+Realtime was stamped with the moment the tab heard about it, because the
+handler read `createdAt` from a row that has `created_at`. And
+`deleteMessage()` reported success when the five-minute policy had matched
+nothing, so the thread dropped a message everyone else could still see — it
+now returns the deleted row or a sentence saying the window has passed.
+
+**76. The format check has never been green.** `pnpm format` fails on 54
+files because the source is written with hand-aligned tables and short
+multi-key lines that Prettier reflows. It is not in the definition of done and
+nothing here changes that; it is recorded so nobody spends an hour discovering
+it. Either reformat everything in one mechanical commit or drop the script —
+not this review's call.
+
+---
+
+## Decisions from going inside
+
+Until December 2026 nothing had ever looked at a signed-in screen except a
+person on the live site: this container cannot reach the real project, and
+`/kit` renders components without a session. A Supabase in Docker can be reached,
+and every serious fault below was found within an hour of having one. (77 is on
+the `dorsal` branch: it is the one that closed the site.)
+
+**78. The chat had never been live, for anyone.** The channel was joined before
+the browser client had read the session, and the client builds the join message
+once: it joined as nobody, was told `SUBSCRIBED`, and RLS then correctly
+delivered nothing. Every message arrived on the next page load. The channel now
+waits for `realtime.setAuth()`. Two more holes behind it: a `DELETE` listener
+filtered on `plan_id` matches nothing, because a deleted row arrives as its id
+alone; and `SUBSCRIBED` comes before the feed has started, seconds before on a
+project that was asleep. So the thread is read again when the feed says it is
+running (`system`), when the network returns, and when somebody comes back to
+the tab.
+
+**79. The signed-in suite signs up real people.** `e2e/dentro/` runs the
+production build against a real local Supabase: accounts made through the API,
+real cookies, real Realtime, real mail. Nothing is mocked, because everything it
+exists to catch lives in the joins between those. Each test makes its own people
+and plans, so they run in parallel; `as()` fails a test on any console error,
+which is decision 61's lesson applied to the half it could not reach.
+`scripts/dentro.sh` refuses any database that is not on 127.0.0.1.
+
+**80. A shared plan survives signing up.** `/auth/callback` dropped `?volver=`
+for anyone without a profile — which is nearly everyone who opens a share link —
+so they finished onboarding in the deck, without the plan they had come for.
+`lib/return-path.ts` is the only thing that decides what `volver` may be.
+
+**81. Changing a plan tells the people in it, in the thread.** A host could move
+Saturday's plan across the city and nobody would hear. The message is written
+into the chat as the host — it reaches everyone, it is there next time they open
+the app, and it counts as unread — and a notification goes to whoever turned them
+on. The form says so before they save. And the change costs nobody a falta: for
+a day after it, whoever had already joined may leave for free (0017). The same
+for somebody lifted off the waitlist with less than twelve hours to go.
+
+**82. Cancelling a weekly plan asks which it is.** It used to end the series
+without saying so. Rain cancels one Sunday and a knee cancels the pachanga; both
+are common and guessing wrong is expensive either way. There are two buttons, and
+each says what it does. "Solo esta semana" makes the next one there and then.
+
+**83. A week is a week on the clock.** `materialise_my_recurring()` added 168
+hours, so a 19:30 session came back at 18:30 after the clocks changed — rule 3,
+broken in SQL. The week is now added to Madrid's wall time.
+
+**84. Suspending somebody takes them out of what is coming.** `is_suspended` was
+checked by `join_plan()` and by nothing else, so a suspended account could write
+in its chats, create plans and have them on share links. Their upcoming plans are
+now cancelled with a reason and their plazas released. Before, those plans simply
+vanished from the app for the people signed up to them. Lifting a suspension does
+not bring the plans back.
+
+**85. The audience is fixed once somebody has joined.** In both directions: to
+`solo_mujeres` hides a plan from a man who is going to it, and to `todos` opens to
+everyone a plan women joined because it was not. Creating one is now refused by
+the insert policy too, and not only by the form.
+
+**86. What has started is history.** A finished plan cannot be left, edited,
+moved or cancelled. Leaving one used to record a falta for somebody who had been
+there. Cancelling stays possible until the plan ends, because a storm ten minutes
+in is a reason.
+
+**87. Functions nobody may call live in `private`.** Every migration ends by
+granting EXECUTE on all of `public` to `authenticated`, so a revoke there lasts
+until the next one. `private` is not served by PostgREST and no API role can use
+it.
+
+**88. The profile can be edited.** `Podrás cambiarlo luego` was on the sign-up
+screen from M0 with nothing behind it. It saves through `complete_onboarding()`,
+which is one transaction. Gender can be changed too: it is the person's own
+declaration and theirs to correct, and it opens nothing that signing up again
+would not. The year of birth cannot.
+
+**89. A subscription belongs to the browser, not to the session.** Signing out
+left it there, so chat messages went on lighting up a phone nobody was signed in
+on. `forgetThisDevice()` runs before signing out and after deleting the account.
+
+**90. Deleting the account deletes the profile photo.** The selfie was removed
+and `dorsales/<id>/perfil` was not. Accounts deleted before this may have left
+one behind: `docs/LAUNCH.md` has the query that finds them.
+
+**91. A calendar file, and nobody's calendar API.** `/planes/:id/calendario` is
+RFC 5545 written out, for the same reason web push is (decision 53): no new
+processor, and the phone does the reminding this project has no scheduler for.
+
+**92. A shared link has a picture.** `opengraph-image.tsx` draws the plan card
+with the app's own two typefaces, from `assets/fonts`. Those files are read from
+disk, so `next.config.ts` has to name them or they are not deployed.
+
+**93. The hydration error of decision 61 is explained, and fixed.** It was never
+the browser. The page inside the shell can still be on its way when React starts
+hydrating, and a piece that has not arrived as the *direct* child of an element
+makes React begin that element a second time with its place already moved on: it
+compares `<main>` with `<main>`'s own first child, calls the server's HTML wrong,
+and throws the screen away. About 7 loads in 300 on a busy server, none on an
+idle one, which is why it could not be reproduced by looking at it. The keyed
+`<Fragment>` in `app/(app)/layout.tsx` is the whole fix — without the key it is
+dropped before it is sent. Found by making the built bundle say which element it
+had tripped on.
+
+**94. A server action is run with `useAction()`, and nothing else.** On a busy
+server, about once in forty, an action worked and the screen never showed it: a
+plan cancelled in the database went on offering to be cancelled. The action's
+reply carries the new page in pieces, and the React inside Next 15 loses one that
+lands while it is in the middle of rendering — `pingSuspendedRoot` neither uses
+it nor writes it down — so the update waits for ever for something it already
+has. Every 15.5 release ships that build, 15.5.31 included; the one in Next 16
+has the missing line. `lib/use-action.ts` makes React look again while an answer
+is pending, and keeps the callback inside the transition. Two earlier theories
+were wrong and are worth not repeating: a redundant `router.refresh()` (removing
+it made things worse, because it was an accidental second look) and the callback
+running outside the transition (fewer failures, not none).
+
+**95. Blocking somebody refreshes nothing until the question is answered.** The
+offer to leave a shared plan without a falta (decision 35) is asked from a menu
+inside the blocked person's row, and `blockUser()` revalidated the page, which no
+longer had that row. The offer was on screen for a fraction of a second. It had
+been that way since M4, with SQL tests proving that the exit nobody could reach
+was free.
+
+**96. Still open: a plan whose host is blocked disappears for whoever stays.**
+`plans_read` hides every plan by a blocked host, both ways round. So a host who
+blocks a participant makes the plan vanish from that person's app without a word,
+and if they do not turn up it is a falta: the silent ejection decision 35 set out
+to avoid. Showing them the plan without its host would fix it and would also hint
+at the block. That is a product decision, and it has not been taken.
+
+**97. Upgrading to Next 16 is worth a session of its own.** It is the real fix
+for 94, and possibly for 93, both of which are worked around here. The suite in
+`e2e/dentro` is what makes it a reasonable thing to try. Not done in this pass:
+the stack table says 15, and a major version is a decision.
+
+**98. The demo is the app, or it is nothing.** Showing Dorsal to somebody used to
+mean an account, a magic link and an empty city. `demo/` bundles the app's own
+pages over an in-memory backend: async server components are functions, and a
+browser can call one and render what it returns. `demo/src/contract.ts` ties
+every stand-in to the app's own signatures, so typecheck fails when a screen
+needs something the demo does not have. Whoever changes a query updates the demo
+in the same commit, and it stays the thing it claims to be. It is not deployed
+by anything and holds nobody's data. Its few strings live in
+`demo/src/words.ts`, which is rule 1 applied to the only words that are not the
+app's.
+
+**99. A thread longer than the phone.** Two faults that only show in a
+conversation with some length to it, both found by using the demo. The newest
+message was scrolled to exactly where the sticky composer covers it, so in a
+long chat you could not see the last thing said. And the composer emptied itself
+when a message had been delivered rather than when it was sent, which on a slow
+connection erased the start of the next one.
+
+---
+
 ## Deployment notes
 
 **The project.** `qplddusqtxmkljoyxdhd`, region **`eu-west-1` (Ireland)**, not
@@ -642,8 +872,32 @@ was noticed.
 **Applied so far:** migrations `0001_init`, `0002_plan_lifecycle`, `0003_chat`,
 `0004_palabra`, `0005_safety`, `0006_storage`, `0007_data_rights`,
 `0008_fill_the_deck`, `0009_least_privilege`, `0010_photo_reads`,
-`0011_push`, `0012_reliability_view` and `0013_seed_is_not_joinable`, and
+`0011_push`, `0012_reliability_view`, `0013_seed_is_not_joinable`,
+`0014_column_privileges`, `0015_resubmit_selfie` and `0016_push_delivered`, and
 `supabase/seed.sql`.
+
+**0017 is NOT applied yet.** The app works with and without it; what is missing
+until then is what it fixes. `docs/LAUNCH.md` has the step.
+
+**0014–0016 went on by hand, on 2026-12-17.** The project had been paused, and
+the three files were pasted into the SQL editor as one transaction once it was
+restored. Afterwards, as `authenticated`, `profiles.is_admin` and
+`is_suspended` were no longer updatable, `plan_participants` was not
+updatable, `verifications` was not insertable, the three dropped policies were
+gone and `submit_selfie()` and `touch_push_endpoints()` existed. The fixed
+`03-remote-check.test.sql` then passed all nine steps on the live project, and
+the security advisor showed no errors.
+
+**The migration history and the files are numbered differently.**
+`supabase_migrations.schema_migrations` records each migration under a
+timestamp version (`20260903105057`) with the file stem as its name
+(`0001_init`); the files are versioned `0001`…. The SQL editor writes no
+history at all, so 0014–0016 were recorded by hand afterwards in the same
+form, under versions `20261217122500`–`20261217122502`. Because the versions
+never match, `pnpm db:push` cannot reconcile the two ("Remote migration
+versions not found in local migrations directory"). Every migration so far has
+gone on through the Supabase MCP tools or the SQL editor, and the next one
+should too, recorded the same way.
 
 **Moderators.** Nothing in the app grants the flag, on purpose:
 `update profiles set is_admin = true where id = '…';` in the SQL editor, once.
@@ -686,6 +940,13 @@ that has not been given keys behaves exactly as it did before push existed.
 
 **Live at `https://dorsal-chi.vercel.app`,** root directory `dorsal`,
 production branch `dorsal`, region `fra1`. Every push to `dorsal` deploys.
+`ignoreCommand` in `vercel.json` skips any build whose commits don't touch
+`dorsal/` (added 2026-12-21 when Borgio, a separate Vercel project, joined the
+repository; until then Dorsal's project built preview deployments for every
+Borgio commit). It compares with the last deployed commit when Vercel provides
+it, otherwise the previous commit, and builds on any git error. It takes
+effect on a branch once that branch contains it — on `dorsal` once it is
+merged there.
 
 **The domain is a liability before real sign-ups.** `*.vercel.app` subdomains
 are blocked outright by some corporate networks and stripped by some email
@@ -728,19 +989,3 @@ Signed out, an unknown plan id and an unknown route both go to the door rather
 than to a 404 — telling a stranger "this plan does not exist" would tell them by
 elimination which ones do, and that is exactly what hiding `solo mujeres` plans
 is for.
-
-**77. Dorsal is closed until migration 0014 is on the live project.** (70–76
-are on `main`, from the review after M7; this one was made on `dorsal`.) The
-review found that any signed-in account could make itself a moderator through
-the API, which opens `/admin` and every report and verification selfie behind
-it. The fix, `0014_column_privileges`, is on `main` and not on the live
-project. Until it is, `middleware.ts` rewrites every route to `/cerrado`
-except the notice and the legal pages (`lib/closed.ts`, tested), so sign-in,
-share links and server actions close with everything else.
-
-This narrows the hole rather than closing it: the REST API is Supabase's, not
-this app's, and an existing account can still reach it with the publishable
-key. 0014 is the fix and this is the stopgap. No flag, per the working style:
-reopening is reverting this commit, after 0014 is applied and
-`03-remote-check.test.sql` passes. The e2e suite fails on this branch until
-then, by design.

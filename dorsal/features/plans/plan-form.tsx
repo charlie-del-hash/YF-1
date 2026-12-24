@@ -7,6 +7,7 @@ import { Field, inputClass } from '@/components/ui/field';
 import { VenueMapPicker } from '@/components/venue-map-picker';
 import { copy } from '@/lib/copy/es-ES';
 import { attempt } from '@/lib/actions';
+import { useAction } from '@/lib/use-action';
 import { bandsFor, formatLevelRange } from '@/lib/levels';
 import { DISTRITOS, LAUNCH_SPORTS, SPORTS, type SportKey } from '@/lib/sports';
 import { formatLongDate, formatTime, madridDateAndTime, madridInstant } from '@/lib/time';
@@ -17,6 +18,8 @@ import type { VenueOption } from './queries';
 
 export interface PlanFormDefaults {
   id?: string;
+  /** How many people are already in. Only when editing. */
+  joinedCount?: number;
   sport: SportKey;
   startsAt?: string;
   durationMin: number;
@@ -60,6 +63,7 @@ export function PlanForm({
 }) {
   const router = useRouter();
   const isEdit = Boolean(defaults.id);
+  const peopleIn = (defaults.joinedCount ?? 0) > 0;
   const prefill = defaults.startsAt ? madridDateAndTime(defaults.startsAt) : null;
 
   const [venues, setVenues] = useState(initialVenues);
@@ -82,7 +86,7 @@ export function PlanForm({
   const [pinName, setPinName] = useState('');
   const [pinDistrito, setPinDistrito] = useState(myDistrito);
   const [pinPoint, setPinPoint] = useState(center);
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useAction();
   const [error, setError] = useState<string>();
 
   const bands = bandsFor(sport);
@@ -120,7 +124,7 @@ export function PlanForm({
     setPinName('');
   }
 
-  async function submit(event: React.FormEvent) {
+  function submit(event: React.FormEvent) {
     event.preventDefault();
     setError(undefined);
     if (!date) return setError(copy.create.errors.past);
@@ -134,14 +138,16 @@ export function PlanForm({
       meetingNote: meetingNote.trim() || null,
     };
 
-    setSaving(true);
-    const result = await attempt(() => savePlan(input, defaults.id));
-    setSaving(false);
-    if (!result.ok) return setError(result.error);
-    if (!('id' in result)) return setError(copy.errors.save);
-
-    router.replace(`/planes/${result.id}`);
-    router.refresh();
+    // "Guardando…" until the plan is on the screen: a form that looks idle
+    // after it has saved is a form somebody sends twice.
+    run(
+      () => savePlan(input, defaults.id),
+      (result) => {
+        if (!result.ok) return setError(result.error);
+        if (!('id' in result)) return setError(copy.errors.save);
+        router.replace(`/planes/${result.id}`);
+      },
+    );
   }
 
   return (
@@ -149,6 +155,9 @@ export function PlanForm({
       <h1 className="font-display text-3xl font-bold">
         {isEdit ? copy.create.editTitle : copy.create.title}
       </h1>
+      {peopleIn ? (
+        <p className="-mt-3 text-tinta-60">{copy.create.changeNotice}</p>
+      ) : null}
 
       <Field label={copy.create.sport}>
         {(props) => (
@@ -433,12 +442,19 @@ export function PlanForm({
       {canCreateWomenOnly ? (
         <Field
           label={copy.create.audienceLabel}
-          help={audience === 'solo_mujeres' ? copy.create.audienceWomenHelp : undefined}
+          help={
+            peopleIn
+              ? copy.create.audienceLocked
+              : audience === 'solo_mujeres'
+                ? copy.create.audienceWomenHelp
+                : undefined
+          }
         >
           {(props) => (
             <select
               {...props}
               className={inputClass}
+              disabled={peopleIn}
               value={audience}
               onChange={(e) => setAudience(e.target.value as 'todos' | 'solo_mujeres')}
             >
