@@ -1,22 +1,32 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import { Button } from '@/components/ui/button';
 import { copy } from '@/lib/copy/es-ES';
-import { attempt } from '@/lib/actions';
+import { attempt, type ActionOutcome } from '@/lib/actions';
+import { useAction } from '@/lib/use-action';
 import { createClient } from '@/lib/supabase/client';
+import { supabaseConfigured } from '@/lib/supabase/env';
 import { formatLongDate, formatTime, madridDateAndTime } from '@/lib/time';
 import { SafetyMenu } from '@/features/safety/safety-menu';
 import { deleteMessage, markChatRead, pinMessage, sendMessage, unpinMessage } from './actions';
-import type { ChatMessage } from './queries';
+import {
+  DELETE_WINDOW_MS, MESSAGE_SELECT, toMessage, type ChatMessage, type MessageRow,
+} from './message';
 
 /**
  * The plan thread.
  *
- * Realtime carries the row but not the author's name, so names come from a map
- * seeded on the server and topped up on demand. Supabase applies the same RLS
- * policies to Realtime as to a query, so a non-participant is not subscribed to
- * anything — the filter here is for the right thread, not for permission.
+ * Realtime carries new messages, and the thread is read again whenever there
+ * could have been a gap: when the feed starts, every time it starts again, and
+ * when somebody comes back to the tab. A phone in a pocket drops its socket within a minute, so a
+ * chat that only listened would be missing exactly the messages sent while
+ * people were on their way.
+ *
+ * Supabase applies the same RLS policies to Realtime as to a query, so a
+ * non-participant is not subscribed to anything — the filter here is for the
+ * right thread, not for permission.
  */
 export function ChatClient({
   planId,
@@ -36,102 +46,134 @@ export function ChatClient({
   names: Record<string, { name: string; dorsal: number }>;
 }) {
   const [messages, setMessages] = useState(initialMessages);
-  const [authors, setAuthors] = useState(names);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string>();
-  const [, startTransition] = useTransition();
+  const [, run] = useAction();
   const [sending, setSending] = useState(false);
+  // Null until mounted: the server's clock and this one would disagree about
+  // which messages are still young enough to take back.
+  const [now, setNow] = useState<number | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const known = useRef(names);
 
   const nameOf = useCallback(
     (userId: string | null, fallback: string) => {
       // 0007 keeps the words and drops the author when an account is deleted.
       if (userId === null) return copy.chat.deletedAuthor;
-      return userId === viewerId ? copy.chat.you : (authors[userId]?.name ?? fallback);
+      return userId === viewerId ? copy.chat.you : fallback || (names[userId]?.name ?? '');
     },
-    [authors, viewerId],
+    [names, viewerId],
   );
 
-  // Fetch a name we have never seen — someone who joined after this page was
-  // rendered and wrote before it was refreshed.
-  const learnAuthor = useCallback(async (userId: string) => {
-    // A name we cannot fetch shows as the fallback. Throwing here would throw
-    // inside a Realtime handler, where nothing would catch it.
+  const refresh = useCallback(async () => {
+    // Runs inside listeners, where nothing would catch a throw. A failure
+    // leaves what is on the screen, which is the right answer offline.
     try {
       const { data } = await createClient()
-        .from('public_profiles')
-        .select('display_name, dorsal_number')
-        .eq('id', userId)
-        .maybeSingle();
-      if (data) {
-        setAuthors((prev) => ({
-          ...prev,
-          [userId]: { name: data.display_name, dorsal: data.dorsal_number },
-        }));
-      }
+        .from('messages')
+        .select(MESSAGE_SELECT)
+        .eq('plan_id', planId)
+        .order('created_at');
+      if (data) setMessages((data as unknown as MessageRow[]).map(toMessage));
     } catch {
-      /* keep the fallback name */
+      /* keep what we have */
     }
-  }, []);
+  }, [planId]);
 
   useEffect(() => {
+    // The component reference renders this with no project behind it.
+    if (!supabaseConfigured()) return;
+
     const supabase = createClient();
-    const channel = supabase
-      .channel(`plan:${planId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages', filter: `plan_id=eq.${planId}` },
-        (payload) => {
-          // The row as the database has it — snake_case, and stamped with the
-          // time the database assigned rather than the moment this tab heard
-          // about it.
-          const row = payload.new as {
-            id: string;
-            user_id: string;
-            body: string;
-            is_pinned: boolean;
-            created_at?: string;
-          };
+    let live = true;
+    let channel: RealtimeChannel | undefined;
+
+    const seen = () => {
+      if (document.visibilityState === 'visible') void attempt(() => markChatRead(planId));
+    };
+    const comeBack = () => {
+      if (document.visibilityState !== 'visible') return;
+      void refresh();
+      seen();
+    };
+
+    void (async () => {
+      // The join message is built when subscribe() is called and never
+      // rebuilt, and the client only has the person's token once it has read
+      // it. Without waiting, the channel joins as nobody: it says SUBSCRIBED,
+      // and RLS then — correctly — delivers nothing, for ever, in silence.
+      try {
+        await supabase.realtime.setAuth();
+      } catch {
+        /* join anyway; refresh() still fills the thread */
+      }
+      if (!live) return;
+
+      const thread = { schema: 'public', table: 'messages', filter: `plan_id=eq.${planId}` };
+      channel = supabase
+        .channel(`plan:${planId}`)
+        .on('postgres_changes', { event: 'INSERT', ...thread }, (payload) => {
+          const message = toMessage(payload.new as MessageRow);
+          // Somebody who joined after this page was rendered: the row has no
+          // name in it, and the thread does.
+          if (message.userId && message.userId !== viewerId && !known.current[message.userId]) {
+            void refresh();
+          } else {
+            setMessages((prev) =>
+              prev.some((m) => m.id === message.id) ? prev : [...prev, message],
+            );
+          }
+          if (message.userId !== viewerId) seen();
+        })
+        // Only pinning updates a message (decision 25).
+        .on('postgres_changes', { event: 'UPDATE', ...thread }, (payload) => {
+          const row = payload.new as MessageRow;
           setMessages((prev) =>
-            prev.some((m) => m.id === row.id)
-              ? prev
-              : [
-                  ...prev,
-                  {
-                    id: row.id,
-                    userId: row.user_id,
-                    body: row.body,
-                    isPinned: row.is_pinned,
-                    createdAt: row.created_at ?? new Date().toISOString(),
-                    authorName: '',
-                    authorDorsal: null,
-                  },
-                ],
+            prev.map((m) => (m.id === row.id ? { ...m, isPinned: row.is_pinned } : m)),
           );
-          if (row.user_id !== viewerId && !authors[row.user_id]) void learnAuthor(row.user_id);
-          if (row.user_id !== viewerId) void attempt(() => markChatRead(planId));
-        },
-      )
-      .on(
-        'postgres_changes',
-        { event: 'DELETE', schema: 'public', table: 'messages', filter: `plan_id=eq.${planId}` },
-        (payload) => {
+        })
+        // No filter: a deleted row arrives as its id and nothing else, so a
+        // filter on plan_id matches none of them, ever. An id from another
+        // thread is not in this one and changes nothing.
+        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, (payload) => {
           const gone = (payload.old as { id?: string }).id;
           if (gone) setMessages((prev) => prev.filter((m) => m.id !== gone));
-        },
-      )
-      .subscribe();
+        })
+        // SUBSCRIBED only means the join was accepted. The feed behind it
+        // starts a moment later — seconds, on a project that was asleep — and
+        // says so here. Whatever was written in between is in the thread and
+        // was never announced, so this is the moment to read it again.
+        .on('system', {}, (payload: { extension?: string; status?: string }) => {
+          if (payload.extension === 'postgres_changes' && payload.status === 'ok') void refresh();
+        })
+        .subscribe();
+    })();
+
+    seen();
+    document.addEventListener('visibilitychange', comeBack);
+    window.addEventListener('online', comeBack);
 
     return () => {
+      live = false;
+      document.removeEventListener('visibilitychange', comeBack);
+      window.removeEventListener('online', comeBack);
       // removeChannel rejects if the socket already went away; the page is
       // unmounting either way.
-      void supabase.removeChannel(channel).catch(() => {});
+      if (channel) void supabase.removeChannel(channel).catch(() => {});
     };
-  }, [planId, viewerId, authors, learnAuthor]);
+  }, [planId, viewerId, refresh]);
 
   useEffect(() => {
-    void attempt(() => markChatRead(planId));
-  }, [planId]);
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  /** An action on a message: say why it failed, or show that it worked. */
+  function act(action: () => Promise<ActionOutcome>, done: (prev: ChatMessage[]) => ChatMessage[]) {
+    setError(undefined);
+    run(action, (result) => (result.ok ? setMessages(done) : setError(result.error)));
+  }
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' });
@@ -188,7 +230,12 @@ export function ChatClient({
             <Button
               variant="quiet"
               className="mt-1 px-0 text-[15px]"
-              onClick={() => startTransition(async () => void (await attempt(() => unpinMessage(planId))))}
+              onClick={() =>
+                act(
+                  () => unpinMessage(planId),
+                  (prev) => prev.map((m) => ({ ...m, isPinned: false })),
+                )
+              }
             >
               {copy.chat.unpin}
             </Button>
@@ -240,8 +287,10 @@ export function ChatClient({
                       variant="quiet"
                       className="px-0 text-[13px]"
                       onClick={() =>
-                        startTransition(
-                          async () => void (await attempt(() => pinMessage(planId, message.id))),
+                        act(
+                          () => pinMessage(planId, message.id),
+                          // One pin per plan, so pinning this unpins the rest.
+                          (prev) => prev.map((m) => ({ ...m, isPinned: m.id === message.id })),
                         )
                       }
                     >
@@ -256,17 +305,15 @@ export function ChatClient({
                       messageId={message.id}
                     />
                   ) : null}
-                  {mine ? (
+                  {mine && now !== null && now - Date.parse(message.createdAt) < DELETE_WINDOW_MS ? (
                     <Button
                       variant="quiet"
                       className="px-0 text-[13px]"
                       onClick={() =>
-                        startTransition(async () => {
-                          setError(undefined);
-                          const gone = await attempt(() => deleteMessage(planId, message.id));
-                          if (gone.ok) setMessages((p) => p.filter((m) => m.id !== message.id));
-                          else setError(gone.error);
-                        })
+                        act(
+                          () => deleteMessage(planId, message.id),
+                          (prev) => prev.filter((m) => m.id !== message.id),
+                        )
                       }
                     >
                       {copy.chat.delete}

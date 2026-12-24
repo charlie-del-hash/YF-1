@@ -1,11 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { copy, joinErrorMessage } from '@/lib/copy/es-ES';
 import { formatLevelRange } from '@/lib/levels';
-import { madridInstant } from '@/lib/time';
-import { announceCancellation, announcePromotion } from '@/features/push/notify';
+import { formatLongDate, formatTime, madridInstant } from '@/lib/time';
+import { announceCancellation, announceChange, announcePromotion } from '@/features/push/notify';
 import { planFormSchema, venuePinSchema, type PlanFormInput, type VenuePinInput } from './schema';
 import type { JoinStatus } from '@/lib/database.types';
 
@@ -71,7 +72,7 @@ export async function leavePlan(planId: string): Promise<LeaveResult> {
 
   // Leaving is what frees the plaza, so leaving is what tells whoever got it.
   // Claimed once, by whoever asks first — see notify_promotion in 0011.
-  await announcePromotion(planId);
+  after(() => announcePromotion(planId));
 
   revalidatePath('/planes');
   revalidatePath('/mis-planes');
@@ -84,19 +85,31 @@ function leaveErrorMessage(code: string): string {
   switch (code) {
     case 'host_cannot_leave': return copy.errors.hostCannotLeave;
     case 'not_joined':        return copy.errors.notJoined;
+    case 'plan_started':      return copy.errors.planStarted;
     case 'plan_not_found':    return copy.errors.notFound;
     case 'not_authenticated': return copy.errors.notAuthenticated;
     default:                  return copy.errors.generic;
   }
 }
 
-/** Cancelling. A reason is required by the database, not just by the form. */
+/**
+ * Cancelling. A reason is required by the database, not just by the form.
+ *
+ * `week` cancels one occurrence of a plan that repeats and leaves the next one
+ * already made (migration 0017); `all` is the end of it, and the only meaning
+ * a plan that does not repeat has.
+ */
 export async function cancelPlan(
   planId: string,
   reason: string,
+  scope: 'week' | 'all' = 'all',
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createClient();
-  const { error } = await supabase.rpc('cancel_plan', { p_plan: planId, p_reason: reason });
+  const { error } = await supabase.rpc('cancel_plan', {
+    p_plan: planId,
+    p_reason: reason,
+    ...(scope === 'week' ? { p_stop_series: false } : {}),
+  });
 
   if (error) {
     const code = error.message.trim();
@@ -107,13 +120,15 @@ export async function cancelPlan(
           ? copy.create.errors.cancelReason
           : code === 'not_host'
             ? copy.create.errors.notHost
-            : copy.errors.generic,
+            : code === 'plan_finished'
+              ? copy.errors.planFinished
+              : copy.errors.generic,
     };
   }
 
   // The reason has been the only thing participants received since M1, and it
   // only reached the people who happened to open the app. Now it arrives.
-  await announceCancellation(planId, reason);
+  after(() => announceCancellation(planId, reason));
 
   revalidatePath('/planes');
   revalidatePath('/mis-planes');
@@ -152,7 +167,7 @@ export async function savePlan(
 
   const { data: venue } = await supabase
     .from('venues')
-    .select('distrito')
+    .select('name, distrito')
     .eq('id', form.venueId)
     .maybeSingle();
   if (!venue) return { ok: false, error: copy.create.errors.venue };
@@ -187,6 +202,18 @@ export async function savePlan(
     meeting_note: form.meetingNote || null,
   };
 
+  // Read before it is overwritten: this is what the people already in agreed to.
+  const { data: before } = planId
+    ? await supabase
+        .from('plans')
+        .select('starts_at, venue_id, joined_count')
+        .eq('id', planId)
+        .maybeSingle()
+    : { data: null };
+  if (before && Date.parse(before.starts_at) <= Date.now()) {
+    return { ok: false, error: copy.errors.planStarted };
+  }
+
   const { data, error } = planId
     ? await supabase.from('plans').update(row).eq('id', planId).select('id').maybeSingle()
     : await supabase.from('plans').insert(row).select('id').maybeSingle();
@@ -198,11 +225,33 @@ export async function savePlan(
       ok: false,
       error: message.includes('within_capacity')
         ? copy.create.errors.capacityBelowJoined
-        : message.includes('plan_already_cancelled')
-          ? copy.errors.planClosed
-          : copy.errors.save,
+        : message.includes('audience_locked')
+          ? copy.create.audienceLocked
+          : message.includes('plan_already_cancelled')
+            ? copy.errors.planClosed
+            : copy.errors.save,
     };
   }
+
+  const moved =
+    before !== null &&
+    (Date.parse(before.starts_at) !== startsAt.getTime() || before.venue_id !== form.venueId);
+  if (moved && before.joined_count > 0) {
+    // Into the thread first, because that reaches everyone: it is there the
+    // next time they open the app and it counts as unread until then. The
+    // notification is for whoever turned them on. A plan that moved and said
+    // nothing is somebody standing in the wrong park.
+    const day = formatLongDate(startsAt);
+    const time = formatTime(startsAt);
+    await supabase.from('messages').insert({
+      plan_id: data.id,
+      user_id: auth.user.id,
+      body: copy.chat.planChanged(day, time, venue.name),
+    });
+    after(() => announceChange(data.id, `${day}, ${time}`, venue.name));
+  }
+  // More plazas can lift people off the waitlist (0017), and they should hear.
+  if (before) after(() => announcePromotion(data.id));
 
   revalidatePath('/planes');
   revalidatePath('/mis-planes');

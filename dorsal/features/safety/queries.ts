@@ -50,12 +50,18 @@ export interface MyReport {
   createdAt: string;
 }
 
-/** 05-RGPD: "We received it and looked at it" is most of what people want. */
-export async function getMyReports(): Promise<MyReport[]> {
+/**
+ * 05-RGPD: "We received it and looked at it" is most of what people want.
+ *
+ * Asked for by author rather than left to RLS: a moderator may read every
+ * report, and this listed all of them back as "Lo que has reportado".
+ */
+export async function getMyReports(viewerId: string): Promise<MyReport[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from('reports')
     .select('id, reason, status, resolution, created_at')
+    .eq('reporter_id', viewerId)
     .order('created_at', { ascending: false });
 
   return (data ?? []).map((row) => ({

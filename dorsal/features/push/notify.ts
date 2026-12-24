@@ -6,7 +6,7 @@ import { sendPush } from '@/lib/push/send';
 import { claimPromotionTargets, targetsForPlan } from './queries';
 
 /**
- * The three things Dorsal will wake a phone for.
+ * The four things Dorsal will wake a phone for.
  *
  * All of them are sent by the person who caused them, from the action that
  * caused them, because there is no scheduler in this project and no job runner
@@ -64,6 +64,23 @@ export async function announceCancellation(planId: string, reason: string): Prom
     body: copy.push.cancelled.body(sport, reason.trim()),
     url: `/planes/${planId}`,
     tag: `cancelled-${planId}`,
+  });
+}
+
+/**
+ * A plan that is no longer when or where people agreed to. Louder than the
+ * message that goes into the thread, because it is the one that has to be seen
+ * before leaving the house. Collapses: only the latest answer is the answer.
+ */
+export async function announceChange(planId: string, when: string, venue: string): Promise<void> {
+  const sport = await sportLabel(planId);
+  if (!sport) return;
+
+  await sendPush(await targetsForPlan(planId), {
+    title: copy.push.changed.title,
+    body: copy.push.changed.body(sport, when, venue),
+    url: `/planes/${planId}`,
+    tag: `changed-${planId}`,
   });
 }
 

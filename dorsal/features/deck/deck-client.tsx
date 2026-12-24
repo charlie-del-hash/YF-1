@@ -1,18 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { PlanCard } from '@/components/plan-card';
 import { copy } from '@/lib/copy/es-ES';
-import { attempt } from '@/lib/actions';
+import { useAction } from '@/lib/use-action';
 import { formatDayTag } from '@/lib/time';
 import { joinPlan, passPlan } from '@/features/plans/actions';
 import type { PlanCardData } from '@/features/plans/queries';
 
 type Toast = { tone: 'ok' | 'error'; text: string; chatPlanId?: string } | null;
 type View = 'cards' | 'list';
+type Direction = 'right' | 'left';
 
 const COMMIT_DISTANCE = 96;
 
@@ -33,19 +35,32 @@ const COMMIT_DISTANCE = 96;
 export function DeckClient({
   plans,
   needPeople = [],
+  filtered = false,
 }: {
   plans: PlanCardData[];
   /** Close, short of people, and worth a second look. See migration 0008. */
   needPeople?: PlanCardData[];
+  /** Whether any filter is on, so an empty deck can say whose doing it is. */
+  filtered?: boolean;
 }) {
+  const router = useRouter();
   const [queue, setQueue] = useState(plans);
   const [toast, setToast] = useState<Toast>(null);
+  // Which way the last card left. Kept up here because the card itself is gone
+  // by the time it matters: a card that remembered its own direction always
+  // flew off to the right, `Paso` included.
+  const [exit, setExit] = useState<Direction>('right');
+  // "You have seen them all" is only true of somebody who saw some.
+  const [sawSome, setSawSome] = useState(plans.length > 0);
   const [view, setView] = useState<View>('cards');
-  const [, startTransition] = useTransition();
+  const [, run] = useAction();
   const reduceMotion = useReducedMotion();
   const stackRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => setQueue(plans), [plans]);
+  useEffect(() => {
+    setQueue(plans);
+    if (plans.length > 0) setSawSome(true);
+  }, [plans]);
 
   useEffect(() => {
     const stored = window.localStorage.getItem('dorsal:deck-view');
@@ -58,26 +73,30 @@ export function DeckClient({
   }
 
   const commit = useCallback(
-    (plan: PlanCardData, direction: 'right' | 'left') => {
-      setQueue((q) => q.filter((p) => p.id !== plan.id));
+    (plan: PlanCardData, direction: Direction) => {
       setToast(null);
 
       // An example plan is passed over rather than joined: it exists to show
       // what the deck looks like, and nobody is on the other side of it.
       if (direction === 'right' && plan.isSeed) {
         setToast({ tone: 'error', text: copy.errors.seedPlan });
-        setQueue((q) => [plan, ...q]);
         return;
       }
 
-      startTransition(async () => {
-        if (direction === 'left') {
-          const result = await attempt(() => passPlan(plan.id));
-          if (!result.ok) setQueue((q) => [plan, ...q]);
-          return;
-        }
+      setExit(direction);
+      setQueue((q) => q.filter((p) => p.id !== plan.id));
 
-        const result = await attempt(() => joinPlan(plan.id, plan.minPlansRequired));
+      if (direction === 'left') {
+        run(
+          () => passPlan(plan.id),
+          (result) => {
+            if (!result.ok) setQueue((q) => [plan, ...q]);
+          },
+        );
+        return;
+      }
+
+      run(() => joinPlan(plan.id, plan.minPlansRequired), (result) => {
         if (result.ok && 'status' in result) {
           setToast({
             tone: 'ok',
@@ -92,11 +111,11 @@ export function DeckClient({
         } else {
           // Put it back: the person did not choose to pass on it.
           setQueue((q) => [plan, ...q]);
-          setToast({ tone: 'error', text: result.error });
+          setToast({ tone: 'error', text: 'error' in result ? result.error : copy.errors.generic });
         }
       });
     },
-    [],
+    [run],
   );
 
   const top = queue[0];
@@ -109,8 +128,30 @@ export function DeckClient({
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
       commit(top, 'left');
+    } else if (event.key === 'Enter' && event.target === event.currentTarget) {
+      event.preventDefault();
+      router.push(`/planes/${top.id}`);
     }
   };
+
+  const said = toast ? (
+    <p
+      role="status"
+      className={`mb-3 rounded-[4px] px-3 py-2 ${
+        toast.tone === 'ok' ? 'bg-cesped text-linea' : 'border border-aviso bg-linea text-aviso'
+      }`}
+    >
+      {toast.text}
+      {toast.chatPlanId ? (
+        <Link
+          href={`/planes/${toast.chatPlanId}/chat`}
+          className="ml-2 whitespace-nowrap underline underline-offset-4"
+        >
+          {copy.chat.open}
+        </Link>
+      ) : null}
+    </p>
+  ) : null;
 
   // The end of the deck is exactly where a plan someone passed on earns
   // another look: there is nothing else to show them, and the plan being short
@@ -119,10 +160,10 @@ export function DeckClient({
   if (queue.length === 0) {
     return (
       <div className="flex flex-1 flex-col gap-6">
-        <EmptyState
-          title={plans.length === 0 ? copy.deck.empty.title : copy.deck.exhausted.title}
-          body={plans.length === 0 ? copy.deck.empty.body : copy.deck.exhausted.body}
-        />
+        {/* Joining the last card used to answer with an empty screen: no
+            "te has apuntado", no way into the chat. */}
+        {said ? <div className="-mb-3">{said}</div> : null}
+        <EmptyState why={sawSome ? 'exhausted' : filtered ? 'filtered' : 'empty'} />
         {needPeople.length > 0 ? (
           <section>
             <h2 className="font-display text-xl font-bold">{copy.deck.needPeople.title}</h2>
@@ -155,26 +196,7 @@ export function DeckClient({
         </Button>
       </div>
 
-      {toast ? (
-        <p
-          role="status"
-          className={`mb-3 rounded-[4px] px-3 py-2 ${
-            toast.tone === 'ok'
-              ? 'bg-cesped text-linea'
-              : 'border border-aviso bg-linea text-aviso'
-          }`}
-        >
-          {toast.text}
-          {toast.chatPlanId ? (
-            <Link
-              href={`/planes/${toast.chatPlanId}/chat`}
-              className="ml-2 whitespace-nowrap underline underline-offset-4"
-            >
-              {copy.chat.open}
-            </Link>
-          ) : null}
-        </p>
-      ) : null}
+      {said}
 
       {view === 'cards' ? (
         <>
@@ -186,7 +208,7 @@ export function DeckClient({
             onKeyDown={onKeyDown}
             className="relative min-h-[26rem] flex-1 rounded-[4px] focus-visible:outline-3"
           >
-            <AnimatePresence initial={false}>
+            <AnimatePresence initial={false} custom={exit}>
               {queue
                 .slice(0, 3)
                 .reverse()
@@ -259,9 +281,9 @@ function SwipeableCard({
   depth: number;
   isTop: boolean;
   reduceMotion: boolean;
-  onCommit: (plan: PlanCardData, direction: 'right' | 'left') => void;
+  onCommit: (plan: PlanCardData, direction: Direction) => void;
 }) {
-  const [edge, setEdge] = useState<'right' | 'left' | null>(null);
+  const [edge, setEdge] = useState<Direction | null>(null);
 
   return (
     <motion.div
@@ -273,7 +295,11 @@ function SwipeableCard({
           ? { opacity: 1 }
           : { scale: 1 - depth * 0.03, y: depth * 10, opacity: depth > 1 ? 0.6 : 1 }
       }
-      exit={reduceMotion ? { opacity: 0 } : { x: edge === 'left' ? -400 : 400, opacity: 0 }}
+      variants={{
+        gone: (to: Direction) =>
+          reduceMotion ? { opacity: 0 } : { x: to === 'left' ? -400 : 400, opacity: 0 },
+      }}
+      exit="gone"
       transition={{ type: 'spring', stiffness: 520, damping: 42 }}
       drag={isTop && !reduceMotion ? 'x' : false}
       dragElastic={0.12}
@@ -303,11 +329,38 @@ function SwipeableCard({
   );
 }
 
-function EmptyState({ title, body }: { title: string; body: string }) {
+const CTA = 'tap inline-flex items-center justify-center rounded-[4px] px-4 font-medium';
+
+/**
+ * Three different reasons to be looking at nothing, and what to do about each.
+ *
+ * Which of them it is has to be said, not guessed at: "no hay nada esta
+ * semana" to somebody who filtered it down to nothing sends them away from a
+ * deck that is full.
+ */
+function EmptyState({ why }: { why: 'empty' | 'exhausted' | 'filtered' }) {
+  const words = copy.deck[why];
+  const [href, cta] =
+    why === 'filtered'
+      ? ['/planes', copy.deck.filters.clear]
+      : why === 'exhausted'
+        ? ['/mi-dorsal/editar', copy.deck.exhausted.cta]
+        : [null, null];
+
   return (
     <div className="painted flex flex-1 flex-col items-start justify-center gap-2 p-6">
-      <h1 className="font-display text-2xl font-bold">{title}</h1>
-      <p className="text-tinta-60">{body}</p>
+      <h1 className="font-display text-2xl font-bold">{words.title}</h1>
+      <p className="text-tinta-60">{words.body}</p>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <Link href="/planes/nuevo" className={`${CTA} bg-pista text-linea`}>
+          {copy.deck.empty.cta}
+        </Link>
+        {href ? (
+          <Link href={href} className={`${CTA} border border-borde bg-linea`}>
+            {cta}
+          </Link>
+        ) : null}
+      </div>
     </div>
   );
 }

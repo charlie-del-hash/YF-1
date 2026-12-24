@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, inputClass } from '@/components/ui/field';
 import { copy } from '@/lib/copy/es-ES';
-import { attempt } from '@/lib/actions';
+import { useAction } from '@/lib/use-action';
 import { bandsFor, getSport } from '@/lib/levels';
 import { DISTRITOS, LAUNCH_SPORTS, SPORTS, type SportKey } from '@/lib/sports';
 import { PhotoPicker } from '@/features/profile/photo-picker';
@@ -20,7 +20,7 @@ const TOTAL_STEPS = 4;
  * first, because they are the questions someone is happy to answer, and the
  * personal ones (name, year, photo) last, when they have already invested.
  */
-export function OnboardingClient() {
+export function OnboardingClient({ next: destination }: { next: string }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [sports, setSports] = useState<SportKey[]>([]);
@@ -32,7 +32,7 @@ export function OnboardingClient() {
   const [gender, setGender] = useState<Gender | ''>('');
   const [photoPath, setPhotoPath] = useState<string | null>(null);
   const [error, setError] = useState<string>();
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useAction();
 
   // Launch sports first (01-PRD §Cold start), then everything else.
   const ordered = [
@@ -54,7 +54,7 @@ export function OnboardingClient() {
     setStep((s) => s + 1);
   }
 
-  async function submit() {
+  function submit() {
     setError(undefined);
     const trimmed = displayName.trim();
     if (trimmed.length < 2 || trimmed.length > 40) {
@@ -66,23 +66,19 @@ export function OnboardingClient() {
     }
     if (year > maxBirthYear()) return setError(copy.onboarding.identity.errors.under18);
 
-    setSaving(true);
-    const result = await attempt(() =>
-      completeOnboarding({
-        displayName: trimmed,
-        birthYear: year,
-        distrito,
-        travelKm,
-        gender: gender === '' ? null : gender,
-        photoUrl: photoPath,
-        sports: sports.map((s) => ({ sport: s, levelNorm: levels[s]! })),
-      }),
+    run(
+      () =>
+        completeOnboarding({
+          displayName: trimmed,
+          birthYear: year,
+          distrito,
+          travelKm,
+          gender: gender === '' ? null : gender,
+          photoUrl: photoPath,
+          sports: sports.map((s) => ({ sport: s, levelNorm: levels[s]! })),
+        }),
+      (result) => (result.ok ? router.replace(destination) : setError(result.error)),
     );
-    setSaving(false);
-
-    if (!result.ok) return setError(result.error);
-    router.replace('/planes');
-    router.refresh();
   }
 
   return (

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Field, inputClass } from '@/components/ui/field';
 import { attempt } from '@/lib/actions';
 import { copy } from '@/lib/copy/es-ES';
+import { forgetThisDevice } from '@/features/push/forget-device';
 import { deleteMyAccount, exportMyData } from './actions';
 
 /** Download my data, and delete my account. Both in the app. 05-RGPD §5. */
@@ -75,6 +76,8 @@ export function AccountPanel() {
               setError(undefined);
               const result = await attempt(() => deleteMyAccount());
               if (!result.ok) return setError(result.error);
+              // The row went with the account; the browser still holds its half.
+              await forgetThisDevice();
               router.replace('/entrar');
               router.refresh();
             })

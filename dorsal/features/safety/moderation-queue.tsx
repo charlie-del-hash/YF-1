@@ -1,10 +1,10 @@
 'use client';
 
 import Image from 'next/image';
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, inputClass } from '@/components/ui/field';
-import { attempt } from '@/lib/actions';
+import { useAction } from '@/lib/use-action';
 import { copy } from '@/lib/copy/es-ES';
 import type { ReportReason } from '@/lib/database.types';
 import { moderateAction, type ModerationInput } from './admin-actions';
@@ -41,20 +41,22 @@ export function ModerationQueue({
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string>();
   const [handled, setHandled] = useState<Record<string, true>>({});
-  const [busy, startTransition] = useTransition();
+  const [busy, act] = useAction();
 
   // The reason is typed once at the top and attached to whichever action is
   // taken, so `args` here is everything except that.
-  const run = (key: string, args: Omit<ModerationInput, 'reason'>) =>
-    startTransition(async () => {
-      setError(undefined);
-      if (reason.trim().length === 0) return setError(copy.admin.reasonPlaceholder);
-      const result = await attempt(() => moderateAction({ ...args, reason }));
-      if (result.ok) {
+  const run = (key: string, args: Omit<ModerationInput, 'reason'>) => {
+    setError(undefined);
+    if (reason.trim().length === 0) return setError(copy.admin.reasonPlaceholder);
+    act(
+      () => moderateAction({ ...args, reason }),
+      (result) => {
+        if (!result.ok) return setError(result.error);
         setHandled((h) => ({ ...h, [key]: true }));
         setReason('');
-      } else setError(result.error);
-    });
+      },
+    );
+  };
 
   const openReports = reports.filter((r) => !handled[`r:${r.id}`]);
   const openVerifications = verifications.filter((v) => !handled[`v:${v.userId}`]);

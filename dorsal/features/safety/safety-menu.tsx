@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, inputClass } from '@/components/ui/field';
-import { attempt } from '@/lib/actions';
+import { useAction } from '@/lib/use-action';
 import { copy } from '@/lib/copy/es-ES';
 import type { ReportReason } from '@/lib/database.types';
 import { blockUser, leaveForSafety, submitReport } from './actions';
@@ -36,7 +37,14 @@ export function SafetyMenu({
   const [detail, setDetail] = useState('');
   const [shared, setShared] = useState<string[]>([]);
   const [error, setError] = useState<string>();
-  const [pending, startTransition] = useTransition();
+  const [pending, run] = useAction();
+  const router = useRouter();
+
+  /** Only now does the page stop showing somebody who has been blocked. */
+  function finishBlocking() {
+    setView('closed');
+    router.refresh();
+  }
 
   if (view === 'closed') {
     return (
@@ -113,8 +121,8 @@ export function SafetyMenu({
               className="flex-1"
               disabled={pending}
               onClick={() =>
-                startTransition(async () => {
-                  const result = await attempt(() =>
+                run(
+                  () =>
                     submitReport({
                       reason,
                       detail: detail.trim() || null,
@@ -122,10 +130,8 @@ export function SafetyMenu({
                       subjectPlan: planId ?? null,
                       subjectMessage: messageId ?? null,
                     }),
-                  );
-                  if (result.ok) setView('sent');
-                  else setError(result.error);
-                })
+                  (result) => (result.ok ? setView('sent') : setError(result.error)),
+                )
               }
             >
               {copy.safety.reportSubmit}
@@ -147,12 +153,14 @@ export function SafetyMenu({
               className="flex-1"
               disabled={pending}
               onClick={() =>
-                startTransition(async () => {
-                  const result = await attempt(() => blockUser(userId));
-                  if (!result.ok) return setError(result.error);
-                  setShared('sharedPlanIds' in result ? result.sharedPlanIds : []);
-                  setView('blocked');
-                })
+                run(
+                  () => blockUser(userId),
+                  (result) => {
+                    if (!result.ok) return setError(result.error);
+                    setShared('sharedPlanIds' in result ? result.sharedPlanIds : []);
+                    setView('blocked');
+                  },
+                )
               }
             >
               {copy.safety.block}
@@ -173,22 +181,24 @@ export function SafetyMenu({
                   variant="destructive"
                   disabled={pending}
                   onClick={() =>
-                    startTransition(async () => {
-                      const result = await attempt(() => leaveForSafety(shared));
-                      if (result.ok) setView('closed');
-                      else setError(result.error);
-                    })
+                    run(
+                      () => leaveForSafety(shared),
+                      // Not back to the plan: it is one they are no longer in,
+                      // and if they blocked its host, one they cannot open.
+                      (result) =>
+                        result.ok ? router.replace('/mis-planes') : setError(result.error),
+                    )
                   }
                 >
                   {copy.safety.blockLeaveShared}
                 </Button>
-                <Button variant="secondary" onClick={() => setView('closed')}>
+                <Button variant="secondary" onClick={finishBlocking}>
                   {copy.safety.blockStay}
                 </Button>
               </div>
             </>
           ) : (
-            <Button variant="secondary" onClick={() => setView('closed')}>
+            <Button variant="secondary" onClick={finishBlocking}>
               {copy.common.close}
             </Button>
           )}

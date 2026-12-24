@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, inputClass } from '@/components/ui/field';
 import { copy } from '@/lib/copy/es-ES';
-import { attempt } from '@/lib/actions';
+import { useAction } from '@/lib/use-action';
 import { cancelPlan, leavePlan } from './actions';
 
 /**
@@ -27,7 +27,7 @@ export function LeaveButton({
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string>();
-  const [pending, startTransition] = useTransition();
+  const [pending, run] = useAction();
 
   if (!confirming) {
     return (
@@ -56,16 +56,14 @@ export function LeaveButton({
           className="flex-1"
           disabled={pending}
           onClick={() =>
-            startTransition(async () => {
-              const result = await attempt(() => leavePlan(planId));
-              if (!result.ok) {
+            run(
+              () => leavePlan(planId),
+              (result) => {
+                if (result.ok) return router.replace('/mis-planes');
                 setConfirming(false);
                 setError(result.error);
-                return;
-              }
-              router.replace('/mis-planes');
-              router.refresh();
-            })
+              },
+            )
           }
         >
           {copy.plan.leaveConfirm}
@@ -76,86 +74,119 @@ export function LeaveButton({
 }
 
 /**
- * What the host can do. Cancelling needs a reason — the database refuses
- * without one — because until web push lands in M2 the reason is the only thing
- * the people who had made plans actually receive.
+ * What the host can do, which depends on when it is.
+ *
+ * Before the plan: everything. Once it has started there is nothing left to
+ * edit, and cancelling stays only until it ends — a storm ten minutes in is a
+ * reason, and afterwards it would erase who came. Repeating it is always there,
+ * and a plan that went well is when people want it.
+ *
+ * Cancelling needs a reason; the database refuses without one.
  */
 export function HostControls({
   planId,
   repeatsWeekly,
+  started,
+  ended,
 }: {
   planId: string;
   repeatsWeekly: boolean;
+  started: boolean;
+  ended: boolean;
 }) {
-  const router = useRouter();
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string>();
-  const [pending, startTransition] = useTransition();
+  const [pending, run] = useAction();
 
-  return (
-    <div className="flex flex-col gap-3">
-      {!cancelling ? (
-        <>
-          {repeatsWeekly ? (
-            <p className="text-[15px] text-tinta-60">{copy.plan.repeatsWeekly}</p>
-          ) : null}
-          <div className="flex gap-3">
+  function cancel(scope: 'week' | 'all') {
+    setError(undefined);
+    run(
+      () => cancelPlan(planId, reason, scope),
+      (result) => (result.ok ? setCancelling(false) : setError(result.error)),
+    );
+  }
+
+  const cannotCancel = pending || reason.trim().length === 0;
+
+  if (!cancelling) {
+    return (
+      <div className="flex flex-col gap-3">
+        {ended ? <p className="text-tinta-60">{copy.plan.finished}</p> : null}
+        {repeatsWeekly ? (
+          <p className="text-[15px] text-tinta-60">{copy.plan.repeatsWeekly}</p>
+        ) : null}
+        <div className="flex gap-3">
+          {started ? null : (
             <Link
               href={`/planes/${planId}/editar`}
               className="tap inline-flex flex-1 items-center justify-center rounded-[4px] border border-borde bg-linea px-4 font-medium"
             >
               {copy.plan.edit}
             </Link>
-            {/* One more of the same, next week. The form does the work; this is
-                only the shortcut to it. */}
-            <Link
-              href={`/planes/nuevo?copiar=${planId}`}
-              className="tap inline-flex flex-1 items-center justify-center rounded-[4px] border border-borde bg-linea px-4 font-medium"
-            >
-              {copy.plan.duplicate}
-            </Link>
-          </div>
+          )}
+          {/* One more of the same, next week. The form does the work; this is
+              only the shortcut to it. */}
+          <Link
+            href={`/planes/nuevo?copiar=${planId}`}
+            className="tap inline-flex flex-1 items-center justify-center rounded-[4px] border border-borde bg-linea px-4 font-medium"
+          >
+            {copy.plan.duplicate}
+          </Link>
+        </div>
+        {ended ? null : (
           <Button variant="destructive" className="w-full" onClick={() => setCancelling(true)}>
             {copy.plan.cancelPlan}
           </Button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3 border border-borde bg-linea p-3">
+      <h2 className="font-display text-xl font-bold">{copy.plan.cancelTitle}</h2>
+      <Field label={copy.plan.cancelReasonLabel} help={copy.plan.cancelHelp} error={error}>
+        {(props) => (
+          <input
+            {...props}
+            className={inputClass}
+            placeholder={copy.plan.cancelReasonPlaceholder}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            maxLength={200}
+          />
+        )}
+      </Field>
+      <p className="text-[15px] text-tinta-60">{copy.plan.cancelNotice}</p>
+      {repeatsWeekly ? (
+        // Both answers are common and the wrong one is expensive either way,
+        // so the button says which it is instead of a setting saying it.
+        <>
+          <p className="text-[15px]">{copy.plan.cancelWeekHelp}</p>
+          <Button variant="destructive" disabled={cannotCancel} onClick={() => cancel('week')}>
+            {copy.plan.cancelWeek}
+          </Button>
+          <Button variant="destructive" disabled={cannotCancel} onClick={() => cancel('all')}>
+            {copy.plan.cancelSeries}
+          </Button>
+          <Button variant="secondary" onClick={() => setCancelling(false)}>
+            {copy.plan.cancelKeep}
+          </Button>
         </>
       ) : (
-        <div className="flex flex-col gap-3 border border-borde bg-linea p-3">
-          <h2 className="font-display text-xl font-bold">{copy.plan.cancelTitle}</h2>
-          <Field label={copy.plan.cancelReasonLabel} help={copy.plan.cancelHelp} error={error}>
-            {(props) => (
-              <input
-                {...props}
-                className={inputClass}
-                placeholder={copy.plan.cancelReasonPlaceholder}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                maxLength={200}
-              />
-            )}
-          </Field>
-          <p className="text-[15px] text-tinta-60">{copy.plan.notifyPending}</p>
-          <div className="flex gap-3">
-            <Button variant="secondary" className="flex-1" onClick={() => setCancelling(false)}>
-              {copy.plan.cancelKeep}
-            </Button>
-            <Button
-              variant="destructive"
-              className="flex-1"
-              disabled={pending || reason.trim().length === 0}
-              onClick={() =>
-                startTransition(async () => {
-                  const result = await attempt(() => cancelPlan(planId, reason));
-                  if (!result.ok) return setError(result.error);
-                  setCancelling(false);
-                  router.refresh();
-                })
-              }
-            >
-              {copy.plan.cancelConfirm}
-            </Button>
-          </div>
+        <div className="flex gap-3">
+          <Button variant="secondary" className="flex-1" onClick={() => setCancelling(false)}>
+            {copy.plan.cancelKeep}
+          </Button>
+          <Button
+            variant="destructive"
+            className="flex-1"
+            disabled={cannotCancel}
+            onClick={() => cancel('all')}
+          >
+            {copy.plan.cancelConfirm}
+          </Button>
         </div>
       )}
     </div>

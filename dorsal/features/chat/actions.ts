@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { z } from 'zod';
 import { copy } from '@/lib/copy/es-ES';
 import { createClient } from '@/lib/supabase/server';
@@ -36,8 +37,10 @@ export async function sendMessage(planId: string, body: string): Promise<SendRes
   if (error || !data) return { ok: false, error: copy.chat.sendFailed };
 
   // Realtime already updates everyone who has the thread open; this is for the
-  // people who do not. Best effort, and never allowed to fail the send.
-  await announceMessage(planId, parsed.data);
+  // people who do not. Best effort, never allowed to fail the send, and run
+  // after the reply: a slow push service used to hold the button for up to
+  // eight seconds on every message.
+  after(() => announceMessage(planId, parsed.data));
 
   revalidatePath(`/planes/${planId}/chat`);
   return { ok: true, id: data.id };
@@ -78,11 +81,14 @@ export async function pinMessage(
   return { ok: true };
 }
 
-export async function unpinMessage(planId: string): Promise<{ ok: boolean }> {
+export async function unpinMessage(
+  planId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createClient();
   const { error } = await supabase.rpc('unpin_message', { p_plan: planId });
-  if (!error) revalidatePath(`/planes/${planId}/chat`);
-  return { ok: !error };
+  if (error) return { ok: false, error: copy.errors.save };
+  revalidatePath(`/planes/${planId}/chat`);
+  return { ok: true };
 }
 
 /** Called when the thread is opened, and after each new message arrives. */
