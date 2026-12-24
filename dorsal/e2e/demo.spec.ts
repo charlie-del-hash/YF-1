@@ -18,7 +18,8 @@ const POLICY = [
   "default-src 'none'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   'font-src https://fonts.gstatic.com', 'img-src data: blob:', "connect-src 'self'",
 ].join('; ');
-const FRAME = '<iframe src="/" sandbox="allow-scripts allow-forms" style="width:100vw;height:100vh;border:0"></iframe>';
+const framed = (width: number) =>
+  `<iframe src="/" sandbox="allow-scripts allow-forms" style="width:${width}px;height:800px;border:0"></iframe>`;
 
 const test = base.extend<{ enter: (name?: string) => Promise<void> }, { site: string }>({
   site: [
@@ -28,7 +29,8 @@ const test = base.extend<{ enter: (name?: string) => Promise<void> }, { site: st
       const server: Server = createServer((request, response) => {
         const path = request.url === '/' ? '/index.html' : (request.url ?? '');
         if (path === '/favicon.ico') return response.writeHead(204).end();
-        if (path === '/framed') return response.setHeader('content-type', TYPES['.html']!).end(FRAME);
+        const width = Number(/^\/framed\/(\d+)$/.exec(path)?.[1]);
+        if (width) return response.setHeader('content-type', TYPES['.html']!).end(framed(width));
         const file = join(out, path);
         if (!existsSync(file)) return response.writeHead(404).end();
         response.setHeader('content-type', TYPES[extname(file)] ?? 'text/plain');
@@ -60,7 +62,8 @@ const test = base.extend<{ enter: (name?: string) => Promise<void> }, { site: st
 async function walkIn(page: Page | FrameLocator, name: string) {
   await page.getByLabel('Cómo te llamas').fill(name);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page.getByRole('button', { name: 'Me apunto' })).toBeVisible();
+  // Exact: beside a wide screen there is a list whose first line says it too.
+  await expect(page.getByRole('button', { name: 'Me apunto', exact: true })).toBeVisible();
 }
 
 /** From the list of things to try, on the phone's own menu. */
@@ -72,7 +75,7 @@ async function pick(page: Page, title: string) {
 test.describe('la demo', () => {
   test('apuntarse, que te escriban y que te contesten', async ({ page, enter }) => {
     await enter();
-    await page.getByRole('button', { name: 'Me apunto' }).click();
+    await page.getByRole('button', { name: 'Me apunto', exact: true }).click();
     await expect(page.getByText('Te has apuntado')).toBeVisible();
     await page.getByRole('button', { name: /Marta ha escrito/ }).click({ timeout: 9_000 });
     await expect(page.getByText('¡Bien, Ramón! Quedamos en').last()).toBeVisible();
@@ -173,16 +176,19 @@ test.describe('la demo', () => {
     await expect(page.getByRole('heading', { name: 'Próximos' })).toBeVisible();
   });
 
-  test('funciona en un marco sin almacenamiento', async ({ page, site }) => {
-    await page.goto(`${site}/framed`);
-    const frame = page.frameLocator('iframe');
-    await walkIn(frame, 'Ramón');
-    for (const [tab, heading] of [['Mis planes', 'Mis planes'], ['Crear plan', 'Crear un plan'], ['Mi dorsal', 'Ramón']] as const) {
-      await frame.getByRole('navigation').getByRole('link', { name: tab }).click();
-      await expect(frame.getByRole('heading', { name: heading, exact: true })).toBeVisible();
-    }
-    await frame.getByRole('link', { name: 'Tu cuenta' }).click();
-    await frame.getByRole('button', { name: 'Empezar de cero' }).click();
-    await expect(frame.getByRole('button', { name: 'Entrar' })).toBeVisible();
-  });
+  // Narrow and wide are two layouts, and which one a frame gets is not up to us.
+  for (const width of [390, 1100]) {
+    test(`funciona en un marco de ${width} sin almacenamiento`, async ({ page, site }) => {
+      await page.goto(`${site}/framed/${width}`);
+      const frame = page.frameLocator('iframe');
+      await walkIn(frame, 'Ramón');
+      for (const [tab, heading] of [['Mis planes', 'Mis planes'], ['Crear plan', 'Crear un plan'], ['Mi dorsal', 'Ramón']] as const) {
+        await frame.getByRole('navigation').getByRole('link', { name: tab }).click();
+        await expect(frame.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+      }
+      await frame.getByRole('link', { name: 'Tu cuenta' }).click();
+      await frame.getByRole('button', { name: 'Empezar de cero' }).click();
+      await expect(frame.getByRole('button', { name: 'Entrar' })).toBeVisible();
+    });
+  }
 });
