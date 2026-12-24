@@ -44,6 +44,9 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
   const sport = getSport(plan.sport);
   const remaining = Math.max(0, plan.capacity - plan.joinedCount);
   const isHost = plan.host?.id === viewer.id;
+  const startsAt = Date.parse(plan.startsAt);
+  const started = startsAt <= Date.now();
+  const ended = startsAt + plan.durationMin * 60_000 <= Date.now();
   const isIn = myStatus === 'joined' || myStatus === 'waitlist' || myStatus === 'attended';
   const isCancelled = plan.status === 'cancelled';
   // Asked of the database rather than worked out here, so the sentence in the
@@ -196,12 +199,28 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
         </Link>
       ) : null}
 
+      {/* A plain link: a file for the phone's calendar, not a page to prefetch. */}
+      {(isIn || isHost) && !isCancelled && !started ? (
+        <a
+          href={`/planes/${plan.id}/calendario`}
+          className="tap inline-flex items-center justify-center rounded-[4px] border border-borde bg-linea px-4 font-medium"
+        >
+          {copy.plan.addToCalendar}
+        </a>
+      ) : null}
+
       {/* A share link is a URL that travels, so it is offered only for the
           plans public_plan_preview will actually show — never a solo mujeres
-          plan, and never one that is cancelled or already run. */}
-      {!isCancelled && plan.audience === 'todos' ? (
-        <ShareButton planId={plan.id} />
-      ) : !isCancelled && isHost ? (
+          plan, an example, or one that is cancelled or already under way. */}
+      {isCancelled || started || plan.isSeed ? null : plan.audience === 'todos' ? (
+        <ShareButton
+          planId={plan.id}
+          text={copy.plan.shareText(
+            sport.label, formatLongDate(plan.startsAt), formatTime(plan.startsAt),
+            plan.venue?.name ?? plan.distrito,
+          )}
+        />
+      ) : isHost ? (
         <p className="text-[15px] text-tinta-60">{copy.plan.shareWomenOnly}</p>
       ) : null}
 
@@ -209,7 +228,16 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
 
       <div className="sticky bottom-0 mt-auto bg-cal pb-2 pt-3">
         {isCancelled ? null : isHost ? (
-          <HostControls planId={plan.id} repeatsWeekly={plan.recurringRule === 'weekly'} />
+          <HostControls
+            planId={plan.id}
+            repeatsWeekly={plan.recurringRule === 'weekly'}
+            started={started}
+            ended={ended}
+          />
+        ) : started ? (
+          // Leaving is not an answer to a plan that has begun; whether you went
+          // is, and `Mis planes` asks it.
+          <p className="text-tinta-60">{ended ? copy.plan.finished : copy.errors.planStarted}</p>
         ) : isIn && leaveCost ? (
           <div className="flex flex-col gap-2">
             {myStatus === 'waitlist' ? (

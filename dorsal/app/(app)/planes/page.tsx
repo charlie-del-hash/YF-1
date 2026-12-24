@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { copy } from '@/lib/copy/es-ES';
 import { DeckClient } from '@/features/deck/deck-client';
 import { DeckFilterBar } from '@/features/deck/deck-filters';
-import { parseFilters } from '@/features/deck/filters';
+import { activeFilterCount, parseFilters } from '@/features/deck/filters';
 import { getDeck, getPlansNeedingPeople, getViewer } from '@/features/plans/queries';
 
 export const metadata: Metadata = { title: copy.deck.title };
@@ -33,7 +33,11 @@ export default async function DeckPage({
         sports={[...viewer.levels.keys()]}
         canSeeWomenOnly={viewer.gender === 'mujer'}
       />
-      <DeckClient plans={plans} needPeople={needPeople} />
+      <DeckClient
+        plans={plans}
+        needPeople={needPeople}
+        filtered={activeFilterCount(filters) > 0}
+      />
     </>
   );
 }

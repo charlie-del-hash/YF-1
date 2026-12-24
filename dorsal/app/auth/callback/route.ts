@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { returnPath, returnQuery } from '@/lib/return-path';
 import { createClient } from '@/lib/supabase/server';
 
 /**
@@ -26,6 +27,8 @@ export async function GET(request: NextRequest) {
     .eq('id', auth.user.id)
     .maybeSingle();
 
-  if (!profile) return NextResponse.redirect(`${origin}/alta`);
-  return NextResponse.redirect(`${origin}${next && next.startsWith('/') ? next : '/planes'}`);
+  // Most people who arrive from a share link are new, so onboarding has to
+  // carry the plan they came for or the link leads nowhere in particular.
+  if (!profile) return NextResponse.redirect(`${origin}/alta${returnQuery(next)}`);
+  return NextResponse.redirect(`${origin}${returnPath(next) ?? '/planes'}`);
 }

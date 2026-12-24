@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Bib } from '@/components/ui/bib';
-import { Button } from '@/components/ui/button';
 import { copy } from '@/lib/copy/es-ES';
 import { formatLevel, getSport } from '@/lib/levels';
 import { createClient } from '@/lib/supabase/server';
@@ -11,6 +10,7 @@ import { getPalabra } from '@/features/reliability/queries';
 import { Avatar } from '@/components/ui/avatar';
 import { PhotoPanel } from '@/features/profile/photo-panel';
 import { signPhoto } from '@/features/profile/photo';
+import { SignOutButton } from '@/features/auth/sign-out-button';
 
 export const metadata: Metadata = { title: copy.nav.profile };
 export const dynamic = 'force-dynamic';
@@ -70,15 +70,18 @@ export default async function ProfilePage() {
         </p>
       </section>
 
+      <Link
+        href="/mi-dorsal/editar"
+        className="tap inline-flex items-center justify-center rounded-[4px] border border-borde bg-linea px-4 font-medium"
+      >
+        {copy.profile.edit}
+      </Link>
+
       <Link href="/mi-cuenta" className="text-pista underline underline-offset-4">
         {copy.account.title}
       </Link>
 
-      <form action="/auth/salir" method="post" className="mt-auto">
-        <Button type="submit" variant="secondary">
-          {copy.auth.signOut}
-        </Button>
-      </form>
+      <SignOutButton />
     </div>
   );
 }

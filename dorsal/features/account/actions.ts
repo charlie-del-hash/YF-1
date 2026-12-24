@@ -18,11 +18,15 @@ export async function exportMyData(): Promise<ExportResult> {
 export type DeleteResult = { ok: true } | { ok: false; error: string };
 
 /**
- * Deleting the account, and then the selfie it may still be holding.
+ * Deleting the account, and the photographs it may still be holding.
  *
- * The database unlinks the object's path inside the same call; this removes the
- * bytes, which needs a storage client. Order matters: the file is deleted first,
- * because once the auth row is gone this session can no longer prove it owns it.
+ * The database unlinks the paths; this removes the bytes, which needs a storage
+ * client. Order matters: the files go first, because once the auth row is gone
+ * this session can no longer prove it owns them.
+ *
+ * The profile photo is removed whether or not the row says there is one. It was
+ * left behind until now: unreachable from the app, and still somebody's face
+ * on a server after they had been told it was deleted.
  */
 export async function deleteMyAccount(): Promise<DeleteResult> {
   const supabase = await createClient();
@@ -39,6 +43,8 @@ export async function deleteMyAccount(): Promise<DeleteResult> {
   if (verification?.selfie_path) {
     await supabase.storage.from('verificaciones').remove([verification.selfie_path]);
   }
+
+  await supabase.storage.from('dorsales').remove([`${auth.user.id}/perfil`]);
 
   const { error } = await supabase.rpc('delete_my_account', { p_reason: null });
   if (error) return { ok: false, error: copy.account.deleteFailed };

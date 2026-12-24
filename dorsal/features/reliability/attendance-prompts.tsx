@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { attempt } from '@/lib/actions';
+import { useAction } from '@/lib/use-action';
 import { copy } from '@/lib/copy/es-ES';
 import { getSport } from '@/lib/levels';
 import { formatShortDate, formatWeekdayName } from '@/lib/time';
@@ -22,7 +22,7 @@ import type { PendingHostRoster, PendingSelfCheck } from './queries';
 export function SelfCheck({ pending }: { pending: PendingSelfCheck[] }) {
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string>();
-  const [, startTransition] = useTransition();
+  const [, run] = useAction();
 
   const remaining = pending.filter((p) => !done[p.planId]);
   if (remaining.length === 0) return null;
@@ -50,11 +50,13 @@ export function SelfCheck({ pending }: { pending: PendingSelfCheck[] }) {
                   variant="secondary"
                   className="flex-1"
                   onClick={() =>
-                    startTransition(async () => {
-                      const result = await attempt(() => confirmAttendance(plan.planId, came));
-                      if (result.ok) setDone((d) => ({ ...d, [plan.planId]: true }));
-                      else setError(result.error);
-                    })
+                    run(
+                      () => confirmAttendance(plan.planId, came),
+                      (result) => {
+                        if (result.ok) setDone((d) => ({ ...d, [plan.planId]: true }));
+                        else setError(result.error);
+                      },
+                    )
                   }
                 >
                   {came ? copy.attendance.yes : copy.attendance.no}
@@ -78,7 +80,7 @@ export function SelfCheck({ pending }: { pending: PendingSelfCheck[] }) {
 export function HostRoster({ rosters }: { rosters: PendingHostRoster[] }) {
   const [marks, setMarks] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string>();
-  const [, startTransition] = useTransition();
+  const [, run] = useAction();
 
   if (rosters.length === 0) return null;
 
@@ -112,13 +114,13 @@ export function HostRoster({ rosters }: { rosters: PendingHostRoster[] }) {
                         className="px-3 py-1.5 text-[15px]"
                         aria-pressed={mark === came}
                         onClick={() =>
-                          startTransition(async () => {
-                            const result = await attempt(() =>
-                              markAttendance(roster.planId, person.userId, came),
-                            );
-                            if (result.ok) setMarks((m) => ({ ...m, [key]: came }));
-                            else setError(result.error);
-                          })
+                          run(
+                            () => markAttendance(roster.planId, person.userId, came),
+                            (result) => {
+                              if (result.ok) setMarks((m) => ({ ...m, [key]: came }));
+                              else setError(result.error);
+                            },
+                          )
                         }
                       >
                         {came ? copy.attendance.came : copy.attendance.didNotCome}

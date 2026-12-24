@@ -25,9 +25,26 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const plan = await getPublicPlan((await params).id);
+  // Not indexed, and still described: the group chat it was pasted into reads
+  // these, and "Running" on its own is not a plan. The picture is
+  // opengraph-image.tsx beside this file.
+  if (!plan) {
+    return { title: copy.publicPlan.gone.title, robots: { index: false, follow: false } };
+  }
+  const place = plan.venueName ?? plan.distrito;
+  const remaining = Math.max(0, plan.capacity - plan.joinedCount);
+  const title = copy.plan.shareText(
+    getSport(plan.sport).label, formatLongDate(plan.startsAt), formatTime(plan.startsAt), place,
+  );
+  const description = `${plan.levelDisplay} · ${
+    remaining === 0 ? copy.publicPlan.full : copy.publicPlan.remaining(remaining)
+  }`;
   return {
-    title: plan ? getSport(plan.sport).label : copy.publicPlan.gone.title,
+    title: getSport(plan.sport).label,
+    description,
     robots: { index: false, follow: false },
+    openGraph: { title, description, siteName: copy.app.name, locale: 'es_ES', type: 'website' },
+    twitter: { card: 'summary_large_image', title, description },
   };
 }
 

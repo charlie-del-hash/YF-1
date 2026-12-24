@@ -53,6 +53,7 @@ begin
       ('plans', 'cancelled_reason', 'UPDATE'),     ('plans', 'cancelled_reason', 'INSERT'),
       ('plans', 'filled_at', 'UPDATE'),            ('plans', 'filled_at', 'INSERT'),
       ('plans', 'series_id', 'UPDATE'),            ('plans', 'series_id', 'INSERT'),
+      ('plans', 'moved_at', 'UPDATE'),             ('plans', 'moved_at', 'INSERT'),
       ('plans', 'is_seed', 'UPDATE'),              ('plans', 'is_seed', 'INSERT'),
       ('plans', 'created_at', 'UPDATE'),           ('plans', 'created_at', 'INSERT'),
       ('venues', 'verified', 'UPDATE'),            ('venues', 'verified', 'INSERT'),
@@ -64,6 +65,7 @@ begin
       ('plan_participants', 'status', 'INSERT'),   ('plan_participants', 'status', 'UPDATE'),
       ('plan_participants', 'host_marked', 'UPDATE'), ('plan_participants', 'self_marked', 'UPDATE'),
       ('plan_participants', 'settled_at', 'UPDATE'),  ('plan_participants', 'promoted_at', 'UPDATE'),
+      ('plan_participants', 'promoted_late', 'UPDATE'),
       ('reliability_events', 'kind', 'INSERT'),    ('reliability_events', 'kind', 'UPDATE'),
       ('moderation_actions', 'action', 'INSERT'),  ('moderation_actions', 'reason', 'UPDATE'),
       ('verifications', 'status', 'INSERT'),       ('verifications', 'reviewed_by', 'INSERT')

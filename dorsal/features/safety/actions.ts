@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { z } from 'zod';
 import { copy } from '@/lib/copy/es-ES';
 import { createClient } from '@/lib/supabase/server';
@@ -60,14 +61,16 @@ export type BlockResult =
  * Blocking. Returns the upcoming plans now shared with the blocked person, so
  * the blocker can decide for themselves whether to leave them — see 0005 for
  * why nobody is ejected by anyone else.
+ *
+ * It revalidates nothing, and that is load-bearing. The question is asked from
+ * a menu inside the blocked person's own row, and a revalidated page no longer
+ * has that row: the offer to leave without a falta was on screen for as long as
+ * the reply took to arrive. The menu refreshes once it has been answered.
  */
 export async function blockUser(userId: string): Promise<BlockResult> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('block_user', { p_user: userId });
   if (error) return { ok: false, error: copy.errors.save };
-
-  revalidatePath('/planes');
-  revalidatePath('/mis-planes');
   return { ok: true, sharedPlanIds: (data ?? []).map((row) => row.plan_id) };
 }
 
@@ -79,7 +82,7 @@ export async function leaveForSafety(planIds: string[]): Promise<SafetyResult> {
     if (error) return { ok: false, error: copy.errors.save };
     // Leaving frees a plaza here too, and whoever gets it should hear about it
     // for the same reason. The claim is once-only in the database.
-    await announcePromotion(planId);
+    after(() => announcePromotion(planId));
     revalidatePath(`/planes/${planId}`);
   }
   revalidatePath('/mis-planes');

@@ -19,7 +19,9 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
   // Not an error page: someone else's plan is simply not editable, and saying
   // "you are not the host" to a stranger tells them the plan exists.
   if (plan.host?.id !== viewer.id) notFound();
-  if (plan.status === 'cancelled') redirect(`/planes/${id}`);
+  if (plan.status === 'cancelled' || Date.parse(plan.startsAt) <= Date.now()) {
+    redirect(`/planes/${id}`);
+  }
 
   const venues = await getVenues(viewer.distrito);
 
@@ -27,6 +29,7 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
     <PlanForm
       defaults={{
         id: plan.id,
+        joinedCount: plan.joinedCount,
         sport: plan.sport,
         startsAt: plan.startsAt,
         durationMin: plan.durationMin,

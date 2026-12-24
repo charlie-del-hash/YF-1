@@ -212,7 +212,11 @@ export type Database = {
       join_plan: { Args: { p_plan: string }; Returns: JoinStatus };
       leave_plan: { Args: { p_plan: string }; Returns: string };
       leave_cost: { Args: { p_plan: string }; Returns: string };
-      cancel_plan: { Args: { p_plan: string; p_reason: string }; Returns: undefined };
+      /** `p_stop_series` arrived in 0017 and defaults to true, which is what it used to mean. */
+      cancel_plan: {
+        Args: { p_plan: string; p_reason: string; p_stop_series?: boolean };
+        Returns: undefined;
+      };
       can_use_chat: { Args: { p_plan: string }; Returns: boolean };
       chat_is_open: { Args: { p_plan: string }; Returns: boolean };
       chat_closes_at: { Args: { p_plan: string }; Returns: string };

@@ -66,7 +66,8 @@ export async function updateSession(request: NextRequest) {
   if (!data.user && !isPublic(request.nextUrl.pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = '/entrar';
-    url.searchParams.set('volver', request.nextUrl.pathname);
+    url.search = '';
+    url.searchParams.set('volver', request.nextUrl.pathname + request.nextUrl.search);
     return NextResponse.redirect(url);
   }
 
