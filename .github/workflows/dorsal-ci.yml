@@ -1,0 +1,86 @@
+name: Dorsal CI
+
+# Only runs when something under dorsal/ (or this file) changes. It deploys
+# nothing: Vercel does that, from the `dorsal` branch.
+on:
+  push:
+    paths: ["dorsal/**", ".github/workflows/dorsal-ci.yml"]
+  pull_request:
+    paths: ["dorsal/**", ".github/workflows/dorsal-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dorsal-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: dorsal
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  checks:
+    name: Types, lint, units, SQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: dorsal/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: dorsal/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      # A throwaway Postgres: migrations, RLS, privileges, concurrency.
+      - run: pnpm test:sql
+
+  fuera:
+    name: Browser, signed out
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: dorsal/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: dorsal/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+
+  dentro:
+    name: Browser, signed in
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: dorsal/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: dorsal/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      # Supabase's ports sit in the range Linux hands out for outgoing
+      # connections, so one of those can take a port before Docker does.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+      # Real accounts on a real Supabase, in Docker, on this machine only.
+      - run: pnpm test:e2e:dentro
